@@ -179,11 +179,15 @@
         : '1 circuit';
   }
 
-  /* `at` is where on the map the reader clicked, if they did: the card of a selected circuit
-     opens there. */
-  function select(type, id, at) {
-    selection = selection && selection.type === type && selection.id === id ? null : { type, id, at };
+  /* The only writer of `selection`: null, or the site or circuit picked, with `at`, where on the
+     map the reader clicked, if they did, so the card of a selected circuit opens there. */
+  function setSelection(next) {
+    selection = next;
     apply();
+  }
+
+  function select(type, id, at) {
+    setSelection(selection && selection.type === type && selection.id === id ? null : { type, id, at });
   }
 
   /* Clicking away from the map clears the selection.
@@ -193,10 +197,7 @@
    * they had just done: a band lost the status line it had written, and ticking a single site in a
    * finder selected it and then cleared the selection in the same click, so it never traced. */
   document.addEventListener('click', function (event) {
-    if (!event.target.closest('.lens-map, .lens-legend, [data-lens-finder]')) {
-      selection = null;
-      apply();
-    }
+    if (!event.target.closest('.lens-map, .lens-legend, [data-lens-finder]')) setSelection(null);
   });
 
   document.addEventListener('lens:filter', function (event) {
@@ -238,8 +239,7 @@
       const node = group === 'sites' ? byKey[only] : null;
       if (map && node) map.panTo([node.lon, node.lat]);
     } else if (selection) {
-      selection = null;
-      apply();
+      setSelection(null);
     } else {
       resetLayers();
     }
@@ -256,10 +256,7 @@
   }
 
   document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' && selection) {
-      selection = null;
-      apply();
-    }
+    if (event.key === 'Escape' && selection) setSelection(null);
   });
 
   /* ------------------------------------------------------------------------
@@ -314,15 +311,22 @@
     );
   }
 
+  // The card of the selected circuit, drawn from `selection` and never written back to it except
+  // by its own close button.
   let pinned = null;
+
+  function closedByReader() {
+    pinned = null;
+    setSelection(null);
+  }
 
   /* Keep the card of the selected circuit on the map, and take it away with the selection. */
   function pinCircuit() {
     if (pinned) {
-      // Emptied first, so the close handler below does not clear a selection that just changed.
-      const old = pinned;
+      // MapLibre fires `close` on remove() too, and that is not the reader closing the card.
+      pinned.off('close', closedByReader);
+      pinned.remove();
       pinned = null;
-      old.remove();
     }
     const entry = selection && selection.type === 'link' ? lines.get(selection.id) : null;
     if (!map || !entry) return;
@@ -332,13 +336,7 @@
       .setLngLat(at)
       .setHTML(circuitCard(entry, true))
       .addTo(map);
-    const mine = pinned;
-    mine.on('close', function () {
-      if (pinned !== mine) return;
-      pinned = null;
-      selection = null;
-      apply();
-    });
+    pinned.on('close', closedByReader);
   }
 
   /* Handlers before the URL, and a timeout after it.
