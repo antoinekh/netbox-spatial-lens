@@ -33,10 +33,19 @@
   const dirty = new Set();
   // Width over height of each image file, once it is known.
   const ratios = new Map();
+  // The layer being calibrated, while the editor is in its calibrating mode.
   let calibrating = null;
   let drag = null;
-  // The two points of a scale being set: null, or a list of zero, one or two room points.
-  let scale = null;
+  // Setting a scale: click two points a known distance apart, then type the distance.
+  const SCALE = Object.freeze({ OFF: 'off', FIRST: 'first', SECOND: 'second', DISTANCE: 'distance' });
+  const SCALE_PROMPT = Object.freeze({
+    [SCALE.OFF]: '',
+    [SCALE.FIRST]: 'Click the first of two points a known distance apart',
+    [SCALE.SECOND]: 'Click the second point',
+    [SCALE.DISTANCE]: '',
+  });
+  let scaleStep = SCALE.OFF;
+  let scalePoints = [];
   let lastRun = { key: null, at: 0 };
 
   const round = (value, places) => Math.round(value * 10 ** places) / 10 ** places;
@@ -122,19 +131,19 @@
     });
 
     measure.replaceChildren();
-    (scale || []).forEach(function (point) {
+    scalePoints.forEach(function (point) {
       const dot = document.createElementNS(SVG_NS, 'circle');
       dot.setAttribute('cx', point.x);
       dot.setAttribute('cy', point.y);
       dot.setAttribute('r', 4 * perPixel);
       measure.appendChild(dot);
     });
-    if (scale && scale.length === 2) {
+    if (scalePoints.length === 2) {
       const line = document.createElementNS(SVG_NS, 'line');
-      line.setAttribute('x1', scale[0].x);
-      line.setAttribute('y1', scale[0].y);
-      line.setAttribute('x2', scale[1].x);
-      line.setAttribute('y2', scale[1].y);
+      line.setAttribute('x1', scalePoints[0].x);
+      line.setAttribute('y1', scalePoints[0].y);
+      line.setAttribute('x2', scalePoints[1].x);
+      line.setAttribute('y2', scalePoints[1].y);
       line.style.strokeWidth = 2 * perPixel;
       measure.appendChild(line);
     }
@@ -190,9 +199,17 @@
    * Calibration
    * ------------------------------------------------------------------- */
 
+  /* Ask the editor for its calibrating mode, or to leave it; the editor calls `show(null)` back
+     through the part's `leave()`. */
   function calibrate(image) {
+    if (!image) return editor.setMode(editor.MODE.IDLE);
+    editor.setMode(editor.MODE.CALIBRATING);
+    show(image);
+  }
+
+  function show(image) {
+    setScaleStep(SCALE.OFF);
     calibrating = image;
-    scale = null;
     svg.classList.toggle('lens-floor--calibrating', Boolean(image));
     images.forEach((other) => other.classList.toggle('is-calibrating', other === image));
     rows.forEach(function (row, id) {
@@ -204,10 +221,7 @@
       button.classList.toggle('active', on);
       button.setAttribute('aria-pressed', String(on));
     });
-    if (image) {
-      editor.select(null);
-      loadRatio(image);
-    }
+    if (image) loadRatio(image);
     drawFrame();
     editor.refreshControls();
   }
@@ -216,28 +230,27 @@
     return rows.get(calibrating.dataset.layerId).querySelector('[data-lens-layer-scale-form]');
   }
 
-  function startScale() {
-    scale = [];
-    scaleForm().hidden = true;
-    editor.status.textContent = 'Click the first of two points a known distance apart';
+  /* The only writer of `scaleStep`. */
+  function setScaleStep(next) {
+    scaleStep = next;
+    if (next === SCALE.OFF || next === SCALE.FIRST) scalePoints = [];
+    if (calibrating) {
+      const form = scaleForm();
+      form.hidden = next !== SCALE.DISTANCE;
+      if (next === SCALE.DISTANCE) form.querySelector('input').focus();
+      editor.status.textContent = SCALE_PROMPT[next];
+    }
     drawFrame();
   }
 
   function addScalePoint(point) {
-    scale.push({ x: point.x, y: point.y });
-    drawFrame();
-    if (scale.length === 1) {
-      editor.status.textContent = 'Click the second point';
-      return;
-    }
-    editor.status.textContent = '';
-    const form = scaleForm();
-    form.hidden = false;
-    form.querySelector('input').focus();
+    scalePoints.push({ x: point.x, y: point.y });
+    setScaleStep(scalePoints.length === 1 ? SCALE.SECOND : SCALE.DISTANCE);
   }
 
   function applyScale(distance) {
-    const [first, second] = scale;
+    if (scaleStep !== SCALE.DISTANCE) return;
+    const [first, second] = scalePoints;
     const drawn = Math.hypot(second.x - first.x, second.y - first.y);
     if (!(distance > 0) || !drawn) return;
     const factor = (distance * unitCm) / drawn;
@@ -253,8 +266,7 @@
     image.dataset.height = round(height, 1);
     image.dataset.x = round(first.x + (at.x - first.x) * factor - width / 2, 1);
     image.dataset.y = round(first.y + (at.y - first.y) * factor - height / 2, 1);
-    scale = null;
-    scaleForm().hidden = true;
+    setScaleStep(SCALE.OFF);
     changed(image);
   }
 
@@ -265,7 +277,7 @@
   function claims(event) {
     if (!calibrating || event.button !== 0) return false;
     const point = editor.toRoom(event);
-    if (scale && scale.length < 2) {
+    if (scaleStep === SCALE.FIRST || scaleStep === SCALE.SECOND) {
       event.preventDefault();
       addScalePoint(point);
       return true;
@@ -327,12 +339,7 @@
     if (!calibrating) return;
     const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]');
     if (event.key === 'Escape') {
-      if (scale) {
-        scale = null;
-        scaleForm().hidden = true;
-        editor.status.textContent = '';
-        return drawFrame();
-      }
+      if (scaleStep !== SCALE.OFF) return setScaleStep(SCALE.OFF);
       return calibrate(null);
     }
     const direction = NUDGES[event.key];
@@ -387,7 +394,7 @@
     if (event.target.closest('[data-lens-layer-calibrate]')) return calibrate(image === calibrating ? null : image);
     if (event.target.closest('[data-lens-layer-up]')) return reorder(row, -1);
     if (event.target.closest('[data-lens-layer-down]')) return reorder(row, 1);
-    if (event.target.closest('[data-lens-layer-scale]')) return startScale();
+    if (event.target.closest('[data-lens-layer-scale]')) return setScaleStep(SCALE.FIRST);
   });
 
   panel.addEventListener('input', function (event) {
@@ -439,12 +446,13 @@
       dirty.clear();
       state.dirty.forEach((id) => dirty.add(id));
       state.layers.forEach((fields, id) => Object.assign(images.get(id).dataset, fields));
-      scale = null;
+      setScaleStep(SCALE.OFF);
       placeInOrder();
     },
 
     pending: () => dirty.size,
     claims: claims,
+    leave: () => show(null),
 
     position: function () {
       if (!calibrating) return '';

@@ -34,7 +34,11 @@
   const INTENT = Object.freeze({ CREATE: 'create', UPDATE: 'update', DELETE: 'delete' });
   const EDIT = Object.freeze({ MOVE: 'move', REMOVE: 'remove', PLACE: 'place', SAVED: 'saved' });
   let selected = null;
-  let pendingRack = null; // a rack chosen from the unplaced panel, waiting for a click
+  // What a press on the plan does: select and drag a rack, put down the rack picked from the
+  // panel, or work on the background layer being calibrated.
+  const MODE = Object.freeze({ IDLE: 'idle', PLACING: 'placing', CALIBRATING: 'calibrating' });
+  let mode = MODE.IDLE;
+  let pendingRack = null; // the rack picked from the panel, while placing
 
   // Editing waits while the layout is written, so no change lands between a request and the
   // moment its rack is marked saved.
@@ -67,8 +71,8 @@
   const redone = [];
   // What else on the floor is edited here and saved with the racks, such as the background
   // layers. A part gives `snapshot()`, `restore(state)`, `pending()`, the number of its unsaved
-  // changes, `claims(event)`, true when a press on the plan is its own, `position()`, the text for what it has
-  // selected, and `save(failures)`.
+  // changes, `claims(event)` for a press on the plan while calibrating, `leave()` when calibrating
+  // ends, `position()`, the text for what it has selected, and `save(failures)`.
   const parts = [];
   // The rack and the time of the last arrow-key move, so a run of presses is one step.
   let lastNudge = { id: null, at: 0 };
@@ -98,8 +102,7 @@
     });
     pending.clear();
     state.pending.forEach((intent, rackId) => pending.set(rackId, intent));
-    pendingRack = null;
-    unplacedPanel.querySelectorAll('.is-selected').forEach((node) => node.classList.remove('is-selected'));
+    if (mode === MODE.PLACING) setMode(MODE.IDLE);
     parts.forEach((part, index) => part.restore(state.parts[index]));
     if (selected && !selected.isConnected) select(null);
     refreshControls();
@@ -197,6 +200,21 @@
     refreshControls();
   }
 
+  /* The only writer of `mode`. Leaving a mode undoes what it showed, and a rack stays selected
+     only while racks are what the plan edits. */
+  function setMode(next) {
+    if (next === mode) return;
+    const previous = mode;
+    mode = next;
+    if (previous === MODE.PLACING) {
+      pendingRack = null;
+      unplacedPanel.querySelectorAll('.is-selected').forEach((node) => node.classList.remove('is-selected'));
+    }
+    if (previous === MODE.CALIBRATING) parts.forEach((part) => part.leave());
+    if (next !== MODE.IDLE) select(null);
+    refreshControls();
+  }
+
   function select(node) {
     if (selected) selected.classList.remove('is-selected');
     selected = node;
@@ -241,12 +259,17 @@
   let drag = null;
 
   svg.addEventListener('pointerdown', function (event) {
-    if (!editable() || parts.some((part) => part.claims(event))) return;
-    const node = event.target.closest('.lens-rack');
-    if (!node) {
-      if (pendingRack) placeRack(event);
+    if (!editable()) return;
+    if (mode === MODE.CALIBRATING) {
+      parts.forEach((part) => part.claims(event));
       return;
     }
+    const node = event.target.closest('.lens-rack');
+    if (!node) {
+      if (mode === MODE.PLACING) placeRack(event);
+      return;
+    }
+    setMode(MODE.IDLE);
     event.preventDefault();
     select(node);
     const point = toRoom(event);
@@ -351,12 +374,9 @@
       status.textContent = 'You may not place racks on this floor.';
       return;
     }
+    if (mode === MODE.PLACING && pendingRack.id === item.dataset.lensRack) return setMode(MODE.IDLE);
+    setMode(MODE.PLACING);
     unplacedPanel.querySelectorAll('.is-selected').forEach((n) => n.classList.remove('is-selected'));
-    if (pendingRack && pendingRack.id === item.dataset.lensRack) {
-      pendingRack = null;
-      status.textContent = '';
-      return;
-    }
     item.classList.add('is-selected');
     pendingRack = { id: item.dataset.lensRack, name: item.dataset.rackName, node: item };
     status.textContent = `Click the floor to place ${pendingRack.name}`;
@@ -380,7 +400,7 @@
 
     record(pendingRack.id, EDIT.PLACE);
     pendingRack.node.remove();
-    pendingRack = null;
+    setMode(MODE.IDLE);
     select(group);
   }
 
@@ -616,6 +636,8 @@
     request: request,
     select: select,
     editable: editable,
+    MODE: MODE,
+    setMode: setMode,
     addPart: function (part) {
       parts.push(part);
       refreshControls();
