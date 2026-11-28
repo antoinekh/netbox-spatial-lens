@@ -24,6 +24,14 @@ class SpatialLensConfig(PluginConfig):
         # Custom fields offered as filters, the way tags are, on the floor (racks) and in the rack
         # view (devices): a list of field names. Only select and multiselect fields are used.
         'filter_custom_fields': [],
+        # Which devices have their ports on their front, for the cabling in the rack view: a list
+        # of words, and a device whose role's slug contains one of them is cabled at its front.
+        # NetBox does not record which face of a device a port is on, so the drawing goes by the
+        # role: the network, console and outlet cables of a switch leave from its faceplate, those
+        # of a server from its back. Three kinds of port need no entry here. A patch panel's front
+        # and rear ports are named for their faces, and a power inlet is at the rear of anything.
+        # An empty list cables every device at its rear.
+        'front_cabled_roles': ['switch', 'router', 'firewall', 'spine', 'leaf', 'pdu'],
         # The built-in colourings offered on each level: True for all, False for none, or a list
         # of names. Then the colouring a drawing opens with when its URL names none.
         #

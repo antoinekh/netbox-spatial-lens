@@ -2,7 +2,9 @@
 The rack in 3D: where each device box sits, which images it wears, and where its cables run.
 """
 
-from dcim.models import Device, PowerPort
+import copy
+
+from dcim.models import Device, DeviceRole, FrontPort, PowerPort, RearPort
 from django.conf import settings
 from django.test import override_settings
 from django.urls import reverse
@@ -176,6 +178,147 @@ class CableRouteTest(LensTestCase):
             for a, b in zip(routed.points, routed.points[1:], strict=False):
                 changed = sum(1 for i in range(3) if abs(a[i] - b[i]) > 1e-6)
                 self.assertLessEqual(changed, 1, routed.points)
+
+
+class CableSideTest(LensTestCase):
+    """
+    Which side of the cabinet a cable leaves its device from, and how it gets to the other one.
+    """
+
+    def setUp(self):
+        self.rack = make_rack(self.site, u_height=12)
+        self.other = make_rack(self.site, name='R2', u_height=12)
+        self.leaf_role = DeviceRole.objects.create(name='Leaf switch', slug='leaf-switch', color='009688')
+        self.pdu_role = DeviceRole.objects.create(name='PDU', slug='pdu', color='ff9800')
+        self.switch = make_device(
+            self.site, self.rack, 'tor', self.leaf_role, self.manufacturer, position=12, interfaces=4, power_ports=1
+        )
+        self.server = make_device(
+            self.site, self.rack, 'srv', self.role, self.manufacturer, position=2, interfaces=2, power_ports=1
+        )
+
+    def _end(self, scene, link, device):
+        """Where `link` meets `device`, whichever end of it the route was drawn from."""
+        routed = next(c for c in scene.cables if c.run.cable.pk == link.pk)
+        return routed.points[0] if routed.run.local_device.pk == device.pk else routed.points[-1]
+
+    def _box(self, scene, device):
+        return _device(scene, device).box
+
+    def test_a_switchs_network_cable_leaves_from_its_front(self):
+        link = cable(self.server.interfaces.get(name='eth0'), self.switch.interfaces.get(name='eth0'))
+        scene = _scene(self.rack)
+        self.assertAlmostEqual(self._end(scene, link, self.switch)[2], self._box(scene, self.switch).front_z)
+
+    def test_a_servers_network_cable_leaves_from_its_rear(self):
+        link = cable(self.server.interfaces.get(name='eth0'), self.switch.interfaces.get(name='eth0'))
+        scene = _scene(self.rack)
+        self.assertAlmostEqual(self._end(scene, link, self.server)[2], self._box(scene, self.server).rear_z)
+
+    def test_power_comes_in_at_the_rear_whatever_the_role(self):
+        pdu = make_device(self.site, self.rack, 'strip', self.role, self.manufacturer, position=1, outlets=1)
+        link = cable(PowerPort.objects.get(device=self.switch), pdu.poweroutlets.first())
+        scene = _scene(self.rack)
+        self.assertAlmostEqual(self._end(scene, link, self.switch)[2], self._box(scene, self.switch).rear_z)
+
+    def test_an_outlet_goes_by_the_role_of_its_device(self):
+        pdu = make_device(self.site, self.rack, 'strip', self.pdu_role, self.manufacturer, position=1, outlets=1)
+        link = cable(PowerPort.objects.get(device=self.server), pdu.poweroutlets.first())
+        scene = _scene(self.rack)
+        self.assertAlmostEqual(self._end(scene, link, pdu)[2], self._box(scene, pdu).front_z)
+
+    def test_a_patch_panels_ports_are_on_the_faces_they_are_named_for(self):
+        panel = make_device(self.site, self.rack, 'panel', self.role, self.manufacturer, position=6)
+        front = FrontPort.objects.create(device=panel, name='1', type='8p8c')
+        rear = RearPort.objects.create(device=panel, name='1', type='8p8c')
+        far = make_device(self.site, self.other, 'far', self.role, self.manufacturer, interfaces=1)
+        patch = cable(front, self.server.interfaces.get(name='eth0'))
+        trunk = cable(rear, far.interfaces.get(name='eth0'))
+        scene = _scene(self.rack)
+        self.assertAlmostEqual(self._end(scene, patch, panel)[2], self._box(scene, panel).front_z)
+        self.assertAlmostEqual(self._end(scene, trunk, panel)[2], self._box(scene, panel).rear_z)
+
+    def test_a_device_mounted_on_the_rear_turns_its_front_to_the_back(self):
+        turned = make_device(
+            self.site, self.rack, 'turned', self.leaf_role, self.manufacturer, position=8, interfaces=1, face='rear'
+        )
+        link = cable(turned.interfaces.get(name='eth0'), self.server.interfaces.get(name='eth0'))
+        scene = _scene(self.rack)
+        self.assertAlmostEqual(self._end(scene, link, turned)[2], self._box(scene, turned).rear_z)
+
+    def test_a_rear_mounted_device_with_its_ports_at_its_back_is_cabled_from_inside_the_rack(self):
+        turned = make_device(
+            self.site, self.rack, 'turned', self.role, self.manufacturer, position=8, interfaces=1, face='rear'
+        )
+        far = make_device(self.site, self.other, 'far', self.role, self.manufacturer, interfaces=1)
+        link = cable(turned.interfaces.get(name='eth0'), far.interfaces.get(name='eth0'))
+        scene = _scene(self.rack)
+        self.assertAlmostEqual(self._end(scene, link, turned)[2], self._box(scene, turned).front_z)
+
+    def test_the_roles_are_a_setting(self):
+        link = cable(self.server.interfaces.get(name='eth0'), self.switch.interfaces.get(name='eth0'))
+        config = copy.deepcopy(settings.PLUGINS_CONFIG)
+        config['netbox_spatial_lens']['front_cabled_roles'] = ['compute']
+        with override_settings(PLUGINS_CONFIG=config):
+            scene = _scene(self.rack)
+        self.assertAlmostEqual(self._end(scene, link, self.server)[2], self._box(scene, self.server).front_z)
+        self.assertAlmostEqual(self._end(scene, link, self.switch)[2], self._box(scene, self.switch).rear_z)
+
+    def test_a_cable_between_two_fronts_stays_in_front(self):
+        second = make_device(self.site, self.rack, 'tor2', self.leaf_role, self.manufacturer, position=10, interfaces=1)
+        cable(self.switch.interfaces.get(name='eth0'), second.interfaces.get(name='eth0'))
+        scene = _scene(self.rack)
+        routed = scene.cables[0]
+        for point in routed.points:
+            self.assertGreaterEqual(point[2], scene.front_rail_z)
+            self.assertLess(point[2], scene.depth / 2)
+        centre, width = scene.managers[routed.manager]
+        self.assertLessEqual(abs(routed.points[2][0] - centre), width / 2)
+
+    def test_two_cables_laced_in_front_get_their_own_lanes(self):
+        second = make_device(self.site, self.rack, 'tor2', self.leaf_role, self.manufacturer, position=10, interfaces=2)
+        cable(self.switch.interfaces.get(name='eth0'), second.interfaces.get(name='eth0'))
+        cable(self.switch.interfaces.get(name='eth1'), second.interfaces.get(name='eth1'))
+        scene = _scene(self.rack)
+        lanes = {(c.points[2][0], c.points[2][2]) for c in scene.cables}
+        self.assertEqual(len(lanes), 2)
+        for _, z in lanes:
+            self.assertGreater(z, scene.front_rail_z)
+
+    def test_a_cable_from_front_to_rear_goes_round_the_side_of_the_devices(self):
+        cable(self.server.interfaces.get(name='eth0'), self.switch.interfaces.get(name='eth0'))
+        scene = _scene(self.rack)
+        routed = scene.cables[0]
+        centre, width = scene.managers[routed.manager]
+        crossings = 0
+        for a, b in zip(routed.points, routed.points[1:], strict=False):
+            changed = sum(1 for i in range(3) if abs(a[i] - b[i]) > 1e-6)
+            self.assertLessEqual(changed, 1, routed.points)
+            low, high = sorted((a[2], b[2]))
+            if low < scene.rear_rail_z and high > scene.front_rail_z:
+                # The stretch past the devices, from one end of the cabinet to the other.
+                crossings += 1
+                self.assertLessEqual(abs(a[0] - centre), width / 2)
+        self.assertEqual(crossings, 1)
+
+    def test_a_cable_leaving_from_the_front_rises_through_the_roof_in_front(self):
+        far = make_device(self.site, self.other, 'far', self.role, self.manufacturer, interfaces=1)
+        cable(self.switch.interfaces.get(name='eth0'), far.interfaces.get(name='eth0'))
+        scene = _scene(self.rack)
+        last = scene.cables[0].points[-1]
+        self.assertGreaterEqual(last[1], scene.height + EXIT_RISE_MM)
+        self.assertGreater(last[2], scene.front_rail_z)
+
+    def test_ends_on_two_faces_of_one_device_are_spread_face_by_face(self):
+        # One network cable at the front and one power lead at the rear: each is alone on its
+        # face, so each leaves from the middle of it rather than from its half of a shared row.
+        pdu = make_device(self.site, self.rack, 'strip', self.role, self.manufacturer, position=1, outlets=1)
+        data = cable(self.server.interfaces.get(name='eth0'), self.switch.interfaces.get(name='eth0'))
+        power = cable(PowerPort.objects.get(device=self.switch), pdu.poweroutlets.first())
+        scene = _scene(self.rack)
+        box = self._box(scene, self.switch)
+        self.assertAlmostEqual(self._end(scene, data, self.switch)[0], box.x)
+        self.assertAlmostEqual(self._end(scene, power, self.switch)[0], box.x)
 
 
 class LeavingTheRackTest(LensTestCase):
