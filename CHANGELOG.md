@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+### Upgrade notes
+
+- **Rack view cabling.** The network, console and outlet cables of a device whose role contains `switch`, `router`, `firewall`, `spine` or `leaf` now leave from its front. Set `front_cabled_roles` to `[]` to draw every cable from the back of the rack, as before.
+
 ### Added
 
+- **Rack view:** a cable leaves its device from the face its port is on. Front ports are at the front, rear ports and power inlets at the rear, and for the other ports the role of the device decides: the new `front_cabled_roles` setting lists the words that mark a role as cabled at the front (switches, routers, firewalls, spines and leaves by default). Cables at the front are laced in front of the front rail. ([#7](https://github.com/antoinekh/netbox-spatial-lens/pull/7) by [@cbeye-netbox](https://github.com/cbeye-netbox))
 - **3D floor:** the background layers of a floor are drawn on the 3D floor too, under the grid, at the place, size, rotation and opacity the plan gives them. ([#5](https://github.com/antoinekh/netbox-spatial-lens/pull/5) by [@cbeye-netbox](https://github.com/cbeye-netbox))
 
 ### Changed
