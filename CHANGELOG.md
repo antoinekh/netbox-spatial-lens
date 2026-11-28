@@ -18,6 +18,7 @@
 ### Fixed
 
 - **3D floor:** the shadow of a cabinet no longer changes while the camera moves. The shadow plane lay at the height of the slab, and which of the two was drawn in front changed from frame to frame. ([#4](https://github.com/antoinekh/netbox-spatial-lens/pull/4) by [@cbeye-netbox](https://github.com/cbeye-netbox))
+- **3D drawings:** a touch that the browser turns into a scroll or a zoom no longer stops the hover cards until the next tap.
 - **3D floor:** the Devices button no longer keeps "The devices could not be loaded" as its tooltip after a later try loads them.
 - **Image export:** the download button gets its "Download as an image" tooltip back once an export works after one that failed.
 - **Background layers:** a second PDF chosen while the first is converted is the one the form sends. The slower conversion used to win, and Submit came back before the second had finished.

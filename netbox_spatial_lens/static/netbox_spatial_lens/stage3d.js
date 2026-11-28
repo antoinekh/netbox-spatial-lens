@@ -542,6 +542,12 @@ function createStage(element, lib) {
     tip.hidden = true;
   });
 
+  // A press the browser takes over, such as a touch turned into a scroll, ends here and never in
+  // pointerup, and a press left open stops every hover card after it.
+  renderer.domElement.addEventListener('pointercancel', function () {
+    pressed = null;
+  });
+
   renderer.domElement.addEventListener('pointerup', function (event) {
     const press = pressed;
     pressed = null;
