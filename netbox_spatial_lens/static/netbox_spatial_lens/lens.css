@@ -915,6 +915,11 @@ a.lens-card__action:hover {
   cursor: grabbing;
 }
 
+.lens-floor--saving,
+.lens-floor--saving .lens-rack {
+  cursor: progress;
+}
+
 .lens-rack.is-selected .lens-rack-body {
   stroke: var(--lens-accent);
   stroke-width: 6;

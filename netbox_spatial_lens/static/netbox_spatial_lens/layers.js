@@ -336,7 +336,7 @@
       return calibrate(null);
     }
     const direction = NUDGES[event.key];
-    if (!direction || typing || event.ctrlKey || event.metaKey) return;
+    if (!direction || typing || event.ctrlKey || event.metaKey || !editor.editable()) return;
     event.preventDefault();
     begin(`nudge-${calibrating.dataset.layerId}`);
     const step = event.shiftKey ? 1 : editor.grid || 10;
@@ -382,7 +382,7 @@
 
   panel.addEventListener('click', function (event) {
     const row = event.target.closest('[data-lens-layer]');
-    if (!row) return;
+    if (!row || !editor.editable()) return;
     const image = images.get(row.dataset.lensLayer);
     if (event.target.closest('[data-lens-layer-calibrate]')) return calibrate(image === calibrating ? null : image);
     if (event.target.closest('[data-lens-layer-up]')) return reorder(row, -1);
@@ -394,6 +394,8 @@
     const row = event.target.closest('[data-lens-layer]');
     if (!row) return;
     const image = images.get(row.dataset.lensLayer);
+    // While the layout is written, the control goes back to the value the layer holds.
+    if (!editor.editable()) return apply(image);
     if (event.target.matches('[data-lens-layer-enabled]')) {
       begin();
       image.dataset.enabled = String(event.target.checked);
@@ -416,6 +418,7 @@
     const form = event.target.closest('[data-lens-layer-scale-form]');
     if (!form) return;
     event.preventDefault();
+    if (!editor.editable()) return;
     applyScale(parseFloat(form.querySelector('input').value));
   });
 

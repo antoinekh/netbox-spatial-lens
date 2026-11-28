@@ -33,6 +33,11 @@
   let selected = null;
   let pendingRack = null; // a rack chosen from the unplaced panel, waiting for a click
 
+  // Editing waits while the layout is written, so no change lands between a request and the
+  // moment its rack is marked saved.
+  const SAVE = Object.freeze({ IDLE: 'idle', SAVING: 'saving' });
+  let saveState = SAVE.IDLE;
+
   const racksLayer = svg.querySelector('.lens-racks');
   const position = document.querySelector('[data-lens-position]');
   const undoButton = document.querySelector('[data-lens-undo]');
@@ -175,21 +180,32 @@
     refreshControls();
   }
 
+  function editable() {
+    return saveState === SAVE.IDLE;
+  }
+
+  function setSaveState(next) {
+    saveState = next;
+    svg.classList.toggle('lens-floor--saving', next === SAVE.SAVING);
+    refreshControls();
+  }
+
   function changeCount() {
     return parts.reduce((count, part) => count + part.pending(), pending.size);
   }
 
   function refreshControls() {
+    const saving = !editable();
     const hasSelection = Boolean(selected);
     const changes = changeCount();
     // A rack placed in this session can always be taken off again: there is nothing to delete
     // on the server yet. A saved one needs the delete permission.
     const removable = selected && (config.canDelete || pending.get(selected.dataset.rackId) === 'create');
-    removeButton.disabled = !removable;
-    rotateButtons.forEach((b) => { b.disabled = !hasSelection; });
-    saveButton.disabled = changes === 0;
-    if (undoButton) undoButton.disabled = undone.length === 0;
-    if (redoButton) redoButton.disabled = redone.length === 0;
+    removeButton.disabled = saving || !removable;
+    rotateButtons.forEach((b) => { b.disabled = saving || !hasSelection; });
+    saveButton.disabled = saving || changes === 0;
+    if (undoButton) undoButton.disabled = saving || undone.length === 0;
+    if (redoButton) redoButton.disabled = saving || redone.length === 0;
     showPosition();
     status.textContent = changes ? `${changes} unsaved change${changes === 1 ? '' : 's'}` : '';
   }
@@ -201,7 +217,7 @@
   let drag = null;
 
   svg.addEventListener('pointerdown', function (event) {
-    if (parts.some((part) => part.claims(event))) return;
+    if (!editable() || parts.some((part) => part.claims(event))) return;
     const node = event.target.closest('.lens-rack');
     if (!node) {
       if (pendingRack) placeRack(event);
@@ -253,7 +269,7 @@
 
   rotateButtons.forEach(function (button) {
     button.addEventListener('click', function () {
-      if (!selected) return;
+      if (!selected || !editable()) return;
       const by = parseFloat(button.dataset.lensRotate);
       checkpoint();
       // Kept in [0, 360) because the model validates that range.
@@ -265,7 +281,7 @@
   });
 
   removeButton.addEventListener('click', function () {
-    if (!selected || removeButton.disabled) return;
+    if (!selected || removeButton.disabled || !editable()) return;
     const node = selected;
     const rackId = node.dataset.rackId;
     checkpoint();
@@ -311,7 +327,7 @@
 
   unplacedPanel.addEventListener('click', function (event) {
     const item = event.target.closest('[data-lens-rack]');
-    if (!item) return;
+    if (!item || !editable()) return;
     // Placing a rack is a create, unless it was taken off in this session and goes back down.
     if (!config.canAdd && pending.get(item.dataset.lensRack) !== 'delete') {
       status.textContent = 'You may not place racks on this floor.';
@@ -420,7 +436,7 @@
 
   document.addEventListener('keydown', function (event) {
     const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]');
-    if (typing) return;
+    if (typing || !editable()) return;
 
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
       const key = event.key.toLowerCase();
@@ -449,8 +465,8 @@
     markDirty(selected, 'update');
   });
 
-  if (undoButton) undoButton.addEventListener('click', undo);
-  if (redoButton) redoButton.addEventListener('click', redo);
+  if (undoButton) undoButton.addEventListener('click', () => editable() && undo());
+  if (redoButton) redoButton.addEventListener('click', () => editable() && redo());
 
   /* ----------------------------------------------------------------------
    * Saving
@@ -498,25 +514,18 @@
     return byRack;
   }
 
-  saveButton.addEventListener('click', async function () {
-    undone.length = 0;
-    redone.length = 0;
-    saveButton.disabled = true;
-    status.textContent = 'Saving...';
-    const failures = [];
-
+  async function writeChanges() {
     // One read for the whole floor, before any write, so the loop below spends a request per
     // change rather than two.
     let placementIds;
     try {
       placementIds = await placementIdsByRack();
     } catch (error) {
-      status.textContent = 'Could not read the current layout. See the console.';
-      status.classList.add('text-danger');
       console.error('netbox-spatial-lens could not read placements:', error);
-      saveButton.disabled = false;
-      return;
+      return { text: 'Could not read the current layout. See the console.', failed: true };
     }
+
+    const failures = [];
 
     // A copy, because a change that is saved leaves `pending` inside the loop.
     for (const [rackId, intent] of Array.from(pending)) {
@@ -553,19 +562,27 @@
     for (const part of parts) await part.save(failures);
 
     if (failures.length) {
-      refreshControls();
-      status.textContent = `${failures.length} change${failures.length === 1 ? '' : 's'} failed. See the console.`;
-      status.classList.add('text-danger');
       console.error('netbox-spatial-lens could not save:', failures);
-      return;
+      return { text: `${failures.length} change${failures.length === 1 ? '' : 's'} failed. See the console.`, failed: true };
     }
+    return { text: 'Saved', failed: false };
+  }
 
-    status.classList.remove('text-danger');
-    // After refreshControls, which clears the message when nothing is pending. Setting it
-    // first meant "Saved" was wiped in the same breath and the save looked like it did
-    // nothing at all.
-    refreshControls();
-    status.textContent = 'Saved';
+  saveButton.addEventListener('click', async function () {
+    if (!editable()) return;
+    undone.length = 0;
+    redone.length = 0;
+    setSaveState(SAVE.SAVING);
+    status.textContent = 'Saving...';
+    let outcome;
+    try {
+      outcome = await writeChanges();
+    } finally {
+      setSaveState(SAVE.IDLE);
+    }
+    // After the controls are refreshed, which rewrite the line with the unsaved count.
+    status.textContent = outcome.text;
+    status.classList.toggle('text-danger', outcome.failed);
   });
 
   window.addEventListener('beforeunload', function (event) {
@@ -582,6 +599,7 @@
     refreshControls: refreshControls,
     request: request,
     select: select,
+    editable: editable,
     addPart: function (part) {
       parts.push(part);
       refreshControls();
