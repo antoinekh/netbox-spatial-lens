@@ -26,7 +26,7 @@ from netbox_spatial_lens.colouring import Level, registry
 from netbox_spatial_lens.elevation import build_elevation, rack_summary
 from netbox_spatial_lens.field_filters import cells_for, field_filters
 from netbox_spatial_lens.floor_cabling import build_floor_exits, build_floor_runs, cabling_facts, cabling_legend
-from netbox_spatial_lens.floor_scene import build_floor_scene
+from netbox_spatial_lens.floor_scene import MM_PER_CM, build_floor_scene
 from netbox_spatial_lens.geometry import floor_viewport, metre_ticks, rack_footprint_cm
 from netbox_spatial_lens.layout import (
     build_layout,
@@ -169,6 +169,20 @@ class FloorView(generic.ObjectView):
                 'scene': build_floor_scene(instance, placed, runs, exits).as_json(),
                 # The devices in each rack, fetched only when the reader switches to them.
                 'devicesUrl': reverse('plugins-api:netbox_spatial_lens-api:floor-devices', args=[instance.pk]),
+                # The enabled background layers, so the 3D floor carries the plan the 2D one draws.
+                # A layer is placed in the plan's centimetres and the scene is built in millimetres.
+                'layers': [
+                    {
+                        'source': layer.source,
+                        'x': float(layer.x) * MM_PER_CM,
+                        'y': float(layer.y) * MM_PER_CM,
+                        'width': float(layer.width) * MM_PER_CM,
+                        'height': float(layer.height) * MM_PER_CM,
+                        'rotation': float(layer.rotation),
+                        'opacity': float(layer.opacity),
+                    }
+                    for layer in instance.layers.filter(enabled=True)
+                ],
                 'colours': {'highlight': HIGHLIGHT, 'highlightDark': HIGHLIGHT_DARK},
             },
             'colourings': registry.all(Level.RACKS),
