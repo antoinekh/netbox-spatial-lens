@@ -9,6 +9,7 @@
 ### Changed
 
 - **Code review:** Greptile reviews the pull requests, with its configuration in `.greptile/`.
+- **Internal:** the layout editor decides in one function what a move, a removal, a placement or a save makes of a rack's pending change (create, update or delete).
 - **Contributing:** `AGENTS.md` gives the conventions of the code and of a pull request, to people and to coding agents, and Greptile reviews against it.
 
 ### Fixed

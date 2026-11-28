@@ -27,9 +27,12 @@
   const floorDepth = parseFloat(svg.dataset.depth);
   const grid = config.gridSize || 0;
 
-  // rackId -> 'update' | 'create' | 'delete'. A rack created and then deleted before saving
-  // cancels out, which is why intent is tracked per rack rather than as a list of edits.
+  // What waits to be written for each rack, by rack id; a rack with no entry is unchanged.
+  // Tracked per rack rather than as a list of edits, because a rack placed and then taken off
+  // before saving cancels out.
   const pending = new Map();
+  const INTENT = Object.freeze({ CREATE: 'create', UPDATE: 'update', DELETE: 'delete' });
+  const EDIT = Object.freeze({ MOVE: 'move', REMOVE: 'remove', PLACE: 'place', SAVED: 'saved' });
   let selected = null;
   let pendingRack = null; // a rack chosen from the unplaced panel, waiting for a click
 
@@ -163,12 +166,33 @@
     });
   }
 
-  function markDirty(node, intent) {
-    const rackId = node.dataset.rackId;
-    // A rack placed in this session stays a create even after it is dragged again.
-    if (!(pending.get(rackId) === 'create' && intent === 'update')) {
-      pending.set(rackId, intent);
+  /* The one table of how an edit changes what waits to be written for a rack; null is nothing. */
+  function nextIntent(current, edit) {
+    switch (edit) {
+      case EDIT.MOVE:
+        // A rack placed in this session stays a create when it is moved again.
+        return current === INTENT.CREATE ? INTENT.CREATE : INTENT.UPDATE;
+      case EDIT.REMOVE:
+        // Never saved, so there is nothing on the server to delete.
+        return current === INTENT.CREATE ? null : INTENT.DELETE;
+      case EDIT.PLACE:
+        // A rack taken off in this session still has its placement on the server until Save,
+        // so putting it back down moves that placement rather than creating a second one.
+        return current === INTENT.DELETE ? INTENT.UPDATE : INTENT.CREATE;
+      case EDIT.SAVED:
+        return null;
     }
+    throw new Error(`unknown edit: ${edit}`);
+  }
+
+  function record(rackId, edit) {
+    const next = nextIntent(pending.get(rackId) || null, edit);
+    if (next) pending.set(rackId, next);
+    else pending.delete(rackId);
+  }
+
+  function markMoved(node) {
+    record(node.dataset.rackId, EDIT.MOVE);
     node.classList.add('is-dirty');
     refreshControls();
   }
@@ -200,7 +224,7 @@
     const changes = changeCount();
     // A rack placed in this session can always be taken off again: there is nothing to delete
     // on the server yet. A saved one needs the delete permission.
-    const removable = selected && (config.canDelete || pending.get(selected.dataset.rackId) === 'create');
+    const removable = selected && (config.canDelete || pending.get(selected.dataset.rackId) === INTENT.CREATE);
     removeButton.disabled = saving || !removable;
     rotateButtons.forEach((b) => { b.disabled = saving || !hasSelection; });
     saveButton.disabled = saving || changes === 0;
@@ -255,7 +279,7 @@
   function endDrag(event) {
     if (!drag) return;
     drag.node.classList.remove('is-dragging');
-    if (drag.moved) markDirty(drag.node, 'update');
+    if (drag.moved) markMoved(drag.node);
     if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
     drag = null;
   }
@@ -276,7 +300,7 @@
       const next = (parseFloat(selected.dataset.rotation) + by + 360) % 360;
       selected.dataset.rotation = next;
       applyTransform(selected);
-      markDirty(selected, 'update');
+      markMoved(selected);
     });
   });
 
@@ -285,13 +309,7 @@
     const node = selected;
     const rackId = node.dataset.rackId;
     checkpoint();
-
-    if (pending.get(rackId) === 'create') {
-      // Never saved, so there is nothing on the server to delete.
-      pending.delete(rackId);
-    } else {
-      pending.set(rackId, 'delete');
-    }
+    record(rackId, EDIT.REMOVE);
     // The drawn label may be trimmed to fit its cabinet, so the name comes from the data
     // attribute that carries it whole; otherwise a rack put back on the panel keeps the
     // ellipsis, and is placed again under a name that is not its own.
@@ -329,7 +347,7 @@
     const item = event.target.closest('[data-lens-rack]');
     if (!item || !editable()) return;
     // Placing a rack is a create, unless it was taken off in this session and goes back down.
-    if (!config.canAdd && pending.get(item.dataset.lensRack) !== 'delete') {
+    if (!config.canAdd && pending.get(item.dataset.lensRack) !== INTENT.DELETE) {
       status.textContent = 'You may not place racks on this floor.';
       return;
     }
@@ -360,9 +378,7 @@
     applyTransform(group);
     racksLayer.appendChild(group);
 
-    // A rack taken off the floor in this session still has its placement on the server until
-    // Save, so putting it back down moves that placement rather than creating a second one.
-    pending.set(pendingRack.id, pending.get(pendingRack.id) === 'delete' ? 'update' : 'create');
+    record(pendingRack.id, EDIT.PLACE);
     pendingRack.node.remove();
     pendingRack = null;
     select(group);
@@ -462,7 +478,7 @@
     selected.dataset.x = clamp(parseFloat(selected.dataset.x) + direction[0] * step, halfW, floorWidth);
     selected.dataset.y = clamp(parseFloat(selected.dataset.y) + direction[1] * step, halfD, floorDepth);
     applyTransform(selected);
-    markDirty(selected, 'update');
+    markMoved(selected);
   });
 
   if (undoButton) undoButton.addEventListener('click', () => editable() && undo());
@@ -531,7 +547,7 @@
     for (const [rackId, intent] of Array.from(pending)) {
       const node = svg.querySelector(`.lens-rack[data-rack-id="${rackId}"]`);
       try {
-        if (intent === 'create') {
+        if (intent === INTENT.CREATE) {
           await request('POST', config.placementsUrl, {
             floor: config.floorId,
             rack: Number(rackId),
@@ -539,7 +555,7 @@
             y: parseFloat(node.dataset.y),
             rotation: parseFloat(node.dataset.rotation),
           });
-        } else if (intent === 'update') {
+        } else if (intent === INTENT.UPDATE) {
           const id = placementIds.get(rackId);
           if (id === undefined) throw new Error('placement no longer exists');
           await request('PATCH', `${config.placementsUrl}${id}/`, {
@@ -547,12 +563,12 @@
             y: parseFloat(node.dataset.y),
             rotation: parseFloat(node.dataset.rotation),
           });
-        } else if (intent === 'delete') {
+        } else if (intent === INTENT.DELETE) {
           const id = placementIds.get(rackId);
           if (id !== undefined) await request('DELETE', `${config.placementsUrl}${id}/`);
         }
         // A second Save after a failure must not send a create twice: the API refuses it.
-        pending.delete(rackId);
+        record(rackId, EDIT.SAVED);
         if (node) node.classList.remove('is-dirty');
       } catch (error) {
         failures.push(`${rackId}: ${error.message}`);
