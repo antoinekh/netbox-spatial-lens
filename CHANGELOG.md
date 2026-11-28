@@ -18,6 +18,7 @@
 - **Status lines:** on the world map the line says what the picked bands leave and what the selection reaches together, where the last one written used to replace the other. In the layout editor, "Saved" or a failed save stays until the next edit instead of going at the next click.
 - **Internal:** the rack's Images and Colour modes are named once, and each device reads the rack's mode when it paints instead of keeping its own copy.
 - **Internal:** the selection on the world map has one writer, and the card of a selected circuit is drawn from it instead of holding a copy.
+- **CI:** every workflow installs with uv in place of pip.
 - **Contributing:** `AGENTS.md` gives the conventions of the code and of a pull request, to people and to coding agents, and Greptile reviews against it.
 
 ### Fixed
