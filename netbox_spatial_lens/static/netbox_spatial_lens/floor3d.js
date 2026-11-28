@@ -241,7 +241,11 @@ function build(stage, config) {
    * ------------------------------------------------------------------- */
 
   const rackSwitch = element.querySelector('[data-lens-3d-controls]');
-  let showDevices = Boolean(window.lensState && window.lensState.get('racks')[0] === 'devices');
+  // What each rack shows: its cabinet, or the devices inside it, which are fetched once, on
+  // first use. The names are the values of the switch's buttons.
+  const DISPLAY = Object.freeze({ CABINETS: 'cabinets', DEVICES: 'devices' });
+  let display =
+    window.lensState && window.lensState.get('racks')[0] === DISPLAY.DEVICES ? DISPLAY.DEVICES : DISPLAY.CABINETS;
   let devicesLoaded = null;
   const deviceMeshes = [];
 
@@ -276,7 +280,7 @@ function build(stage, config) {
 
   function markRacks() {
     rackSwitch.querySelectorAll('[data-lens-rack-display]').forEach(function (button) {
-      const on = (button.dataset.lensRackDisplay === 'devices') === showDevices;
+      const on = button.dataset.lensRackDisplay === display;
       button.classList.toggle('active', on);
       button.setAttribute('aria-pressed', String(on));
     });
@@ -284,34 +288,38 @@ function build(stage, config) {
 
   function showRacks() {
     rackViews.forEach(function (view) {
-      view.solid.visible = !showDevices;
-      view.detail.visible = showDevices;
+      view.solid.visible = display === DISPLAY.CABINETS;
+      view.detail.visible = display === DISPLAY.DEVICES;
     });
     markRacks();
     apply();
   }
 
-  function setDevices(on) {
-    showDevices = on;
-    if (window.lensState) window.lensState.set('racks', on ? ['devices'] : []);
-    if (!on) return showRacks();
-    const button = rackSwitch.querySelector('[data-lens-rack-display="devices"]');
+  /* The only writer of `display`. Devices show once they have loaded, and a failed load goes
+     back to the cabinets. */
+  function setDisplay(next) {
+    display = next;
+    if (window.lensState) window.lensState.set('racks', next === DISPLAY.DEVICES ? [DISPLAY.DEVICES] : []);
+    if (next === DISPLAY.CABINETS) return showRacks();
+    const button = rackSwitch.querySelector(`[data-lens-rack-display="${DISPLAY.DEVICES}"]`);
     button.disabled = true;
     loadDevices()
-      .then(showRacks)
+      .then(function () {
+        button.removeAttribute('title');
+        showRacks();
+      })
       .catch(function (error) {
         console.warn('netbox-spatial-lens could not load the devices:', error);
         devicesLoaded = null;
         button.title = 'The devices could not be loaded. The browser console has the detail.';
-        showDevices = false;
-        showRacks();
+        setDisplay(DISPLAY.CABINETS);
       })
       .finally(() => (button.disabled = false));
   }
 
   rackSwitch.addEventListener('click', function (event) {
     const button = event.target.closest('[data-lens-rack-display]');
-    if (button) setDevices(button.dataset.lensRackDisplay === 'devices');
+    if (button) setDisplay(button.dataset.lensRackDisplay);
   });
 
   /* ----------------------------------------------------------------------
@@ -437,7 +445,7 @@ function build(stage, config) {
   const pickable = [...rackViews.map((v) => v.mesh), ...runViews.concat(exitViews).flatMap((v) => v.pickables)];
 
   stage.setPicking({
-    objects: () => (showDevices ? pickable.concat(deviceMeshes) : pickable),
+    objects: () => (display === DISPLAY.DEVICES ? pickable.concat(deviceMeshes) : pickable),
     choose(hits) {
       const first = hits[0];
       if (!first) return null;
@@ -493,7 +501,7 @@ function build(stage, config) {
 
   paintRoom();
   stage.start(VIEWS, 'angle', { names: true });
-  if (showDevices) setDevices(true);
+  if (display === DISPLAY.DEVICES) setDisplay(DISPLAY.DEVICES);
   else markRacks();
 }
 
