@@ -43,9 +43,16 @@
     return { blob: blob, pages: pdf.numPages, width: canvas.width, height: canvas.height };
   }
 
+  // Only the newest choice may write the file and the note, and Submit waits for it: a second
+  // PDF chosen while the first converts would otherwise be overwritten by the slower one.
+  let latest = 0;
+  const submit = input.form.querySelectorAll('button[type="submit"]');
+
   input.addEventListener('change', async function () {
+    const mine = ++latest;
     const file = input.files[0];
     say('');
+    submit.forEach((button) => { button.disabled = false; });
     if (!file || !(file.type === 'application/pdf' || /\.pdf$/i.test(file.name))) return;
 
     if (!config.pdfjsBase) {
@@ -53,22 +60,23 @@
       return say('PDF conversion is turned off here. Export the PDF to PNG, then choose the PNG.', true);
     }
 
-    const submit = input.form.querySelectorAll('button[type="submit"]');
     submit.forEach((button) => { button.disabled = true; });
     say(`Converting ${file.name}…`);
     try {
       const page = await firstPage(file);
+      if (mine !== latest) return;
       const files = new DataTransfer();
       files.items.add(new File([page.blob], file.name.replace(/\.pdf$/i, '.png'), { type: 'image/png' }));
       input.files = files.files;
       const of = page.pages > 1 ? `page 1 of ${page.pages}` : 'the page';
       say(`Converted ${of} of ${file.name} to a PNG of ${page.width} × ${page.height} pixels.`);
     } catch (error) {
+      if (mine !== latest) return;
       input.value = '';
       say(`${file.name} could not be converted. Export the PDF to PNG, then choose the PNG.`, true);
       console.warn('netbox-spatial-lens could not convert the PDF:', error);
     } finally {
-      submit.forEach((button) => { button.disabled = false; });
+      if (mine === latest) submit.forEach((button) => { button.disabled = false; });
     }
   });
 })();

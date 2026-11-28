@@ -19,6 +19,7 @@
 
 - **3D floor:** the shadow of a cabinet no longer changes while the camera moves. The shadow plane lay at the height of the slab, and which of the two was drawn in front changed from frame to frame. ([#4](https://github.com/antoinekh/netbox-spatial-lens/pull/4) by [@cbeye-netbox](https://github.com/cbeye-netbox))
 - **3D floor:** the Devices button no longer keeps "The devices could not be loaded" as its tooltip after a later try loads them.
+- **Background layers:** a second PDF chosen while the first is converted is the one the form sends. The slower conversion used to win, and Submit came back before the second had finished.
 - **Layout editor:** picking a rack from the panel while a layer is calibrated ends the calibration, so the next click on the plan puts the rack down. The click went to the layer before, and the rack stayed on the panel. Undo also closes a scale that was half set.
 - **Layout editor:** editing waits while Save writes the layout. A rack moved during a save was shown as saved but kept its old place on the server, and a second Save could start before the first had finished.
 - **Pages:** a floor, a rack, a site or the world map opened by a link no longer stays empty on a NetBox with Turbo Drive on the page. These pages now ask Turbo for a full page load. ([#6](https://github.com/antoinekh/netbox-spatial-lens/pull/6) by [@cbeye-netbox](https://github.com/cbeye-netbox))
