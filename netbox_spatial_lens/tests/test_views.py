@@ -448,6 +448,27 @@ class WorldViewTest(ViewTestCase):
         self.assertEqual(node.band, self.site.get_status_display())
 
 
+class FullPageLoadTest(ViewTestCase):
+    """
+    The pages that start a drawing from a module script ask Turbo Drive for a full page load.
+    """
+
+    def test_every_page_with_a_drawing_asks_for_a_full_load(self):
+        floor = make_floor(self.site)
+        rack = make_rack(self.site)
+        place(floor, rack)
+        urls = {
+            'floor': floor.get_absolute_url(),
+            'layout editor': reverse('plugins:netbox_spatial_lens:floor_layout', args=[floor.pk]),
+            'rack': reverse('dcim:rack_lens', args=[rack.pk]),
+            'site': reverse('dcim:site_lens', args=[self.site.pk]),
+            'world map': reverse('plugins:netbox_spatial_lens:world'),
+        }
+        for page, url in urls.items():
+            with self.subTest(page=page):
+                self.assertContains(self.client.get(url), '<meta name="turbo-visit-control" content="reload">')
+
+
 class TraceViewTest(ViewTestCase):
     def test_an_unknown_termination_is_a_404_not_a_500(self):
         response = self.client.get(reverse('plugins:netbox_spatial_lens:trace', args=['dcim.interface', 10_000_000]))
