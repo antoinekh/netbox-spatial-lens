@@ -304,9 +304,7 @@ class CabinetFrame:
         than lanes starts again from the first, which overlaps two tubes rather than routing a
         cable outside the cabinet.
         """
-        centre, width = self.managers[manager]
-        columns = max(1, int(width // LANE_PITCH_MM))
-        rows = max(1, int((RAIL_SETBACK_MM - LACING_NEAR_MM - LACING_FAR_MM) // LANE_PITCH_MM))
+        columns, rows = self._grid(manager)
         index %= columns * rows
         if side == FRONT:
             # Outer columns first, and each filled to its depth before the next is begun. The
@@ -316,13 +314,41 @@ class CabinetFrame:
         else:
             # Inner columns first on both sides, so a short run hugs the devices.
             column, row = index % columns, index // columns
+        return self._column_x(manager, column), self._row_z(side, row)
+
+    def crossing(self, manager: str, turn: int, side: str) -> tuple[float, float]:
+        """
+        Where a cable passes the devices on its way to the other side of the cabinet: the x of
+        its line through the manager, and the z it leaves the manager at on `side`, the side it
+        arrives on.
+
+        `turn` counts the cables that go round the side at one height. They take the manager's
+        columns in turn and arrive at their own depths, so two cables to one device are two
+        lines. More of them than the manager has columns share a line, as lanes do when a
+        manager is full.
+        """
+        columns, rows = self._grid(manager)
+        return self._column_x(manager, turn % columns), self._row_z(side, turn % rows)
+
+    def _grid(self, manager: str) -> tuple[int, int]:
+        """How many lanes a manager holds side by side, and how many behind one another."""
+        _, width = self.managers[manager]
+        columns = max(1, int(width // LANE_PITCH_MM))
+        rows = max(1, int((RAIL_SETBACK_MM - LACING_NEAR_MM - LACING_FAR_MM) // LANE_PITCH_MM))
+        return columns, rows
+
+    def _column_x(self, manager: str, column: int) -> float:
+        """The x of a column of a manager, counted outwards from the devices."""
+        centre, width = self.managers[manager]
+        columns, _ = self._grid(manager)
         offset = (column + 0.5) * width / columns - width / 2
-        x = centre - offset if manager == LEFT else centre + offset
+        return centre - offset if manager == LEFT else centre + offset
+
+    def _row_z(self, side: str, row: int) -> float:
+        """The z of a row of lanes, counted away from the rail on `side`."""
         if side == FRONT:
-            z = self.front_rail_z + LACING_NEAR_MM + row * LANE_PITCH_MM
-        else:
-            z = self.rear_rail_z - LACING_NEAR_MM - row * LANE_PITCH_MM
-        return x, z
+            return self.front_rail_z + LACING_NEAR_MM + row * LANE_PITCH_MM
+        return self.rear_rail_z - LACING_NEAR_MM - row * LANE_PITCH_MM
 
     def as_json(self) -> dict:
         """What a drawing needs to build the cabinet around the devices."""
@@ -432,16 +458,22 @@ def _port_side(termination_type: str, mounted, front_roles: Sequence[str]) -> st
 def _sides(runs, mounted_by_id: dict, front_roles: Sequence[str]) -> dict[tuple[int, int], str]:
     """
     The side of the cabinet each cable leaves each device from, keyed by (cable id, device id).
+
+    An empty `front_cabled_roles` turns the rule off, for every kind of port and whichever way
+    round a device is mounted: each cable then leaves from the back of the rack, which is the
+    drawing as it was before the setting.
     """
+
+    def side(termination_type: str, device_id: int) -> str:
+        if not front_roles:
+            return REAR
+        return _port_side(termination_type, mounted_by_id[device_id], front_roles)
+
     sides = {}
     for run in runs:
-        sides[(run.cable.pk, run.local_device.pk)] = _port_side(
-            run.termination_type, mounted_by_id[run.local_device.pk], front_roles
-        )
+        sides[(run.cable.pk, run.local_device.pk)] = side(run.termination_type, run.local_device.pk)
         if _is_internal(run, mounted_by_id):
-            sides[(run.cable.pk, run.peer_device.pk)] = _port_side(
-                run.peer_termination_type, mounted_by_id[run.peer_device.pk], front_roles
-            )
+            sides[(run.cable.pk, run.peer_device.pk)] = side(run.peer_termination_type, run.peer_device.pk)
     return sides
 
 
@@ -496,13 +528,16 @@ def _route(frame: CabinetFrame, runs, boxes: dict[int, Box], sides: dict[tuple[i
     The path of every cable. One runs up or down a lane on the side of the cabinet it leaves
     its device from. Where its far end is on the other side, it passes the devices there in
     the manager, at the height of the device it is going to, the way a lead is taken round the
-    side of a cabinet rather than through it.
+    side of a cabinet rather than through it. The cables that do so at one height each take a
+    line of their own (`CabinetFrame.crossing`).
     """
     exits = _exit_points(runs, boxes, sides)
     # Lanes are handed out in the order the cables leave the rack from the top down, so
     # neighbouring devices get neighbouring lanes and their vertical runs stay side by side.
     ordered = sorted(runs, key=lambda r: (-boxes[r.local_device.pk].y, natural_key(r.local_name)))
     next_lane = {(manager, side): 0 for manager in (LEFT, RIGHT) for side in (FRONT, REAR)}
+    # How many cables have gone round the side so far, by manager and height.
+    crossed: dict[tuple[str, float], int] = {}
     exit_y = frame.height + EXIT_RISE_MM
 
     cables = []
@@ -520,8 +555,13 @@ def _route(frame: CabinetFrame, runs, boxes: dict[int, Box], sides: dict[tuple[i
             points.append((lane_x, end[1], lane_z))
             far_side = sides[(run.cable.pk, run.peer_device.pk)]
             if far_side != side:
-                _, lane_z = frame.lane(manager, index, far_side)
-                points.append((lane_x, end[1], lane_z))
+                turn = crossed.get((manager, end[1]), 0)
+                crossed[(manager, end[1])] = turn + 1
+                cross_x, far_z = frame.crossing(manager, turn, far_side)
+                if cross_x != lane_x:
+                    points.append((cross_x, end[1], lane_z))
+                points.append((cross_x, end[1], far_z))
+                lane_z = far_z
             points += [(end[0], end[1], lane_z), end]
             cables.append(SceneCable(run=run, manager=manager, points=points))
         else:
