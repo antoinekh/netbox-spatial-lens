@@ -103,6 +103,10 @@ The suite reuses its database between runs. A test that changes a migration need
 
 Every behaviour here is meant to be covered by a test rather than by a paragraph. [Permissions](permissions.md) says which tests cover the permission rules, and the query-count tests in `tests/test_elevation.py` are the guard against a drawing quietly becoming one query per object.
 
+## Code review
+
+Greptile reviews each pull request when it opens and after each push. Its configuration is in `.greptile/`: `config.json` sets what it comments on, and `files.json` gives it the pages of `docs/` and `COMPATIBILITY.md` as context. Comment `@greptileai` on a pull request to ask for a new review.
+
 ## CI and releases
 
 Three GitHub Actions workflows live in `.github/workflows/`:
