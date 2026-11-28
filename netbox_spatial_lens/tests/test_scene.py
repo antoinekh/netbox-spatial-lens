@@ -221,10 +221,19 @@ class CableSideTest(LensTestCase):
         scene = _scene(self.rack)
         self.assertAlmostEqual(self._end(scene, link, self.switch)[2], self._box(scene, self.switch).rear_z)
 
-    def test_an_outlet_goes_by_the_role_of_its_device(self):
+    def test_a_pdu_is_cabled_at_the_rear_by_default(self):
         pdu = make_device(self.site, self.rack, 'strip', self.pdu_role, self.manufacturer, position=1, outlets=1)
         link = cable(PowerPort.objects.get(device=self.server), pdu.poweroutlets.first())
         scene = _scene(self.rack)
+        self.assertAlmostEqual(self._end(scene, link, pdu)[2], self._box(scene, pdu).rear_z)
+
+    def test_an_outlet_goes_by_the_role_of_its_device(self):
+        pdu = make_device(self.site, self.rack, 'strip', self.pdu_role, self.manufacturer, position=1, outlets=1)
+        link = cable(PowerPort.objects.get(device=self.server), pdu.poweroutlets.first())
+        config = copy.deepcopy(settings.PLUGINS_CONFIG)
+        config['netbox_spatial_lens']['front_cabled_roles'] = ['pdu']
+        with override_settings(PLUGINS_CONFIG=config):
+            scene = _scene(self.rack)
         self.assertAlmostEqual(self._end(scene, link, pdu)[2], self._box(scene, pdu).front_z)
 
     def test_a_patch_panels_ports_are_on_the_faces_they_are_named_for(self):

@@ -30,8 +30,10 @@ class SpatialLensConfig(PluginConfig):
         # role: the network, console and outlet cables of a switch leave from its faceplate, those
         # of a server from its back. Three kinds of port need no entry here. A patch panel's front
         # and rear ports are named for their faces, and a power inlet is at the rear of anything.
+        # A PDU is not in the list: a rack PDU is mostly mounted with its outlets to the back, where
+        # the power inlets are. Add 'pdu' for PDUs that have their outlets on the front.
         # An empty list turns all of this off: every cable then leaves from the back of the rack.
-        'front_cabled_roles': ['switch', 'router', 'firewall', 'spine', 'leaf', 'pdu'],
+        'front_cabled_roles': ['switch', 'router', 'firewall', 'spine', 'leaf'],
         # The built-in colourings offered on each level: True for all, False for none, or a list
         # of names. Then the colouring a drawing opens with when its URL names none.
         #
