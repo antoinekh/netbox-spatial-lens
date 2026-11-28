@@ -111,6 +111,55 @@ class FloorLayerViewTest(LensTestCase):
         )
         self.assertNotIn('https://example.invalid/old.png', self.floor_page().content.decode())
 
+    def test_the_3d_floor_is_given_the_enabled_layers_in_millimetres(self):
+        # The plan places a layer in centimetres and the 3D scene is built in millimetres.
+        FloorLayer.objects.create(
+            floor=self.floor,
+            name='Plan',
+            external_url='https://example.invalid/plan.png',
+            x=50,
+            y=20,
+            width=2000,
+            height=1000,
+            rotation=90,
+            opacity=0.5,
+        )
+        FloorLayer.objects.create(
+            floor=self.floor,
+            name='Old plan',
+            external_url='https://example.invalid/old.png',
+            width=100,
+            height=100,
+            enabled=False,
+        )
+        self.assertEqual(
+            self.floor_page().context['floor3d_config']['layers'],
+            [
+                {
+                    'source': 'https://example.invalid/plan.png',
+                    'x': 500.0,
+                    'y': 200.0,
+                    'width': 20000.0,
+                    'height': 10000.0,
+                    'rotation': 90.0,
+                    'opacity': 0.5,
+                }
+            ],
+        )
+
+    def test_the_3d_floor_stacks_the_layers_in_the_order_of_the_plan(self):
+        for name, weight in (('Photo', 200), ('Drawing', 50)):
+            FloorLayer.objects.create(
+                floor=self.floor,
+                name=name,
+                external_url=f'https://example.invalid/{name.lower()}.png',
+                width=100,
+                height=100,
+                weight=weight,
+            )
+        sources = [layer['source'] for layer in self.floor_page().context['floor3d_config']['layers']]
+        self.assertEqual(sources, ['https://example.invalid/drawing.png', 'https://example.invalid/photo.png'])
+
     def editor_page(self):
         return self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.floor.pk]))
 

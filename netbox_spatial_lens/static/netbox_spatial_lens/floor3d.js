@@ -56,6 +56,38 @@ function build(stage, config) {
   slab.receiveShadow = true;
   scene.add(slab);
 
+  /* The background layers of the plan, flat on the floor and under the grid, each at the place,
+     size, turn and opacity the 2D plan gives it and stacked in the same order. Without them
+     the room in 3D stood on a bare grid and the drawing was only to be seen in 2D. A layer
+     whose image cannot be loaded is left out: the room is still the room.
+
+     A sheet lies less than a millimetre above the slab, which is less than the depth buffer can
+     tell apart from across the room. So it is drawn pulled a little towards the camera and
+     leaves no depth behind: it always covers the slab, and never the grid or a cabinet. */
+  (config.layers || []).forEach(function (layer, index) {
+    stage.imageTexture(layer.source).then(function (texture) {
+      if (!texture) return;
+      const material = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        opacity: layer.opacity,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+        toneMapped: false,
+      });
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(layer.width, layer.height), material);
+      // Laid flat, the sheet's own z axis points up, so a turn about it is a turn on the floor.
+      // The plan counts degrees clockwise, which seen from above is the negative direction.
+      sheet.rotation.set(-Math.PI / 2, 0, (-layer.rotation * Math.PI) / 180);
+      sheet.position.set(layer.x + layer.width / 2, 0.4 + index * 0.05, layer.y + layer.height / 2);
+      sheet.renderOrder = -1;
+      scene.add(sheet);
+      stage.requestRender();
+    });
+  });
+
   // The grid, ruled in the step the plan's scale is labelled in, so a square is a square
   // somebody can pace out.
   const gridPoints = [];
