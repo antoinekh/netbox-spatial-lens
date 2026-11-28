@@ -64,7 +64,8 @@ function build(stage, config) {
      A sheet lies less than a millimetre above the slab, which is less than the depth buffer can
      tell apart from across the room. So it is drawn pulled a little towards the camera and
      leaves no depth behind: it always covers the slab, and never the grid or a cabinet. */
-  (config.layers || []).forEach(function (layer, index) {
+  const layers = config.layers || [];
+  layers.forEach(function (layer, index) {
     stage.imageTexture(layer.source).then(function (texture) {
       if (!texture) return;
       const material = new THREE.MeshBasicMaterial({
@@ -82,7 +83,11 @@ function build(stage, config) {
       // The plan counts degrees clockwise, which seen from above is the negative direction.
       sheet.rotation.set(-Math.PI / 2, 0, (-layer.rotation * Math.PI) / 180);
       sheet.position.set(layer.x + layer.width / 2, 0.4 + index * 0.05, layer.y + layer.height / 2);
-      sheet.renderOrder = -1;
+      // Each sheet has its own place in the drawing order, the plan's, and all of them come
+      // before the rest of the room. A sheet leaves no depth behind, so without this the one
+      // whose centre is farther from the camera would be drawn first, and two layers that
+      // overlap would change places as the camera turns.
+      sheet.renderOrder = index - layers.length;
       scene.add(sheet);
       stage.requestRender();
     });
