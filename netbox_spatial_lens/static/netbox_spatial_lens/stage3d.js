@@ -164,7 +164,21 @@ function createStage(element, lib) {
   key.shadow.bias = -0.0004;
   scene.add(key, key.target);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.2 }));
+  /* The ground shows shadows and nothing else. A view may lay a floor at the same height (the
+     room's slab does), and two surfaces at one height are told apart by rounding alone, pixel by
+     pixel: the shadow then came and went in stripes as the camera moved. So the ground is drawn
+     pulled a little towards the camera, which settles that tie the same way in every frame, and
+     it leaves no depth behind, so it hides nothing that is drawn after it. */
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.ShadowMaterial({
+      opacity: 0.2,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
