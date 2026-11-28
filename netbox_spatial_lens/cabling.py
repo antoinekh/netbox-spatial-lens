@@ -172,6 +172,9 @@ class CableRun:
     # The local end, so the run can be traced end to end from here.
     termination_type: str = ''
     termination_id: int | None = None
+    # What the far end is plugged into, named the same way. The rack drawing needs it to tell
+    # which face of the far device the cable arrives at.
+    peer_termination_type: str = ''
     # The far end's port on its own, without its device. The per-device cabling list reads
     # outward from whichever device you selected, so when that device is the far end its own
     # name would otherwise be repeated on every row.
@@ -320,6 +323,7 @@ def build_runs(
                 kind=kind,
                 termination_type=f'{local.obj._meta.app_label}.{local.obj._meta.model_name}',
                 termination_id=local.object_id,
+                peer_termination_type=f'{peer.obj._meta.app_label}.{peer.obj._meta.model_name}',
             )
         )
 

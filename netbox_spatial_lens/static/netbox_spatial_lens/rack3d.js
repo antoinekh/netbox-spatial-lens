@@ -100,15 +100,21 @@ function build(stage, config) {
     applyHighlightColour();
   });
 
-  // The cable managers, as the outline of the space the lanes run in.
-  const managerDepth = rack.rearRailZ - (-halfD + post);
-  Object.values(rack.managers).forEach(function ([x, width]) {
-    const outline = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(width, interior, managerDepth)),
-      new THREE.LineBasicMaterial({ color: 0x8a94a3, transparent: true, opacity: 0.28 })
-    );
-    outline.position.set(x, rack.plinth + interior / 2, rack.rearRailZ - managerDepth / 2);
-    scene.add(outline);
+  // The cable managers, as the outline of the space the lanes run in: behind the rear rail,
+  // and in front of the front rail in a rack where a cable is laced there.
+  const managerSpans = [[-halfD + post, rack.rearRailZ]];
+  if (cables.some((cable) => cable.points.some((point) => point[2] > rack.frontRailZ))) {
+    managerSpans.push([rack.frontRailZ, halfD - post]);
+  }
+  managerSpans.forEach(function ([from, to]) {
+    Object.values(rack.managers).forEach(function ([x, width]) {
+      const outline = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(width, interior, to - from)),
+        new THREE.LineBasicMaterial({ color: 0x8a94a3, transparent: true, opacity: 0.28 })
+      );
+      outline.position.set(x, rack.plinth + interior / 2, (from + to) / 2);
+      scene.add(outline);
+    });
   });
 
   /* ----------------------------------------------------------------------
