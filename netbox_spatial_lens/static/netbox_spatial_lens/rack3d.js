@@ -8,7 +8,7 @@
  * beside the drawing can follow it.
  */
 
-import { drawCabinet, drawDevice } from 'lens/cabinet3d';
+import { FACE, drawCabinet, drawDevice } from 'lens/cabinet3d';
 import { PICK_LAYER, follow, isDark, openStage } from 'lens/stage3d';
 
 const panel = window.lensRackPanel;
@@ -121,7 +121,7 @@ function build(stage, config) {
    * Devices
    * ------------------------------------------------------------------- */
 
-  let mode = window.lensState && window.lensState.get('mode')[0] === 'colour' ? 'colour' : 'images';
+  let mode = window.lensState && window.lensState.get('mode')[0] === FACE.COLOUR ? FACE.COLOUR : FACE.IMAGES;
 
   const highlight = new THREE.Color();
   function applyHighlightColour() {
@@ -135,7 +135,8 @@ function build(stage, config) {
     // The colouring, as a tag down the left ear of whichever face you are looking at, so it is
     // there in Images mode without painting over the photograph. Shown once an image is.
     const box = drawDevice(stage, scene, device, {
-      onPaint: () => tags.forEach((tag) => (tag.visible = mode === 'images' && box.hasImage())),
+      onPaint: () => tags.forEach((tag) => (tag.visible = mode === FACE.IMAGES && box.hasImage())),
+      faceMode: () => mode,
     });
     box.mesh.userData.device = box;
 
@@ -174,7 +175,7 @@ function build(stage, config) {
   const deviceViews = devices.map(deviceView);
   const deviceById = new Map(deviceViews.map((view) => [String(view.device.id), view]));
 
-  deviceViews.forEach((view) => view.paint(mode));
+  deviceViews.forEach((view) => view.paint());
 
   const toCamera = new THREE.Vector3();
   stage.beforeLabels(function () {
@@ -358,7 +359,7 @@ function build(stage, config) {
 
       // On a colour face the name is already painted on, so the label is only added for the
       // device under the pointer or the one selected.
-      view.name.userData.wanted = inFocus && ((showNames && mode === 'images') || primary || hovered === view);
+      view.name.userData.wanted = inFocus && ((showNames && mode === FACE.IMAGES) || primary || hovered === view);
     });
 
     cableViews.forEach(function (view) {
@@ -490,10 +491,11 @@ function build(stage, config) {
     });
   }
 
+  /* The only writer of `mode`; the devices read it at every paint. */
   function setMode(next) {
     mode = next;
-    if (window.lensState) window.lensState.set('mode', mode === 'colour' ? ['colour'] : []);
-    deviceViews.forEach((view) => view.paint(mode));
+    if (window.lensState) window.lensState.set('mode', mode === FACE.COLOUR ? [FACE.COLOUR] : []);
+    deviceViews.forEach((view) => view.paint());
     markMode();
     apply();
   }
@@ -505,7 +507,7 @@ function build(stage, config) {
 
   // A band is a colour, so picking one over the device images shows the colours it is read by.
   document.addEventListener('lens:filter', function (event) {
-    if (event.detail.group === 'devices' && event.detail.bands.length && mode === 'images') setMode('colour');
+    if (event.detail.group === 'devices' && event.detail.bands.length && mode === FACE.IMAGES) setMode(FACE.COLOUR);
   });
 
   // The rack with the cables rising out of its roof: what the camera frames.
@@ -517,7 +519,7 @@ function build(stage, config) {
 
   applyHighlightColour();
   // A band restored from the link was picked before this drawing could hear it.
-  if (legendBands('devices').size && mode === 'images') setMode('colour');
+  if (legendBands('devices').size && mode === FACE.IMAGES) setMode(FACE.COLOUR);
   markMode();
   // Starting the stage applies the names setting, which draws the first state through `apply`.
   stage.start(VIEWS, 'angle');

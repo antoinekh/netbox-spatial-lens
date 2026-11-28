@@ -150,13 +150,17 @@ export function chassisMaterial(stage) {
   return new stage.THREE.MeshStandardMaterial(CABINET_FINISH.chassis);
 }
 
+// What the faces of a device wear: its device type images, or the colouring with its name.
+// The names are the values of the rack's mode buttons.
+export const FACE = Object.freeze({ IMAGES: 'images', COLOUR: 'colour' });
+
 /*
  * One device: a box whose front and rear faces wear its device type images, and the colouring
  * with its name where an image is missing. The mesh is pickable.
  *
- * Returns { device, mesh, faces, body, normal, hasImage(), paint(mode) }. `paint('images')`
- * shows the images where they have loaded, `paint('colour')` the colouring on both faces. The
- * images load in the background, once per image across the whole stage, and repaint the device
+ * Returns { device, mesh, faces, body, normal, hasImage(), paint() }. `faceMode()` is asked at
+ * every paint: `FACE.IMAGES` shows the images where they have loaded, `FACE.COLOUR` the colouring
+ * on both faces. The images load in the background, once per image across the whole stage, and repaint the device
  * when they arrive; `onPaint`, if given, is called after every repaint. A face waiting for its
  * image shows the plain colouring, and the name is only drawn for a face that has no image to
  * show, because a canvas per device is the largest thing on the stage and most are never seen.
@@ -164,7 +168,12 @@ export function chassisMaterial(stage) {
  * `body` shares one chassis material between devices, and `castShadow: false` leaves the shadow
  * to the cabinet: a drawing of a whole room uses both, a single rack neither.
  */
-export function drawDevice(stage, parent, device, { onPaint = null, body = null, castShadow = true } = {}) {
+export function drawDevice(
+  stage,
+  parent,
+  device,
+  { onPaint = null, body = null, castShadow = true, faceMode = () => FACE.IMAGES } = {}
+) {
   const { THREE } = stage;
   const [x, y, z, w, h, d] = device.box;
   const faces = {
@@ -185,16 +194,14 @@ export function drawDevice(stage, parent, device, { onPaint = null, body = null,
   let colourFace = null;
   const images = {};
   const pending = { front: Boolean(device.images.front), rear: Boolean(device.images.rear) };
-  let mode = 'images';
-
-  function paint(next) {
-    mode = next || mode;
+  function paint() {
+    const mode = faceMode();
     ['front', 'rear'].forEach(function (side) {
       const material = faces[side];
-      if (mode === 'images' && images[side]) {
+      if (mode === FACE.IMAGES && images[side]) {
         material.map = images[side];
         material.color.set(0xffffff);
-      } else if (mode === 'images' && pending[side]) {
+      } else if (mode === FACE.IMAGES && pending[side]) {
         material.map = null;
         material.color.set(device.colour);
       } else {
