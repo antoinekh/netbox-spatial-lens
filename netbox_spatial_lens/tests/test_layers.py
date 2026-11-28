@@ -133,7 +133,7 @@ class FloorLayerViewTest(LensTestCase):
             enabled=False,
         )
         self.assertEqual(
-            self.floor_page().context['floor3d_config']['layers'],
+            self.floor_page().context['floor3d_config']['scene']['layers'],
             [
                 {
                     'source': 'https://example.invalid/plan.png',
@@ -157,7 +157,7 @@ class FloorLayerViewTest(LensTestCase):
                 height=100,
                 weight=weight,
             )
-        sources = [layer['source'] for layer in self.floor_page().context['floor3d_config']['layers']]
+        sources = [layer['source'] for layer in self.floor_page().context['floor3d_config']['scene']['layers']]
         self.assertEqual(sources, ['https://example.invalid/drawing.png', 'https://example.invalid/photo.png'])
 
     def editor_page(self):

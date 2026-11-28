@@ -42,7 +42,7 @@ const VIEWS = {
 
 function build(stage, config) {
   const { THREE, scene } = stage;
-  const { room, racks, runs, exits } = config.scene;
+  const { room, racks, runs, exits, layers } = config.scene;
   const colours = config.colours;
   const highlight = new THREE.Color();
 
@@ -64,7 +64,6 @@ function build(stage, config) {
      A sheet lies less than a millimetre above the slab, which is less than the depth buffer can
      tell apart from across the room. So it is drawn pulled a little towards the camera and
      leaves no depth behind: it always covers the slab, and never the grid or a cabinet. */
-  const layers = config.layers || [];
   layers.forEach(function (layer, index) {
     stage.imageTexture(layer.source).then(function (texture) {
       if (!texture) return;

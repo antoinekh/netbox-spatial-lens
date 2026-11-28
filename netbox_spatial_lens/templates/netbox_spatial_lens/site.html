@@ -5,13 +5,7 @@
 
 {% block head %}
   {{ block.super }}
-  {% comment %}
-  Always a full page load. NetBox Copilot loads Turbo Drive, which fetches a linked page and
-  swaps it into the open document. A module script runs once per document, so after such a
-  swap the drawing on this page would not start and its scripts could run out of order. This
-  tag makes Turbo load the page the ordinary way. Without Turbo it does nothing.
-  {% endcomment %}
-  <meta name="turbo-visit-control" content="reload">
+  {% include 'netbox_spatial_lens/inc/full_page_load.html' %}
   <link rel="stylesheet" href="{% lens_static 'netbox_spatial_lens/lens.css' %}">
   {% include 'netbox_spatial_lens/inc/palette.html' %}
 {% endblock %}

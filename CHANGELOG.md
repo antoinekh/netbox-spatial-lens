@@ -2,9 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- **3D floor:** the background layers of a floor are drawn on the 3D floor too, under the grid, at the place, size, rotation and opacity the plan gives them. ([#5](https://github.com/antoinekh/netbox-spatial-lens/pull/5) by [@cbeye-netbox](https://github.com/cbeye-netbox))
+
 ### Changed
 
 - **Code review:** Greptile reviews the pull requests, with its configuration in `.greptile/`.
+
+### Fixed
+
+- **3D floor:** the shadow of a cabinet no longer changes while the camera moves. The shadow plane lay at the height of the slab, and which of the two was drawn in front changed from frame to frame. ([#4](https://github.com/antoinekh/netbox-spatial-lens/pull/4) by [@cbeye-netbox](https://github.com/cbeye-netbox))
+- **Pages:** a floor, a rack, a site or the world map opened by a link no longer stays empty on a NetBox with Turbo Drive on the page. These pages now ask Turbo for a full page load. ([#6](https://github.com/antoinekh/netbox-spatial-lens/pull/6) by [@cbeye-netbox](https://github.com/cbeye-netbox))
 
 ## v0.6.0 (2026-11-17)
 

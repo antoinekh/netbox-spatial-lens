@@ -31,6 +31,7 @@ from netbox_spatial_lens.tags import tag_slugs
 __all__ = (
     'FloorScene',
     'SceneExit',
+    'SceneLayer',
     'SceneRack',
     'SceneRun',
     'build_floor_devices',
@@ -181,6 +182,27 @@ class SceneExit:
 
 
 @dataclass
+class SceneLayer:
+    """
+    A background layer of the plan, laid flat on the floor.
+    """
+
+    layer: object
+
+    def as_json(self) -> dict:
+        layer = self.layer
+        return {
+            'source': layer.source,
+            'x': _mm(layer.x),
+            'y': _mm(layer.y),
+            'width': _mm(layer.width),
+            'height': _mm(layer.height),
+            'rotation': float(layer.rotation),
+            'opacity': float(layer.opacity),
+        }
+
+
+@dataclass
 class FloorScene:
     """
     Everything the 3D drawing of one floor needs.
@@ -194,6 +216,7 @@ class FloorScene:
     racks: list[SceneRack] = field(default_factory=list)
     runs: list[SceneRun] = field(default_factory=list)
     exits: list[SceneExit] = field(default_factory=list)
+    layers: list[SceneLayer] = field(default_factory=list)
 
     def as_json(self) -> dict:
         return {
@@ -201,6 +224,7 @@ class FloorScene:
             'racks': [r.as_json() for r in self.racks],
             'runs': [r.as_json() for r in self.runs],
             'exits': [e.as_json() for e in self.exits],
+            'layers': [layer.as_json() for layer in self.layers],
         }
 
 
@@ -252,6 +276,8 @@ def build_floor_scene(floor, placed, runs=(), exits=()) -> FloorScene:
         racks=racks,
         runs=[_run(run, by_id) for run in runs if run.a.rack.pk in by_id and run.b.rack.pk in by_id],
         exits=[_exit(exit_, by_id, tray_y) for exit_ in exits if exit_.rack.rack.pk in by_id],
+        # In the plan's order, so layers that overlap stack in 3D as they do on the plan.
+        layers=[SceneLayer(layer) for layer in floor.layers.filter(enabled=True)],
     )
 
 
