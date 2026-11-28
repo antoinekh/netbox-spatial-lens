@@ -45,6 +45,8 @@
 
   const sources = [];
   const button = document.querySelector('[data-lens-export]');
+  // The button's own title, put back when an export works after one that failed.
+  const usualTitle = button ? button.title : '';
 
   function onShow(element) {
     // Not `offsetParent`, which an SVG element does not have.
@@ -309,6 +311,7 @@
       link.download = `${[slug(title), slug(colouring || ''), date].filter(Boolean).join('-')}.png`;
       link.click();
       URL.revokeObjectURL(link.href);
+      button.title = usualTitle;
     } catch (error) {
       console.warn('netbox-spatial-lens could not export the drawing:', error);
       button.title = 'The image could not be made. The browser console has the detail.';
