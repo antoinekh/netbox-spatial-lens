@@ -1,6 +1,10 @@
 {
   "files": [
     {
+      "path": "AGENTS.md",
+      "description": "Project conventions: reuse first, restricted querysets, bulk loading, test first, and the pull request rules"
+    },
+    {
       "path": "docs/modules.md",
       "description": "What each Python module and each script holds"
     },

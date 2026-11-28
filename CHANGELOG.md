@@ -9,6 +9,7 @@
 ### Changed
 
 - **Code review:** Greptile reviews the pull requests, with its configuration in `.greptile/`.
+- **Contributing:** `AGENTS.md` gives the conventions of the code and of a pull request, to people and to coding agents, and Greptile reviews against it.
 
 ### Fixed
 

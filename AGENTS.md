@@ -1,0 +1,42 @@
+# AGENTS.md
+
+netbox-spatial-lens is a NetBox plugin that draws the estate at three focal lengths (the world map, the floor plan, the rack in 3D) and recolours each drawing by a colouring: power, cooling, space, role and more. Python decides every drawing as data; the scripts only draw it (Three.js, MapLibre).
+
+## Find the architecture
+
+- `docs/modules.md`: what each Python module and script holds. Read it before you add a module, a helper or an include: what you need may exist.
+- `docs/gotchas.md`: NetBox, Three.js and drawing traps found the hard way. Read it before you touch power, cabling, depth, transparency or the dev stack.
+- `docs/permissions.md`: what a drawing may show. Read it before you add a query.
+- `docs/extending.md`: the public interface for other plugins (`netbox_spatial_lens.extend`) and the floor layout REST API. A change there breaks someone else's code, so it needs an upgrade note.
+- `docs/configuration.md`: every setting. A new setting gets its row there and its default in `__init__.py`.
+- `docs/development.md`: the dev stack, the demo data, the tests, CI and the release steps.
+
+## Rules
+
+- Reuse first: a value, a conversion or a template fragment that two places need lives in one place, such as a helper in the module that owns it (`_mm()` in `floor_scene.py`) or an include in `templates/netbox_spatial_lens/inc/`.
+- A drawing is built from querysets restricted to the reader: `.restrict(request.user, 'view')`, or `context.visible()` in a colouring.
+- Performance is a feature: a hall of 80 racks or a rack of 150 cables draws without waiting. Data loads in bulk, one query per kind of object, and the query-count tests in `tests/` hold this. A change to what a drawing queries or sends says in the pull request what it costs.
+- Python decides the geometry and the colours, and the scripts draw what the page config gives them, so every rule tests without a browser.
+- A code comment says why, in one sentence.
+
+## Explicit state
+
+Every field, flag or variable that moves through states is a state machine, in Python and in the scripts alike, and it is written explicitly:
+
+- Name its states: an `Enum`, or a NetBox `ChoiceSet` for a stored value, in Python; a frozen object of names in a script. Code compares against those names.
+- Give it one owner that every writer calls (views, the REST API, forms, signals, jobs, event handlers); the value is read-only everywhere else.
+- Each transition checks a guard on the current state, then writes and announces once. A stored state also locks its row first.
+- Ask for a target state, never a toggle, so a double click or a stale page cannot undo it.
+- Give every state an exit. Refuse impossible combinations of fields in `clean()`, and repair old rows with a migration.
+- Keep each state rule in one function.
+
+## Tests
+
+Write the test first and see it fail: a test earns its place by going red without the change. `make test` runs the suite in the dev stack, and `make lint` runs ruff as CI does. Check a visual change in a browser too, and say in the pull request what you looked at.
+
+## Pull requests
+
+- The title and the commits follow Conventional Commits, in lowercase: `fix(floor): ...`.
+- The description gives the changelog line for `## Unreleased` and its section (Upgrade notes, Added, Changed, Fixed, Performance). The maintainer adds it at merge, so pull requests do not conflict on `CHANGELOG.md`.
+- A change of default behaviour gets an upgrade note that says how to get the old behaviour back.
+- When a pull request depends on another, the description says which one goes in first.
