@@ -27,7 +27,6 @@ https://github.com/user-attachments/assets/15360e00-abfa-40f1-a338-959fd32c0023
 <p align="center">
   <a href="#what-it-does">What it does</a> |
   <a href="#getting-started">Getting started</a> |
-  <a href="#where-the-ideas-come-from">Where the ideas come from</a> |
   <a href="#documentation">Documentation</a>
 </p>
 
