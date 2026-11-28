@@ -44,6 +44,9 @@
   // moment its rack is marked saved.
   const SAVE = Object.freeze({ IDLE: 'idle', SAVING: 'saving' });
   let saveState = SAVE.IDLE;
+  // What the last save or refusal said, { text, danger }, kept on the status line until the
+  // next edit.
+  let notice = null;
 
   const racksLayer = svg.querySelector('.lens-racks');
   const position = document.querySelector('[data-lens-position]');
@@ -72,7 +75,8 @@
   // What else on the floor is edited here and saved with the racks, such as the background
   // layers. A part gives `snapshot()`, `restore(state)`, `pending()`, the number of its unsaved
   // changes, `claims(event)` for a press on the plan while calibrating, `leave()` when calibrating
-  // ends, `position()`, the text for what it has selected, and `save(failures)`.
+  // ends, `position()`, the text for what it has selected, `prompt()`, what it asks the reader to
+  // do next or '', and `save(failures)`.
   const parts = [];
   // The rack and the time of the last arrow-key move, so a run of presses is one step.
   let lastNudge = { id: null, at: 0 };
@@ -100,6 +104,7 @@
       }
       node.classList.toggle('is-dirty', state.pending.has(rackId));
     });
+    notice = null;
     pending.clear();
     state.pending.forEach((intent, rackId) => pending.set(rackId, intent));
     if (mode === MODE.PLACING) setMode(MODE.IDLE);
@@ -110,6 +115,7 @@
 
   // Called before every change, so the state it leaves behind is the one undo returns to.
   function checkpoint() {
+    notice = null;
     undone.push(snapshot());
     redone.length = 0;
     lastNudge = { id: null, at: 0 };
@@ -249,7 +255,19 @@
     if (undoButton) undoButton.disabled = saving || undone.length === 0;
     if (redoButton) redoButton.disabled = saving || redone.length === 0;
     showPosition();
-    status.textContent = changes ? `${changes} unsaved change${changes === 1 ? '' : 's'}` : '';
+    writeStatus(changes);
+  }
+
+  /* The only writer of the status line: what the reader most needs now, from the state. */
+  function writeStatus(changes) {
+    const prompt = parts.map((part) => part.prompt()).find(Boolean);
+    let line = { text: changes ? `${changes} unsaved change${changes === 1 ? '' : 's'}` : '', danger: false };
+    if (!editable()) line = { text: 'Saving...', danger: false };
+    else if (mode === MODE.PLACING) line = { text: `Click the floor to place ${pendingRack.name}`, danger: false };
+    else if (prompt) line = { text: prompt, danger: false };
+    else if (notice) line = notice;
+    status.textContent = line.text;
+    status.classList.toggle('text-danger', line.danger);
   }
 
   /* ----------------------------------------------------------------------
@@ -371,15 +389,15 @@
     if (!item || !editable()) return;
     // Placing a rack is a create, unless it was taken off in this session and goes back down.
     if (!config.canAdd && pending.get(item.dataset.lensRack) !== INTENT.DELETE) {
-      status.textContent = 'You may not place racks on this floor.';
-      return;
+      notice = { text: 'You may not place racks on this floor.', danger: true };
+      return refreshControls();
     }
     if (mode === MODE.PLACING && pendingRack.id === item.dataset.lensRack) return setMode(MODE.IDLE);
-    setMode(MODE.PLACING);
     unplacedPanel.querySelectorAll('.is-selected').forEach((n) => n.classList.remove('is-selected'));
     item.classList.add('is-selected');
     pendingRack = { id: item.dataset.lensRack, name: item.dataset.rackName, node: item };
-    status.textContent = `Click the floor to place ${pendingRack.name}`;
+    setMode(MODE.PLACING);
+    refreshControls();
   });
 
   /* A rack placed here is drawn at its own footprint, which the server resolved from the rack's
@@ -609,16 +627,13 @@
     undone.length = 0;
     redone.length = 0;
     setSaveState(SAVE.SAVING);
-    status.textContent = 'Saving...';
-    let outcome;
+    let outcome = { text: 'The save stopped. See the console.', failed: true };
     try {
       outcome = await writeChanges();
     } finally {
+      notice = { text: outcome.text, danger: outcome.failed };
       setSaveState(SAVE.IDLE);
     }
-    // After the controls are refreshed, which rewrite the line with the unsaved count.
-    status.textContent = outcome.text;
-    status.classList.toggle('text-danger', outcome.failed);
   });
 
   window.addEventListener('beforeunload', function (event) {
@@ -627,7 +642,6 @@
 
   window.lensEditor = {
     svg: svg,
-    status: status,
     showPosition: showPosition,
     grid: grid,
     toRoom: toRoom,

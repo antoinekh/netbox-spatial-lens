@@ -50,11 +50,7 @@
   // "which of my branches does Level 3 reach" needs both to hold at once.
   let circuitBands = [];
 
-  /* What the site band wants the status line to say, or '' for nothing.
-   *
-   * Kept because two things write that line and one of them, apply(), runs on every change and
-   * would otherwise reset it: picking a provider called apply() and wiped the message the site
-   * band had put there a moment earlier. Held here, the line survives whatever else redraws. */
+  // What the picked site bands leave on the map, or '' for nothing; one half of the status line.
   let bandStatus = '';
 
   // What a band is counted against: the sites, which is the figure above the map, and every
@@ -136,11 +132,17 @@
     });
   }
 
+  /* The only writer of the status line, which says what the bands leave and what the selection
+     reaches, so neither message can wipe the other. */
+  function writeStatus(selectionText) {
+    status.textContent = [bandStatus, selectionText].filter(Boolean).join(' · ');
+  }
+
   function apply() {
     document.body.classList.toggle('lens-has-selection', Boolean(selection));
     pinCircuit();
     if (!selection) {
-      status.textContent = bandStatus;
+      writeStatus('');
       resetLayers();
       return;
     }
@@ -173,10 +175,11 @@
     });
 
     const reached = nodeKeys.size - (type === 'node' ? 1 : 0);
-    status.textContent =
+    writeStatus(
       type === 'node'
         ? `${circuitIds.size} circuit${circuitIds.size === 1 ? '' : 's'}, reaching ${reached} other${reached === 1 ? '' : 's'}`
-        : '1 circuit';
+        : '1 circuit'
+    );
   }
 
   /* The only writer of `selection`: null, or the site or circuit picked, with `at`, where on the
@@ -203,8 +206,6 @@
   document.addEventListener('lens:filter', function (event) {
     if (event.detail.group === 'circuits') {
       circuitBands = event.detail.bands;
-      // The provider narrows the lines and nothing else, so the status line, which counts
-      // points on the map, is left to the site legend that owns it.
       apply();
       return;
     }
@@ -213,9 +214,6 @@
     const total = bands.includes(PROVIDER_BAND) ? `${totalPoints} points` : `${totalSites} sites`;
     bandStatus = bands.length ? `${event.detail.label}: ${event.detail.count} of ${total}` : '';
     apply();
-    // After apply(), which rewrites the status line for a selection and would otherwise wipe
-    // this in the same breath.
-    if (bands.length) status.textContent = bandStatus;
     fitToBands({ animate: true });
   });
 

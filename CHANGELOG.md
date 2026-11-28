@@ -10,6 +10,7 @@
 
 - **Code review:** Greptile reviews the pull requests, with its configuration in `.greptile/`.
 - **Internal:** the layout editor decides in one function what a move, a removal, a placement or a save makes of a rack's pending change (create, update or delete).
+- **Status lines:** on the world map the line says what the picked bands leave and what the selection reaches together, where the last one written used to replace the other. In the layout editor, "Saved" or a failed save stays until the next edit instead of going at the next click.
 - **Internal:** the selection on the world map has one writer, and the card of a selected circuit is drawn from it instead of holding a copy.
 - **Contributing:** `AGENTS.md` gives the conventions of the code and of a pull request, to people and to coding agents, and Greptile reviews against it.
 

@@ -238,9 +238,9 @@
       const form = scaleForm();
       form.hidden = next !== SCALE.DISTANCE;
       if (next === SCALE.DISTANCE) form.querySelector('input').focus();
-      editor.status.textContent = SCALE_PROMPT[next];
     }
     drawFrame();
+    editor.refreshControls();
   }
 
   function addScalePoint(point) {
@@ -453,6 +453,7 @@
     pending: () => dirty.size,
     claims: claims,
     leave: () => show(null),
+    prompt: () => SCALE_PROMPT[scaleStep],
 
     position: function () {
       if (!calibrating) return '';
