@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- **Code review:** Greptile reviews the pull requests, with its configuration in `.greptile/`.
+
 ## v0.6.0 (2026-11-17)
 
 ### Upgrade notes

@@ -1,0 +1,43 @@
+{
+  "files": [
+    {
+      "path": "docs/modules.md",
+      "description": "What each Python module and each script holds"
+    },
+    {
+      "path": "docs/gotchas.md",
+      "description": "NetBox, Three.js and drawing behaviours that are easy to get wrong",
+      "scope": ["netbox_spatial_lens/**"]
+    },
+    {
+      "path": "docs/permissions.md",
+      "description": "The permission each drawing checks and what a reader may see; a drawing must never show an object the reader cannot view",
+      "scope": ["netbox_spatial_lens/**"]
+    },
+    {
+      "path": "docs/configuration.md",
+      "description": "The plugin settings and their defaults",
+      "scope": ["netbox_spatial_lens/**"]
+    },
+    {
+      "path": "docs/extending.md",
+      "description": "The public interface for other plugins and the floor layout REST API; a change to it needs an upgrade note in CHANGELOG.md",
+      "scope": [
+        "netbox_spatial_lens/extend.py",
+        "netbox_spatial_lens/colouring.py",
+        "netbox_spatial_lens/*_colourings.py",
+        "netbox_spatial_lens/api/**"
+      ]
+    },
+    {
+      "path": "docs/development.md",
+      "description": "The development stack, the test strategy, CI and the release steps",
+      "scope": ["netbox_spatial_lens/tests/**", ".github/**", "dev/**", "testing/**", "pyproject.toml"]
+    },
+    {
+      "path": "COMPATIBILITY.md",
+      "description": "The NetBox versions each release supports",
+      "scope": ["pyproject.toml", ".github/workflows/**"]
+    }
+  ]
+}
