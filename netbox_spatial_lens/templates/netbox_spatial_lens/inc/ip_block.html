@@ -25,9 +25,9 @@ one shows through the container that holds it.
       <rect class="lens-ip-level" x="{{ level.x|num:2 }}" y="{{ level.y|num:2 }}" width="{{ level.width|num:2 }}" height="{{ level.height|num:2 }}"/>
     {% endif %}
   {% endwith %}
-  {% if b.top and b.labelled %}
-    <text x="{{ b.rect.x|num:1 }}" y="{{ b.rect.y|num:1 }}" dx="8" dy="22" class="lens-ip-label">{{ b.network }}</text>
-    <text x="{{ b.rect.x|num:1 }}" y="{{ b.rect.y|num:1 }}" dx="8" dy="42" class="lens-ip-label lens-ip-label--value">{% if b.kind.value == 'free' %}free{% else %}{{ b.percent|floatformat:0 }}%{% endif %}</text>
+  {% if b.top %}
+    <text x="{{ b.rect.x|num:1 }}" y="{{ b.rect.y|num:1 }}" dx=".6em" dy="1.4em" class="lens-ip-label">{{ b.network }}</text>
+    <text x="{{ b.rect.x|num:1 }}" y="{{ b.rect.y|num:1 }}" dx=".65em" dy="2.9em" class="lens-ip-label lens-ip-label--value">{% if b.kind.value == 'free' %}free{% else %}{{ b.percent|floatformat:0 }}%{% endif %}</text>
   {% endif %}
 </g>
 {% if b.top and b.url %}</a>{% endif %}

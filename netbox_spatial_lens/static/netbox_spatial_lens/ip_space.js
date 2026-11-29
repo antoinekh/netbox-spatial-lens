@@ -68,6 +68,27 @@
   });
   frame.addEventListener('pointerleave', () => setHovered(null));
 
+  /* Labels keep one size on screen, so the map tells them its scale and drops each label that
+     no longer fits its block once drawn. */
+  const map = frame.querySelector('svg');
+  function fitLabels() {
+    const width = map.getBoundingClientRect().width;
+    if (!width) return;
+    const scale = map.viewBox.baseVal.width / width;
+    map.style.setProperty('--lens-ip-scale', scale);
+    map.querySelectorAll('.lens-ip-block.is-top').forEach(function (block) {
+      const labels = block.querySelectorAll('.lens-ip-label');
+      if (!labels.length) return;
+      block.classList.remove('is-unlabelled');
+      const room = block.querySelector('rect').getBBox();
+      const widest = Math.max(...[...labels].map((label) => label.getBBox().width));
+      const fits = widest + 16 * scale <= room.width && 44 * scale <= room.height;
+      block.classList.toggle('is-unlabelled', !fits);
+    });
+  }
+  fitLabels();
+  new ResizeObserver(fitLabels).observe(map);
+
   // A prefix whose address or description does not hold what is typed recedes, as a rack does on the floor.
   const find = document.querySelector('[data-lens-find]');
   if (find) {

@@ -1879,21 +1879,26 @@ a.lens-card__action:hover {
   fill: color-mix(in srgb, var(--lens-accent) 10%, transparent);
 }
 
+/* The same size on screen however large the map is drawn: the script sets the scale. */
 .lens-ip-label {
   font-family: var(--lens-mono);
-  font-size: 17px;
+  font-size: calc(12px * var(--lens-ip-scale, 1));
   font-weight: 600;
   fill: var(--lens-text);
   paint-order: stroke;
   stroke: var(--lens-bg);
-  stroke-width: 4px;
+  stroke-width: calc(3px * var(--lens-ip-scale, 1));
   stroke-linejoin: round;
   pointer-events: none;
 }
 
 .lens-ip-label--value {
-  font-size: 15px;
+  font-size: calc(11px * var(--lens-ip-scale, 1));
   font-weight: 400;
+}
+
+.lens-ip-block.is-unlabelled .lens-ip-label {
+  display: none;
 }
 
 .lens-ip-block--free .lens-ip-label {
