@@ -1,0 +1,33 @@
+{% load lens %}
+{% comment %}
+One block of the IP space map. Every block takes part in the legend, the finders and the find
+box; only a block one level down from the map's root is a link with a hover card, so a deeper
+one shows through the container that holds it.
+{% endcomment %}
+{% if b.top and b.url %}
+<a href="{{ b.url }}"
+   aria-label="{% if b.kind.value == 'free' %}Free {{ b.network }}{% else %}{{ b.network }}, {{ b.percent|floatformat:0 }}% used{% endif %}. {{ b.action }}">
+{% endif %}
+<g class="lens-ip-block lens-ip-block--{{ b.kind.value }}{% if b.top %} is-top{% endif %}"
+   data-lens-filterable="prefixes{% if b.kind.value != 'free' %} ipvrf iprole ipstatus{% endif %}"
+   data-band="{{ b.band }}" data-ipvrf="{{ b.vrf_key }}" data-iprole="{{ b.role_key }}" data-ipstatus="{{ b.status_key }}"
+   data-find="{{ b.network }} {{ b.description|lower }}"
+   {% if b.top %}
+     data-lens-ip-block
+     data-name="{% if b.kind.value == 'free' %}Free · {% endif %}{{ b.network }}"
+     data-value="{% if b.percent is not None %}{{ b.percent|floatformat:1 }}% used{% endif %}"
+     data-colour="{{ b.colour }}" data-facts="{{ b.facts|json_facts }}" data-action="{{ b.action }}"
+   {% endif %}
+   {% if b.colour %}style="--lens-tone: {{ b.colour }};"{% endif %}>
+  <rect x="{{ b.rect.x|num:2 }}" y="{{ b.rect.y|num:2 }}" width="{{ b.rect.width|num:2 }}" height="{{ b.rect.height|num:2 }}"/>
+  {% with level=b.level %}
+    {% if level %}
+      <rect class="lens-ip-level" x="{{ level.x|num:2 }}" y="{{ level.y|num:2 }}" width="{{ level.width|num:2 }}" height="{{ level.height|num:2 }}"/>
+    {% endif %}
+  {% endwith %}
+  {% if b.top and b.labelled %}
+    <text x="{{ b.rect.x|num:1 }}" y="{{ b.rect.y|num:1 }}" dx="8" dy="22" class="lens-ip-label">{{ b.network }}</text>
+    <text x="{{ b.rect.x|num:1 }}" y="{{ b.rect.y|num:1 }}" dx="8" dy="42" class="lens-ip-label lens-ip-label--value">{% if b.kind.value == 'free' %}free{% else %}{{ b.percent|floatformat:0 }}%{% endif %}</text>
+  {% endif %}
+</g>
+{% if b.top and b.url %}</a>{% endif %}

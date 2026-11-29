@@ -10,6 +10,7 @@
 - **Floor:** a location can be drawn on a floor as an area, in 2D and 3D, from the new Location placements menu or the REST API; a click on an area opens the location's floor or its tab, and a floor with no racks opens on its 2D plan. ([#12](https://github.com/antoinekh/netbox-spatial-lens/pull/12) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Floor:** an area's name is drawn inside it where it fits, on several lines if needed, else beside it on a leader. ([#21](https://github.com/antoinekh/netbox-spatial-lens/pull/21) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Layout editor:** a new Locations panel offers the next level down, such as the buildings of a site or the storeys of a building; pick one, click the plan to put it down, then move it, drag its corners, add or remove corners and take it off, saved and undone with the racks. ([#22](https://github.com/antoinekh/netbox-spatial-lens/pull/22) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **IP space:** a heat map of the address space, from an aggregate down to its prefixes. Each block sits at its place and covers an area in proportion to its size, along a Hilbert curve, so free blocks show at their real size. Colour by usage, status, role, VRF or mark utilized, narrow by VRF, role, status or a find box, and click a container to look inside it, a prefix to open it or a free block to add a prefix there.
 
 ### Changed
 
