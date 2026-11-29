@@ -189,8 +189,10 @@
     apply();
   }
 
+  // A target state, so a second click on the selected site or circuit keeps it and its card.
   function select(type, id, at) {
-    setSelection(selection && selection.type === type && selection.id === id ? null : { type, id, at });
+    if (selection && selection.type === type && selection.id === id) return;
+    setSelection({ type, id, at });
   }
 
   /* Clicking away from the map clears the selection.
@@ -616,6 +618,10 @@
       if (onSite(event)) return;
       popup.remove();
       select('link', String(event.features[0].properties.id), event.lngLat);
+    });
+    // The page's click-away handler leaves the map out, so the map clears on its own empty spots.
+    map.on('click', function (event) {
+      if (!map.queryRenderedFeatures(event.point, { layers: ['sites', 'links'] }).length) setSelection(null);
     });
   }
 
