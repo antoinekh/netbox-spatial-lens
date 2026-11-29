@@ -20,6 +20,7 @@
 - **Internal:** the rack's Images and Colour modes are named once, and each device reads the rack's mode when it paints instead of keeping its own copy.
 - **Internal:** the selection on the world map has one writer, and the card of a selected circuit is drawn from it instead of holding a copy.
 - **CI:** every workflow installs with uv in place of pip.
+- **CI:** a pull request or a push that changes only the documentation runs no test suite. A change to `docs/extending.md` still runs it, because a test runs the example on that page.
 - **Selection:** on the world map and in the rack view, a click on the object already selected keeps it selected. It cleared the selection before, so a double click that opens a device in a new tab left the rack with nothing selected. A click on an empty spot, a click outside the drawing or Escape clears the selection.
 - **Hover cards:** in the 3D floor and the rack view, the card ends with what a click does, as on the world map and the floor plan: look inside a rack, select a device or a reservation, trace a cable.
 - **Rack view:** the link of a selected reservation reads "Open the reservation", like "Open the circuit" on the world map, and it has the colour of a link instead of the grey of the text around it.

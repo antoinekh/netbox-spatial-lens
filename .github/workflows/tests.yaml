@@ -1,9 +1,19 @@
 name: Tests
 
+# A change to the documentation alone runs no test, except in docs/extending.md, whose example a
+# test runs.
 on:
   pull_request:
+    paths: &code
+      - '**'
+      - '!**.md'
+      - '!docs/images/**'
+      - '!.greptile/**'
+      - '!LICENSE'
+      - 'docs/extending.md'
   push:
     branches: [master]
+    paths: *code
   workflow_dispatch:
     inputs:
       netbox_ref:
