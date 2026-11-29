@@ -1,12 +1,13 @@
 # AGENTS.md
 
-netbox-spatial-lens is a NetBox plugin that draws the estate at three focal lengths (the world map, the floor plan, the rack in 3D) and recolours each drawing by a colouring: power, cooling, space, role and more. Python decides every drawing as data; the scripts only draw it (Three.js, MapLibre).
+netbox-spatial-lens is a NetBox plugin that draws the estate at three focal lengths (the world map, the floor plan, the rack in 3D) and recolours each drawing by a colouring: power, cooling, space, role and more. The scripts draw with Three.js and MapLibre.
 
 ## Find the architecture
 
 - `docs/modules.md`: what each Python module and script holds. Read it before you add a module, a helper or an include: what you need may exist.
 - `docs/gotchas.md`: NetBox, Three.js and drawing traps found the hard way. Read it before you touch power, cabling, depth, transparency or the dev stack.
 - `docs/permissions.md`: what a drawing may show. Read it before you add a query.
+- `docs/design.md`: how the views behave alike (hover cards, clicks, selection, links). Read it before you add something a reader hovers or clicks.
 - `docs/extending.md`: the public interface for other plugins (`netbox_spatial_lens.extend`) and the floor layout REST API. A change there breaks someone else's code, so it needs an upgrade note.
 - `docs/configuration.md`: every setting. A new setting gets its row there and its default in `__init__.py`.
 - `docs/development.md`: the dev stack, the demo data, the tests, CI and the release steps.
@@ -36,6 +37,7 @@ Write the test first and see it fail: a test earns its place by going red withou
 
 ## Pull requests
 
-- The title and the commits follow Conventional Commits, in lowercase: `fix(floor): ...`.
+- The title and the commits follow Conventional Commits, in lowercase: `fix(floor): ...`. The type of the title gives the section of the changelog line: `feat` Added, `fix` Fixed, `perf` Performance, any other type Changed.
+- A pull request from a fork leaves `CHANGELOG.md` to the maintainer, who writes its line at merge from the title.
 - A change of default behaviour gets an upgrade note that says how to get the old behaviour back.
 - When a pull request depends on another, the description says which one goes in first.
