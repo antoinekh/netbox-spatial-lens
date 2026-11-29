@@ -32,6 +32,7 @@
 - **Background layers:** a second PDF chosen while the first is converted is the one the form sends. The slower conversion used to win, and Submit came back before the second had finished.
 - **Layout editor:** picking a rack from the panel while a layer is calibrated ends the calibration, so the next click on the plan puts the rack down. The click went to the layer before, and the rack stayed on the panel. Undo also closes a scale that was half set.
 - **Layout editor:** editing waits while Save writes the layout. A rack moved during a save was shown as saved but kept its old place on the server, and a second Save could start before the first had finished.
+- **World map:** Ctrl + click (Cmd + click on a Mac) on a site opens it in a new tab, as a link does. It opened in the same tab.
 - **Pages:** a floor, a rack, a site or the world map opened by a link no longer stays empty on a NetBox with Turbo Drive on the page. These pages now ask Turbo for a full page load. ([#6](https://github.com/antoinekh/netbox-spatial-lens/pull/6) by [@cbeye-netbox](https://github.com/cbeye-netbox))
 
 ## v0.6.0 (2026-11-17)

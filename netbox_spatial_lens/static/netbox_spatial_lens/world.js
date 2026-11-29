@@ -592,7 +592,11 @@
       const node = byKey[event.features[0].properties.key];
       if (!node) return;
       if (node.url) {
-        window.location.href = node.url;
+        // Ctrl or Cmd opens a new tab, as on a link and in the 3D views, whose helper is a module
+        // this classic script cannot import without loading Three.js.
+        const pointer = event.originalEvent;
+        if (pointer.ctrlKey || pointer.metaKey) window.open(node.url, '_blank', 'noopener');
+        else window.location.href = node.url;
         return;
       }
       select('node', node.key);
