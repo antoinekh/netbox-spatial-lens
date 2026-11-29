@@ -37,6 +37,5 @@ Write the test first and see it fail: a test earns its place by going red withou
 ## Pull requests
 
 - The title and the commits follow Conventional Commits, in lowercase: `fix(floor): ...`.
-- The description gives the changelog line for `## Unreleased` and its section (Upgrade notes, Added, Changed, Fixed, Performance). The maintainer adds it at merge, so pull requests do not conflict on `CHANGELOG.md`.
 - A change of default behaviour gets an upgrade note that says how to get the old behaviour back.
 - When a pull request depends on another, the description says which one goes in first.

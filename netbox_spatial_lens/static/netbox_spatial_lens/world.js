@@ -189,8 +189,10 @@
     apply();
   }
 
+  // A target state, so a second click on the selected site or circuit keeps it and its card.
   function select(type, id, at) {
-    setSelection(selection && selection.type === type && selection.id === id ? null : { type, id, at });
+    if (selection && selection.type === type && selection.id === id) return;
+    setSelection({ type, id, at });
   }
 
   /* Clicking away from the map clears the selection.
@@ -590,7 +592,11 @@
       const node = byKey[event.features[0].properties.key];
       if (!node) return;
       if (node.url) {
-        window.location.href = node.url;
+        // Ctrl or Cmd opens a new tab, as on a link and in the 3D views, whose helper is a module
+        // this classic script cannot import without loading Three.js.
+        const pointer = event.originalEvent;
+        if (pointer.ctrlKey || pointer.metaKey) window.open(node.url, '_blank', 'noopener');
+        else window.location.href = node.url;
         return;
       }
       select('node', node.key);
@@ -616,6 +622,10 @@
       if (onSite(event)) return;
       popup.remove();
       select('link', String(event.features[0].properties.id), event.lngLat);
+    });
+    // The page's click-away handler leaves the map out, so the map clears on its own empty spots.
+    map.on('click', function (event) {
+      if (!map.queryRenderedFeatures(event.point, { layers: ['sites', 'links'] }).length) setSelection(null);
     });
   }
 

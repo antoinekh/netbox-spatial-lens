@@ -386,25 +386,30 @@ function build(stage, config) {
 
     panel.reportShown(shown);
     const selected = selection && selection.type === 'device' ? deviceById.get(selection.id) : null;
-    panel.show(selection, { cableIds: litCables, label: selected ? selected.device.label : 'device' });
+    panel.show(selection, {
+      cableIds: litCables,
+      label: selected ? selected.device.label : 'device',
+      url: selected ? selected.device.url : null,
+    });
     stage.requestRender();
   }
 
-  function select(type, id) {
-    // Choosing the current selection again clears it, so there is always a way out.
-    selection = selection && selection.type === type && selection.id === id ? null : { type, id };
+  // The only writer of `selection`: null, or the device, cable or reservation picked.
+  function setSelection(next) {
+    selection = next;
+    if (!next) panel.hideTrace();
     apply();
   }
 
-  function clearSelection() {
-    selection = null;
-    panel.hideTrace();
-    apply();
+  // A target state, so a double click or a second click on the same object keeps it selected.
+  function select(type, id) {
+    if (selection && selection.type === type && selection.id === id) return;
+    setSelection({ type, id });
   }
 
   panel.onPick(function (type, id, termination) {
     select(type, id);
-    return selection ? panel.showTrace(termination) : panel.hideTrace();
+    return panel.showTrace(termination);
   });
   panel.onSearch(apply);
   stage.onNames(apply);
@@ -434,25 +439,25 @@ function build(stage, config) {
       return data.device || data.reservation || data.cable || null;
     },
     describe(target) {
-      if (target.device) return { title: target.device.label, lines: target.device.facts };
+      if (target.device) return { title: target.device.label, lines: target.device.facts, action: 'Click to select' };
       if (target.cable) {
         const lines = target.cable.endLabel ? [`leaves the rack to ${target.cable.endLabel}`] : [];
-        return { title: target.cable.label, lines };
+        return { title: target.cable.label, lines, action: 'Click to trace' };
       }
-      return { title: target.band.label };
+      return { title: target.band.label, action: 'Click to select' };
     },
     hover: apply,
     click(target, event) {
       // The middle button is for opening in a new tab, which only a double click does here.
       if (event.button !== 0) return;
-      if (!target) return clearSelection();
+      if (!target) return setSelection(null);
       if (target.device) {
         select('device', String(target.device.id));
         return panel.hideTrace();
       }
       if (target.cable) {
         select('cable', String(target.cable.id));
-        return selection ? panel.showTrace(target.cable.termination) : panel.hideTrace();
+        return panel.showTrace(target.cable.termination);
       }
       select('reservation', String(target.band.id));
       return panel.hideTrace();
@@ -466,17 +471,15 @@ function build(stage, config) {
 
   document.addEventListener('click', function (event) {
     if (element.contains(event.target) || event.target.closest('.lens-cable') || panel.ownsClick(event.target)) return;
-    if (selection) clearSelection();
+    if (selection) setSelection(null);
   });
 
   document.addEventListener('keydown', function (event) {
     if (event.key !== 'Escape' || (!selection && !panel.searchTerm())) return;
     // One key, both narrowings: a reader pressing Escape wants the whole rack back, not to press
     // it twice and wonder which half it undid the first time.
-    selection = null;
     panel.clearSearch();
-    panel.hideTrace();
-    apply();
+    setSelection(null);
   });
 
   /* ----------------------------------------------------------------------
