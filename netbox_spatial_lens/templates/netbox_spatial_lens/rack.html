@@ -49,7 +49,7 @@
             <span class="lens-toolbar__spacer"></span>
           {% endif %}
           {% include 'netbox_spatial_lens/inc/export.html' with site=object.site name=object.name colouring=device_colouring.label %}
-          {% include 'netbox_spatial_lens/inc/help.html' with text='Drag to turn the rack, right-drag to move it, scroll to zoom. Click a device to show what it is cabled to. Double-click a device to open it. Click a cable to trace it. The find box matches a name or an asset tag; Tags narrows to the devices with any tag you tick. Click legend bands to filter; you can pick several. Escape clears.' %}
+          {% include 'netbox_spatial_lens/inc/help.html' with text='Drag to turn the rack, right-drag to move it, scroll to zoom. Click a device to show what it is cabled to, and to get the link that opens it; a double click opens it too. Click a cable to trace it. The find box matches a name or an asset tag; Tags narrows to the devices with any tag you tick. Click legend bands to filter; you can pick several. Escape clears.' %}
         </div>
 
         {% comment %}

@@ -73,14 +73,23 @@
     });
   }
 
-  function showAlloc(key, label) {
+  function showAlloc(key, label, url) {
     // A device with no ports has no block of its own, so fall back rather than showing
     // an empty panel.
     const target = document.querySelector(`[data-lens-alloc="${key}"]`) ? key : 'rack';
     allocBlocks.forEach(function (block) {
       block.hidden = block.dataset.lensAlloc !== target;
     });
-    if (scopeLabel) scopeLabel.textContent = target === 'rack' ? 'whole rack' : label;
+    if (!scopeLabel) return;
+    // The link is the visible way into a selected device, which a double click also opens.
+    if (target !== 'rack' && url) {
+      const link = document.createElement('a');
+      link.href = url;
+      link.textContent = label;
+      scopeLabel.replaceChildren(link);
+    } else {
+      scopeLabel.textContent = target === 'rack' ? 'whole rack' : label;
+    }
   }
 
   /* The cabling rows of the selection lit, the rest dimmed.
@@ -106,14 +115,14 @@
   /* Show a selection beside the drawing.
    *
    * `selection` is null, or { type: 'device' | 'cable' | 'reservation', id }. `cableIds` is the
-   * set of cables the drawing lit for it, and `label` names a selected device in the
-   * allocation card's header. */
-  function show(selection, { cableIds = null, label = 'device' } = {}) {
+   * set of cables the drawing lit for it, and `label` and `url` name and link a selected device
+   * in the allocation card's header. */
+  function show(selection, { cableIds = null, label = 'device', url = null } = {}) {
     showReservation(selection && selection.type === 'reservation' ? selection.id : null);
     markRows(selection, cableIds);
 
     if (selection && selection.type === 'device') {
-      showAlloc(selection.id, label);
+      showAlloc(selection.id, label, url);
       showCabling(selection.id);
     } else {
       showAlloc('rack', 'whole rack');

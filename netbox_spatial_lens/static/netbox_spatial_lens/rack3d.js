@@ -386,7 +386,11 @@ function build(stage, config) {
 
     panel.reportShown(shown);
     const selected = selection && selection.type === 'device' ? deviceById.get(selection.id) : null;
-    panel.show(selection, { cableIds: litCables, label: selected ? selected.device.label : 'device' });
+    panel.show(selection, {
+      cableIds: litCables,
+      label: selected ? selected.device.label : 'device',
+      url: selected ? selected.device.url : null,
+    });
     stage.requestRender();
   }
 

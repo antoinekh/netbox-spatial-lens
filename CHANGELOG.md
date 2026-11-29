@@ -9,6 +9,7 @@
 ### Added
 
 - **Rack view:** a cable leaves its device from the face its port is on. Front ports are at the front, rear ports and power inlets at the rear, and for the other ports the role of the device decides: the new `front_cabled_roles` setting lists the words that mark a role as cabled at the front (switches, routers, firewalls, spines and leaves by default). Cables at the front are laced in front of the front rail. ([#7](https://github.com/antoinekh/netbox-spatial-lens/pull/7) by [@cbeye-netbox](https://github.com/cbeye-netbox))
+- **Rack view:** the name of the selected device in the Port allocation header is a link that opens the device, as a selected circuit's card does on the world map. A double click still opens it.
 - **3D floor:** the background layers of a floor are drawn on the 3D floor too, under the grid, at the place, size, rotation and opacity the plan gives them. ([#5](https://github.com/antoinekh/netbox-spatial-lens/pull/5) by [@cbeye-netbox](https://github.com/cbeye-netbox))
 
 ### Changed
