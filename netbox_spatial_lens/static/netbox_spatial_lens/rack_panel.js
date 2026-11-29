@@ -85,8 +85,8 @@
     if (target !== 'rack' && url) {
       const link = document.createElement('a');
       link.href = url;
-      link.textContent = label;
-      scopeLabel.replaceChildren(link);
+      link.textContent = 'Open the device';
+      scopeLabel.replaceChildren(`${label} · `, link);
     } else {
       scopeLabel.textContent = target === 'rack' ? 'whole rack' : label;
     }

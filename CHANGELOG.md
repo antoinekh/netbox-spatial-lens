@@ -9,7 +9,7 @@
 ### Added
 
 - **Rack view:** a cable leaves its device from the face its port is on. Front ports are at the front, rear ports and power inlets at the rear, and for the other ports the role of the device decides: the new `front_cabled_roles` setting lists the words that mark a role as cabled at the front (switches, routers, firewalls, spines and leaves by default). Cables at the front are laced in front of the front rail. ([#7](https://github.com/antoinekh/netbox-spatial-lens/pull/7) by [@cbeye-netbox](https://github.com/cbeye-netbox))
-- **Rack view:** the name of the selected device in the Port allocation header is a link that opens the device, as a selected circuit's card does on the world map. A double click still opens it.
+- **Rack view:** the Port allocation header of a selected device has an "Open the device" link after its name, as a selected circuit's card has "Open the circuit" on the world map. A double click still opens it.
 - **3D floor:** the background layers of a floor are drawn on the 3D floor too, under the grid, at the place, size, rotation and opacity the plan gives them. ([#5](https://github.com/antoinekh/netbox-spatial-lens/pull/5) by [@cbeye-netbox](https://github.com/cbeye-netbox))
 
 ### Changed
@@ -21,7 +21,7 @@
 - **Internal:** the selection on the world map has one writer, and the card of a selected circuit is drawn from it instead of holding a copy.
 - **Selection:** on the world map and in the rack view, a click on the object already selected keeps it selected. It cleared the selection before, so a double click that opens a device in a new tab left the rack with nothing selected. A click on an empty spot, a click outside the drawing or Escape clears the selection.
 - **Hover cards:** in the 3D floor and the rack view, the card ends with what a click does, as on the world map and the floor plan: look inside a rack, select a device or a reservation, trace a cable.
-- **Rack view:** the link of a selected reservation reads "Open the reservation", like "Open the circuit" on the world map.
+- **Rack view:** the link of a selected reservation reads "Open the reservation", like "Open the circuit" on the world map, and it has the colour of a link instead of the grey of the text around it.
 - **Contributing:** `AGENTS.md` gives the conventions of the code and of a pull request, to people and to coding agents, and Greptile reviews against it.
 
 ### Fixed

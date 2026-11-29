@@ -464,6 +464,17 @@ a.lens-card__action:hover {
   text-align: right;
 }
 
+/* The muted colour of the qualifier would hide that a link in it is one. */
+.lens-scope a {
+  font-weight: 600;
+  color: var(--lens-accent);
+  text-decoration: none;
+}
+
+.lens-scope a:hover {
+  text-decoration: underline;
+}
+
 /* ---- 3D stages ----
  *
  * A Three.js canvas with its labels drawn as page elements over it, the view controls and the
