@@ -439,12 +439,12 @@ function build(stage, config) {
       return data.device || data.reservation || data.cable || null;
     },
     describe(target) {
-      if (target.device) return { title: target.device.label, lines: target.device.facts };
+      if (target.device) return { title: target.device.label, lines: target.device.facts, action: 'Click to select' };
       if (target.cable) {
         const lines = target.cable.endLabel ? [`leaves the rack to ${target.cable.endLabel}`] : [];
-        return { title: target.cable.label, lines };
+        return { title: target.cable.label, lines, action: 'Click to trace' };
       }
-      return { title: target.band.label };
+      return { title: target.band.label, action: 'Click to select' };
     },
     hover: apply,
     click(target, event) {

@@ -20,6 +20,7 @@
 - **Internal:** the rack's Images and Colour modes are named once, and each device reads the rack's mode when it paints instead of keeping its own copy.
 - **Internal:** the selection on the world map has one writer, and the card of a selected circuit is drawn from it instead of holding a copy.
 - **Selection:** on the world map and in the rack view, a click on the object already selected keeps it selected. It cleared the selection before, so a double click that opens a device in a new tab left the rack with nothing selected. A click on an empty spot, a click outside the drawing or Escape clears the selection.
+- **Hover cards:** in the 3D floor and the rack view, the card ends with what a click does, as on the world map and the floor plan: look inside a rack, select a device or a reservation, trace a cable.
 - **Contributing:** `AGENTS.md` gives the conventions of the code and of a pull request, to people and to coding agents, and Greptile reviews against it.
 
 ### Fixed

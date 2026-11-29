@@ -505,6 +505,12 @@ function createStage(element, lib) {
       row.textContent = line;
       tip.appendChild(row);
     });
+    if (card.action) {
+      const action = document.createElement('div');
+      action.className = 'lens-card__action';
+      action.textContent = card.action;
+      tip.appendChild(action);
+    }
     tip.hidden = false;
     const box = element.getBoundingClientRect();
     tip.style.left = `${Math.min(clientX - box.left + 14, box.width - tip.offsetWidth - 8)}px`;
@@ -666,7 +672,7 @@ function createStage(element, lib) {
     /* What the pointer can reach.
      *
      * `objects()` lists the meshes to test, `choose(hits)` turns the sorted hits into a target
-     * or null, `describe(target)` gives the hover card as { title, lines }, `hover(target)` and
+     * or null, `describe(target)` gives the hover card as { title, lines, action }, `hover(target)` and
      * `click(target, event)` react, and `open(target, event)`, if given, answers a double click. */
     setPicking(options) {
       picking = options;

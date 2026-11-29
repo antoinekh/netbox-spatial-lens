@@ -563,7 +563,7 @@ a.lens-card__action:hover {
   font-weight: 600;
 }
 
-.lens-3d__tip div {
+.lens-3d__tip div:not(.lens-card__action) {
   color: var(--lens-muted);
 }
 
@@ -1269,13 +1269,6 @@ a.lens-card__action:hover {
  * would grey out the circuits along with the roads under them. `raster-saturation` and the
  * background layer beneath do the same job inside the renderer, where they apply to the tiles
  * and to nothing else. */
-
-/* The line in a map tooltip that says what a click will do. Quieter than the name above it,
-   because it is guidance rather than data. */
-.lens-tip-action {
-  opacity: .7;
-  font-size: .75rem;
-}
 
 /* ==========================================================================
  * 6. The trace panel
