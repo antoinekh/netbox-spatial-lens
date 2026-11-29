@@ -37,6 +37,7 @@ Write the test first and see it fail: a test earns its place by going red withou
 
 ## Pull requests
 
-- The title and the commits follow Conventional Commits, in lowercase: `fix(floor): ...`.
+- The title and the commits follow Conventional Commits, in lowercase: `fix(floor): ...`. The type of the title gives the section of the changelog line: `feat` Added, `fix` Fixed, `perf` Performance, any other type Changed.
+- A pull request from a fork leaves `CHANGELOG.md` to the maintainer, who writes its line at merge from the title.
 - A change of default behaviour gets an upgrade note that says how to get the old behaviour back.
 - When a pull request depends on another, the description says which one goes in first.
