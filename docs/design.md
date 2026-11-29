@@ -11,7 +11,7 @@ How the views behave alike, so a reader who learns one view can use the others. 
 | Clicks an object with nothing inside | The click selects it: a circuit, a device, a cable or a reservation. The rest of the drawing goes behind glass. | World map, rack view |
 | Clicks the selected object again | Nothing changes: a click asks for a target state, never a toggle. | World map, rack view |
 | Wants the page of a selected object | An "Open the …" link opens it: "Open the circuit" in the circuit's card, "Open the device" in the Port allocation header, "Open the reservation" in the reservation's card. A double click on a device opens it too. | World map, rack view |
-| Holds Ctrl or Cmd while clicking | The page opens in a new tab, as a link does. | Every view |
+| Holds Ctrl or Cmd while clicking something that opens a page | The page opens in a new tab, as a link does. A click that selects still only selects. | Every view |
 | Clicks an empty spot, clicks outside the drawing, or presses Escape | The selection clears. In the rack view, Escape also clears the find box. | World map, rack view |
 
 ## Words
