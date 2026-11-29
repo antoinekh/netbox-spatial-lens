@@ -7,6 +7,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `models` | `Floor`, `RackPlacement` and `FloorLayer`, geometry only |
 | `signals` | Removing a background image from storage when no layer uses it any more |
 | `layout` / `world` | Turning those into a drawing |
+| `ip_space` | The IP space as a heat map: each prefix placed along a Hilbert curve at its real place and size, the usage of every prefix worked out in a few queries, and the free blocks |
 | `elevation` / `scene` | A rack in rack units, then the same rack in millimetres for the 3D drawing, with every cable routed through the cable managers |
 | `floor_scene` | A floor in millimetres for the 3D drawing: cabinets, the background layers, the arcs between racks and the cabling to the walls, and each rack's devices for the Devices view |
 | `cabling` / `ports` / `power` / `floor_cabling` | Resolved in bulk, never per object |
@@ -32,6 +33,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `rack3d.js` | The rack on a 3D stage: device images, cables and selection |
 | `rack_panel.js` | The column beside the rack: port allocation, cabling, reservations and the traced path |
 | `world.js` | The MapLibre globe, and the message shown when it cannot be drawn |
+| `ip_space.js` | The hover card and the find box over the IP space heat map |
 | `editor.js` | Dragging and saving a placement |
 | `layers.js` | The background layers in the editor: show, order, fade and calibrate them |
 | `layer_upload.js` | A PDF chosen on the layer form, converted to PNG with pdf.js before it is sent |

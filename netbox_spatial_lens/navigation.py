@@ -26,6 +26,12 @@ world_item = PluginMenuItem(
     permissions=['dcim.view_site'],
 )
 
+ip_space_item = PluginMenuItem(
+    link='plugins:netbox_spatial_lens:ip_space',
+    link_text='IP space',
+    permissions=['ipam.view_prefix'],
+)
+
 layer_item = PluginMenuItem(
     link='plugins:netbox_spatial_lens:floorlayer_list',
     link_text='Background layers',
@@ -44,6 +50,7 @@ menu = PluginMenu(
     label='Spatial Lens',
     groups=(
         ('Estate', (world_item,)),
+        ('Addressing', (ip_space_item,)),
         ('Floor plans', (floor_item, placement_item, layer_item)),
     ),
     icon_class='mdi mdi-layers-search',

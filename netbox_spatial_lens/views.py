@@ -7,7 +7,9 @@ so there is one way to write a placement and one set of permissions guarding it.
 """
 
 from dataclasses import dataclass
+from urllib.parse import urlencode
 
+import netaddr
 from circuits.models import Circuit, ProviderNetwork
 from dcim.models import Device, Rack, Site
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -16,6 +18,7 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.views import View
+from ipam.models import Aggregate, IPAddress, IPRange, Prefix
 from netbox.plugins import get_plugin_config
 from netbox.views import generic
 from utilities.views import ViewTab, register_model_view
@@ -28,6 +31,7 @@ from netbox_spatial_lens.field_filters import cells_for, field_filters
 from netbox_spatial_lens.floor_cabling import build_floor_exits, build_floor_runs, cabling_facts, cabling_legend
 from netbox_spatial_lens.floor_scene import build_floor_scene
 from netbox_spatial_lens.geometry import floor_viewport, metre_ticks, rack_footprint_cm
+from netbox_spatial_lens.ip_space import ColourBy, build_ip_space, spaces
 from netbox_spatial_lens.layout import (
     build_layout,
     build_layouts,
@@ -418,6 +422,70 @@ class RackLensView(generic.ObjectView):
                 },
             },
         }
+
+
+# Left out of a link, so the plainest view has the plainest address.
+IP_SPACE_DEFAULTS = {('colour', ColourBy.USAGE.value)}
+
+
+class IPSpaceView(generic.ObjectListView):
+    """The address space as a heat map, from an aggregate or a top-level prefix down."""
+
+    queryset = Prefix.objects.all()
+    template_name = 'netbox_spatial_lens/ip_space.html'
+
+    def get(self, request):
+        try:
+            colour_by = ColourBy(request.GET.get('colour', ColourBy.USAGE.value))
+        except ValueError:
+            colour_by = ColourBy.USAGE
+        prefixes = self.queryset
+        addresses = IPAddress.objects.restrict(request.user, 'view')
+        ranges = IPRange.objects.restrict(request.user, 'view')
+
+        starts = spaces(Aggregate.objects.restrict(request.user, 'view'), prefixes)
+        try:
+            root = netaddr.IPNetwork(request.GET['root']).cidr
+        except (KeyError, ValueError, netaddr.AddrFormatError):
+            root = starts[0].network if starts else None
+
+        def link(**changes) -> str:
+            query = {'root': str(root) if root else '', 'colour': colour_by.value, **changes}
+            return '?' + urlencode({k: v for k, v in query.items() if v and (k, v) not in IP_SPACE_DEFAULTS})
+
+        space = start = None
+        trail = []
+        if root is not None:
+            space = build_ip_space(
+                root,
+                prefixes=prefixes,
+                addresses=addresses,
+                ranges=ranges,
+                add_url=reverse('ipam:prefix_add') if request.user.has_perm('ipam.add_prefix') else '',
+                zoom=lambda network: reverse('plugins:netbox_spatial_lens:ip_space') + link(root=str(network)),
+                colour_by=colour_by,
+            )
+            start = next((s for s in starts if root in s.network), None)
+            if start:
+                trail = [
+                    (p.prefix, link(root=str(p.prefix)))
+                    for p in prefixes.filter(prefix__net_contains_or_equals=str(root)).order_by('_depth')
+                    if p.prefix in start.network and p.prefix != start.network
+                ]
+        return render(
+            request,
+            self.template_name,
+            {
+                'model': Prefix,
+                'starts': [(s, link(root=str(s.network))) for s in starts],
+                'start': start,
+                'start_link': link(root=str(start.network)) if start else '',
+                'trail': trail,
+                'space': space,
+                'colour_by': colour_by,
+                'colour_options': [(c, link(colour=c.value)) for c in ColourBy],
+            },
+        )
 
 
 class WorldView(generic.ObjectListView):

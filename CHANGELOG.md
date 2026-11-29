@@ -8,6 +8,7 @@
 
 ### Added
 
+- **IP space:** a heat map of the address space, from an aggregate down to its prefixes. Each block sits at its place and covers an area in proportion to its size, along a Hilbert curve, so free blocks show at their real size. Colour by usage, status, role, VRF or mark utilized, narrow by VRF, role, status or a find box, and click a container to look inside it, a prefix to open it or a free block to add a prefix there.
 - **Rack view:** a cable leaves its device from the face its port is on. Front ports are at the front, rear ports and power inlets at the rear, and for the other ports the role of the device decides: the new `front_cabled_roles` setting lists the words that mark a role as cabled at the front (switches, routers, firewalls, spines and leaves by default). Cables at the front are laced in front of the front rail. ([#7](https://github.com/antoinekh/netbox-spatial-lens/pull/7) by [@cbeye-netbox](https://github.com/cbeye-netbox))
 - **Rack view:** the Port allocation header of a selected device has an "Open the device" link after its name, as a selected circuit's card has "Open the circuit" on the world map. A double click still opens it.
 - **3D floor:** the background layers of a floor are drawn on the 3D floor too, under the grid, at the place, size, rotation and opacity the plan gives them. ([#5](https://github.com/antoinekh/netbox-spatial-lens/pull/5) by [@cbeye-netbox](https://github.com/cbeye-netbox))

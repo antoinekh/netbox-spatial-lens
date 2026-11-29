@@ -1658,3 +1658,169 @@ a.lens-card__action:hover {
   width: 100%;
   min-width: 0;
 }
+
+/* ==========================================================================
+ * IP space
+ * ======================================================================= */
+
+/* As wide as lets the whole map stand on one screen under the toolbar and the figures. */
+.lens-ip-frame {
+  position: relative;
+  width: min(100%, calc((100vh - 21rem) * var(--lens-ratio)));
+  min-width: min(100%, 24rem);
+  margin: 0 auto;
+}
+
+.lens-ip-map {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: hidden;
+  border: 1px solid var(--lens-border);
+  border-radius: .5rem;
+}
+
+.lens-ip-map a {
+  text-decoration: none;
+}
+
+.lens-ip-map a:focus-visible .lens-ip-block rect:first-of-type {
+  stroke: var(--lens-accent);
+  stroke-width: 3;
+  stroke-opacity: 1;
+}
+
+.lens-ip-ground {
+  fill: var(--lens-subtle-bg);
+}
+
+.lens-ip-block {
+  transition: opacity .12s ease;
+}
+
+/* Grey as well as faint, so the only saturated colour left is the one the reader picked. */
+.lens-ip-block.is-filtered,
+.lens-ip-block.is-unfocused,
+.lens-ip-block.is-searched-out {
+  opacity: .2;
+  filter: grayscale(1);
+  pointer-events: none;
+}
+
+.lens-ip-block rect {
+  vector-effect: non-scaling-stroke;
+  transition: stroke .1s;
+}
+
+.lens-ip-block:not(.is-top) {
+  pointer-events: none;
+}
+
+.lens-ip-block.is-top {
+  cursor: pointer;
+}
+
+.lens-ip-block--free rect {
+  fill: var(--lens-bg);
+  stroke: var(--lens-border);
+  stroke-width: 1;
+}
+
+/* A light tint of the prefix's colour, filled from the bottom to its usage: an empty prefix reads
+   as light, a full one as solid. */
+.lens-ip-block--prefix rect {
+  fill: color-mix(in srgb, var(--lens-tone) 24%, var(--lens-bg));
+  stroke: var(--lens-bg);
+  stroke-width: 1;
+}
+
+/* Coloured by a category, the colour is what the reader came for, so it is strong; the level still
+   shows how full each prefix is, darker on top of it. */
+.lens-ip-map--category .lens-ip-block--prefix rect {
+  fill: color-mix(in srgb, var(--lens-tone) 62%, var(--lens-bg));
+}
+
+.lens-ip-map--category .lens-ip-block--prefix .lens-ip-level {
+  fill: color-mix(in srgb, var(--lens-tone) 80%, #000);
+}
+
+.lens-ip-block--prefix .lens-ip-level {
+  fill: var(--lens-tone);
+  stroke: none;
+}
+
+/* A container is drawn as its outline, so what it holds and what it leaves free both show. */
+.lens-ip-block--container rect {
+  fill: transparent;
+  stroke: var(--lens-text);
+  stroke-opacity: .3;
+  stroke-width: 1;
+}
+
+.lens-ip-block--container.is-top rect {
+  stroke-opacity: .65;
+  stroke-width: 2;
+}
+
+.lens-ip-block.is-hovered rect:first-of-type {
+  stroke: var(--lens-accent);
+  stroke-opacity: 1;
+  stroke-width: 3;
+}
+
+.lens-ip-block--free.is-hovered rect,
+.lens-ip-block--container.is-hovered rect {
+  fill: color-mix(in srgb, var(--lens-accent) 10%, transparent);
+}
+
+.lens-ip-label {
+  font-family: var(--lens-mono);
+  font-size: 17px;
+  font-weight: 600;
+  fill: var(--lens-text);
+  paint-order: stroke;
+  stroke: var(--lens-bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.lens-ip-label--value {
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.lens-ip-block--free .lens-ip-label {
+  font-weight: 400;
+  fill: var(--lens-muted);
+}
+
+.lens-ip-row {
+  display: grid;
+  grid-template-columns: 1fr 4.5rem 2.5rem;
+  align-items: center;
+  gap: .5rem;
+  font-size: .8125rem;
+}
+
+.lens-ip-row.is-current {
+  background: color-mix(in srgb, var(--lens-accent) 8%, transparent);
+}
+
+/* A bar filled to the percentage, at least a sliver so a nearly empty one still shows its band. */
+.lens-ip-row__gauge {
+  height: .25rem;
+  border-radius: .125rem;
+  background: linear-gradient(to right, var(--lens-tone) max(var(--lens-fill), 3px), var(--lens-subtle-bg-strong) 0);
+}
+
+.lens-ip-row__action {
+  justify-self: end;
+  font-weight: 600;
+  color: var(--lens-accent);
+  text-decoration: none;
+}
+
+.lens-ip-row__action:hover {
+  text-decoration: underline;
+}
