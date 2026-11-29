@@ -36,8 +36,6 @@ from netbox_spatial_lens.palette import (
 SIDE = 1000
 # A block narrower than this many units is left to the colour of what holds it.
 SMALLEST = 2.0
-# The width of one character of a block's label, in map units, so a label is written only where it fits.
-LABEL_CHAR = 10.5
 # How many free blocks and how many full prefixes the side panel lists.
 LISTED = 6
 
@@ -107,10 +105,6 @@ class Block:
     vrf_key: str = ''
     role_key: str = ''
     status_key: str = ''
-
-    @property
-    def labelled(self) -> bool:
-        return self.rect.width >= len(str(self.network)) * LABEL_CHAR + 16 and self.rect.height >= 50
 
     @property
     def level(self) -> Rect | None:
