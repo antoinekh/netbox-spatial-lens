@@ -1,6 +1,6 @@
 # AGENTS.md
 
-netbox-spatial-lens is a NetBox plugin that draws the estate at three focal lengths (the world map, the floor plan, the rack in 3D) and recolours each drawing by a colouring: power, cooling, space, role and more. Python decides every drawing as data; the scripts only draw it (Three.js, MapLibre).
+netbox-spatial-lens is a NetBox plugin that draws the estate at three focal lengths (the world map, the floor plan, the rack in 3D) and recolours each drawing by a colouring: power, cooling, space, role and more. The scripts draw with Three.js and MapLibre.
 
 ## Find the architecture
 
