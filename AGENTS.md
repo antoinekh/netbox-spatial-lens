@@ -7,6 +7,7 @@ netbox-spatial-lens is a NetBox plugin that draws the estate at three focal leng
 - `docs/modules.md`: what each Python module and script holds. Read it before you add a module, a helper or an include: what you need may exist.
 - `docs/gotchas.md`: NetBox, Three.js and drawing traps found the hard way. Read it before you touch power, cabling, depth, transparency or the dev stack.
 - `docs/permissions.md`: what a drawing may show. Read it before you add a query.
+- `docs/design.md`: how the views behave alike (hover cards, clicks, selection, links). Read it before you add something a reader hovers or clicks.
 - `docs/extending.md`: the public interface for other plugins (`netbox_spatial_lens.extend`) and the floor layout REST API. A change there breaks someone else's code, so it needs an upgrade note.
 - `docs/configuration.md`: every setting. A new setting gets its row there and its default in `__init__.py`.
 - `docs/development.md`: the dev stack, the demo data, the tests, CI and the release steps.

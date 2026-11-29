@@ -23,7 +23,7 @@
 - **Selection:** on the world map and in the rack view, a click on the object already selected keeps it selected. It cleared the selection before, so a double click that opens a device in a new tab left the rack with nothing selected. A click on an empty spot, a click outside the drawing or Escape clears the selection.
 - **Hover cards:** in the 3D floor and the rack view, the card ends with what a click does, as on the world map and the floor plan: look inside a rack, select a device or a reservation, trace a cable.
 - **Rack view:** the link of a selected reservation reads "Open the reservation", like "Open the circuit" on the world map, and it has the colour of a link instead of the grey of the text around it.
-- **Contributing:** `AGENTS.md` gives the conventions of the code and of a pull request, to people and to coding agents, and Greptile reviews against it.
+- **Contributing:** `AGENTS.md` gives the conventions of the code and of a pull request, to people and to coding agents, and Greptile reviews against it. `docs/design.md` gives how the views behave alike: hover cards, clicks, selection and links.
 
 ### Fixed
 

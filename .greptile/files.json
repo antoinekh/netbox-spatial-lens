@@ -19,6 +19,11 @@
       "scope": ["netbox_spatial_lens/**"]
     },
     {
+      "path": "docs/design.md",
+      "description": "How the views behave alike: hover cards, clicks, selection and the links that open an object",
+      "scope": ["netbox_spatial_lens/static/**", "netbox_spatial_lens/templates/**"]
+    },
+    {
       "path": "docs/configuration.md",
       "description": "The plugin settings and their defaults",
       "scope": ["netbox_spatial_lens/**"]
