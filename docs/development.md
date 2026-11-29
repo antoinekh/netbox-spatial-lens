@@ -119,6 +119,8 @@ Three GitHub Actions workflows live in `.github/workflows/`:
 
 The tests job configures NetBox with `testing/configuration.py`. `LENS_BRANCHING=true` adds netbox-branching to it.
 
+Every workflow installs with [uv](https://github.com/astral-sh/uv).
+
 To release:
 
 1. Set `version` in `pyproject.toml`, move the `## Unreleased` block of `CHANGELOG.md` under a new version heading, and add the release to `COMPATIBILITY.md`.

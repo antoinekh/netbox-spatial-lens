@@ -23,18 +23,12 @@ jobs:
       - name: Check out the plugin
         uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
 
-      - name: Install ruff
-        # Pinned to the version `make lint` runs, so CI and the dev stack agree.
-        run: pip install 'ruff==0.14.5'
-
+      # Pinned to the version `make lint` runs, so CI and the dev stack agree.
       - name: Check
-        run: ruff check --output-format=github netbox_spatial_lens
+        run: uvx ruff@0.14.5 check --output-format=github netbox_spatial_lens
 
       - name: Check formatting
-        run: ruff format --check --diff netbox_spatial_lens
+        run: uvx ruff@0.14.5 format --check --diff netbox_spatial_lens
