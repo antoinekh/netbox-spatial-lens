@@ -10,6 +10,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `areas` | The locations drawn on floors as areas: the racks and floors under each, counted in bulk, and where a click on one leads |
 | `area_labels` | Where each area's name stands: inside it, broken between its words where one line is too wide, or beside it on a leader, clear of the racks and of the other names |
 | `buildings` | A site as buildings and storeys: a location with a floor level is a storey, its root location its building, the storeys of a building are ordered by level, and each floor's card is filed under them |
+| `ip_space` | The IP space as a heat map: each prefix placed along a Hilbert curve at its real place and size, the usage of every prefix worked out in a few queries, and the free blocks |
 | `elevation` / `scene` | A rack in rack units, then the same rack in millimetres for the 3D drawing, with every cable routed through the cable managers |
 | `floor_scene` | A floor in millimetres for the 3D drawing: cabinets, the background layers, the arcs between racks and the cabling to the walls, and each rack's devices for the Devices view |
 | `cabling` / `ports` / `power` / `floor_cabling` | Resolved in bulk, never per object |
@@ -44,6 +45,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `rack_panel.js` | The rack page's drawing: the column beside the rack (port allocation, cabling, reservations and the traced path), then the rack in 3D |
 | `world.js` | The world page's entry |
 | `world_map.js` | The world page's drawing: the MapLibre globe, and the message shown when it cannot be drawn |
+| `ip_space.js` | The hover card and the find box over the IP space heat map |
 | `editor.js` | The layout page's entry |
 | `layout_editor.js` | The layout editor: dragging and saving a placement, undo and redo, and the parts that register with it |
 | `areas.js` | The locations on a floor in the layout editor, a part of it: put down, move, reshape and take off |
