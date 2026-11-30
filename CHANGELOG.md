@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.7.0 (2026-11-30)
+
 ### Upgrade notes
 
 - **Rack view cabling.** The network, console and outlet cables of a device whose role contains `switch`, `router`, `firewall`, `spine` or `leaf` now leave from its front. Set `front_cabled_roles` to `[]` to draw every cable from the back of the rack, as before.
