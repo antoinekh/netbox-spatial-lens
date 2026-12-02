@@ -24,7 +24,7 @@ import logging
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from enum import Enum
+from enum import StrEnum
 from importlib import import_module
 
 from django.apps import apps
@@ -74,7 +74,7 @@ DISCOVERED_MODULE = 'spatial_lens'
 BUILTIN_MODULES = ('rack_colourings', 'device_colourings', 'site_colourings', 'circuit_colourings')
 
 
-class Level(str, Enum):
+class Level(StrEnum):
     """
     What a colouring colours. The value is the name used in the settings and in a legend filter.
     """
