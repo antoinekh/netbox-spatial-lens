@@ -114,6 +114,7 @@ This file is a whole extension. It adds four colourings.
 from datetime import date
 
 from dcim.models import Device
+from django.utils import timezone
 
 from netbox_spatial_lens.extend import UTILISATION, Band, Level, Reading, colouring, palette
 
@@ -162,7 +163,7 @@ SUPPORT = (
 
 @colouring(Level.DEVICES, 'support', label='Support', description='When vendor support ends.', bands=SUPPORT)
 def support(devices, context):
-    today = date.today()
+    today = timezone.localdate()
     readings = {}
     for device in devices:
         end = device.custom_field_data.get('support_end')

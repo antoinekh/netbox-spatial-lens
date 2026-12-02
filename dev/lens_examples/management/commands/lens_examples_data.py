@@ -6,12 +6,13 @@ a value set by hand for a capture stays. Seeded, so a run repeats.
 """
 
 import random
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from core.models import ObjectType
 from dcim.models import Device, Rack, Site
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 from extras.models import CustomField, CustomFieldChoiceSet
 
 TIERS = ('Tier 1', 'Tier 2', 'Tier 3')
@@ -53,7 +54,7 @@ class Command(BaseCommand):
             if not device.custom_field_data.get('support_end')
         ]
         for device in devices:
-            end = date.today() + timedelta(days=rng.randint(-400, 1500))
+            end = timezone.localdate() + timedelta(days=rng.randint(-400, 1500))
             device.custom_field_data['support_end'] = end.isoformat()
         Device.objects.bulk_update(devices, ['custom_field_data'])
         self.stdout.write(f'support_end: {len(devices)} device(s)')

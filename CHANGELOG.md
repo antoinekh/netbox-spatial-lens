@@ -8,6 +8,7 @@
 
 ### Changed
 
+- **Extending:** the support example reads today's date in NetBox's time zone (`timezone.localdate()`).
 - **CI:** lints with ruff 0.17.6 through `make lint`, which also checks `dev/`, `testing/` and `.github/scripts/`.
 
 ## v0.7.0 (2026-11-30)

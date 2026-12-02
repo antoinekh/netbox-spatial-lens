@@ -6,11 +6,12 @@ page and imports it the way the plugin does, so a change that breaks the example
 """
 
 import re
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 from unittest import skipUnless
 
 from dcim.models import Device, Site
+from django.utils import timezone
 from utilities.testing import create_test_user
 
 from netbox_spatial_lens import extend
@@ -103,7 +104,7 @@ class SupportExampleTest(ExampleTestCase):
         """The rack's mounted devices, one per name, each with its `support_end`, or none for None."""
         for position, (name, days) in enumerate(support_end.items(), start=1):
             device = make_device(self.site, self.rack, name, self.role, self.manufacturer, position=position)
-            data = {} if days is None else {'support_end': (date.today() + timedelta(days=days)).isoformat()}
+            data = {} if days is None else {'support_end': (timezone.localdate() + timedelta(days=days)).isoformat()}
             Device.objects.filter(pk=device.pk).update(custom_field_data=data)
         return build_elevation(self.rack).devices
 
