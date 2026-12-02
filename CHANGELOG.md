@@ -6,6 +6,10 @@
 
 - **Extending:** `Level` is a `StrEnum`, so `str(Level.RACKS)` and `f'{Level.RACKS}'` give `racks`, not `Level.RACKS`. A comparison with `'racks'` is unchanged.
 
+### Changed
+
+- **CI:** lints with ruff 0.17.6 through `make lint`, which also checks `dev/`, `testing/` and `.github/scripts/`.
+
 ## v0.7.0 (2026-11-30)
 
 ### Upgrade notes

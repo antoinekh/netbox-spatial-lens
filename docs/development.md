@@ -95,7 +95,7 @@ The dev stack leaves [netbox-branching](https://github.com/netboxlabs/netbox-bra
 
 ```bash
 make test        # the whole suite, inside the container
-make lint        # ruff check and format --check
+make lint        # ruff check and format --diff, as CI does
 make format      # apply ruff fixes
 ```
 
@@ -113,7 +113,7 @@ Three GitHub Actions workflows live in `.github/workflows/`:
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `lint.yaml` | every pull request and push to `master` | `ruff check` and `ruff format --check`, pinned to the version `make lint` runs |
+| `lint.yaml` | every pull request and push to `master` | `make lint`: `ruff check` and `ruff format --diff` |
 | `tests.yaml` | every pull request and push to `master` | the suite on NetBox 4.7.0 with Python 3.12, 3.13 and 3.14, and once more on 3.12 with netbox-branching, against PostgreSQL 17 and Redis 7; also fails on a missing migration |
 | `release.yaml` | a published GitHub release, or by hand | builds the wheel and sdist, runs `twine check`, and publishes to PyPI; a manual run only builds and checks |
 

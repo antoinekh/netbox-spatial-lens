@@ -12,6 +12,10 @@ BRANCHING       ?= false
 EXAMPLES        ?= false
 RUN := cd $(NETBOX_DOCKER) && NETBOX_BRANCHING=$(BRANCHING) LENS_EXAMPLES=$(EXAMPLES) docker compose -p $(COMPOSE_PROJECT) -f docker-compose.yml -f ../netbox-spatial-lens/dev/docker-compose.yml
 EXEC := $(RUN) exec -T netbox /opt/netbox/venv/bin/python /opt/netbox/netbox/manage.py
+# Pinned so a new release cannot fail an unrelated pull request; CI runs `make lint`. Override
+# with RUFF=ruff if you have it installed.
+RUFF    ?= uvx ruff@0.17.6
+SOURCES := netbox_spatial_lens dev/lens_examples dev/configuration testing .github/scripts
 
 .DEFAULT_GOAL := help
 
@@ -91,11 +95,11 @@ check:  ## Django system checks
 	$(EXEC) check
 
 .PHONY: lint
-lint:  ## ruff check and format --check
-	uvx ruff@0.14.5 check netbox_spatial_lens
-	uvx ruff@0.14.5 format --check netbox_spatial_lens
+lint:  ## Lint the sources, the same way CI does
+	$(RUFF) check $(SOURCES)
+	$(RUFF) format --diff $(SOURCES)
 
 .PHONY: format
 format:  ## Apply ruff fixes
-	uvx ruff@0.14.5 check --fix netbox_spatial_lens
-	uvx ruff@0.14.5 format netbox_spatial_lens
+	$(RUFF) check --fix $(SOURCES)
+	$(RUFF) format $(SOURCES)
