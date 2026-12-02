@@ -266,7 +266,7 @@ class Colouring:
             given = self.fn(items, Context(level=self.level, **context)) or {}
             readings = self._resolve(given)
         except Exception as e:
-            logger.error(f'Colouring "{self.name}" of the {self.level.value} failed: {e}', exc_info=True)
+            logger.exception('Colouring "%s" of the %s failed: %s', self.name, self.level.value, e)
             readings = {}
         return {item.pk: readings.get(item.pk, NO_READING) for item in items}
 
@@ -284,8 +284,10 @@ class Colouring:
             unknown = {reading.band for reading in given.values()} - colours.keys()
             if unknown:
                 logger.warning(
-                    f'Colouring "{self.name}" of the {self.level.value} named bands it does not declare: '
-                    f'{", ".join(sorted(map(str, unknown)))}. Those items are drawn as no data.'
+                    'Colouring "%s" of the %s named bands it does not declare: %s. Those items are drawn as no data.',
+                    self.name,
+                    self.level.value,
+                    ', '.join(sorted(map(str, unknown))),
                 )
             return {
                 key: replace(reading, colour=colours[reading.band])
@@ -376,7 +378,9 @@ class Registry:
         level = self._items[item.level]
         if item.name in level:
             logger.warning(
-                f'Colouring "{item.name}" of the {item.level.value} is already registered; the later registration wins.'
+                'Colouring "%s" of the %s is already registered; the later registration wins.',
+                item.name,
+                item.level.value,
             )
             # Moved to the end, as a new registration is.
             del level[item.name]
@@ -411,7 +415,7 @@ class Registry:
                 try:
                     import_module(f'{app.name}.{DISCOVERED_MODULE}')
                 except Exception as e:
-                    logger.error(f'The colourings of {app.name} could not be loaded: {e}', exc_info=True)
+                    logger.exception('The colourings of %s could not be loaded: %s', app.name, e)
 
     def reload(self) -> None:
         """
@@ -435,7 +439,7 @@ class Registry:
         names = selection if isinstance(selection, (list, tuple, set)) else builtins
         for name in names:
             if name not in builtins:
-                logger.warning(f'Unknown built-in colouring "{name}" in {level.builtins_setting}; skipped.')
+                logger.warning('Unknown built-in colouring "%s" in %s; skipped.', name, level.builtins_setting)
                 continue
             self._add(builtins[name])
 

@@ -355,7 +355,7 @@ def rack_summary(elevation: 'RackElevation') -> list:
     connected = sum(m.connected_count for m in mounted)
     ports = sum(m.port_count for m in mounted)
 
-    stats = [
+    return [
         Stat(
             label='Devices',
             value=str(len(mounted)),
@@ -380,4 +380,3 @@ def rack_summary(elevation: 'RackElevation') -> list:
             detail=f'of {ports}, {connected} connected' if ports else 'none recorded',
         ),
     ]
-    return stats
