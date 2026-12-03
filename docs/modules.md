@@ -15,7 +15,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `tracing` | Following a path end to end, and a power chain past the PDU |
 | `extend` | The public interface for another plugin: what a colouring is written with |
 | `colouring` | What every colouring shares: levels, readings, bands and scales, the context, the legend rules, and the one registry that finds the `spatial_lens` module of each installed app |
-| `rack_colourings` / `device_colourings` / `site_colourings` / `circuit_colourings` | The built-in colourings of each level |
+| `rack_colourings` / `device_colourings` / `site_colourings` / `circuit_colourings` / `location_colourings` | The built-in colourings of each level |
 | `stats` | The figures in the strip above a drawing |
 | `palette` | Every colour that carries meaning, in one place |
 | `tags` | The tags in use on a floor or in a rack, for the Tags finder |

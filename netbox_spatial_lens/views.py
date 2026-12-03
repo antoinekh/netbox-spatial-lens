@@ -21,7 +21,7 @@ from netbox.views import generic
 from utilities.views import ViewTab, register_model_view
 
 from netbox_spatial_lens import filtersets, forms, tables
-from netbox_spatial_lens.areas import build_areas, placeable_locations
+from netbox_spatial_lens.areas import build_areas, colour_areas, placeable_locations
 from netbox_spatial_lens.buildings import group_floors
 from netbox_spatial_lens.cabling import kind_legend
 from netbox_spatial_lens.colouring import Level, registry
@@ -151,6 +151,19 @@ class FloorView(generic.ObjectView):
             locations=Location.objects.restrict(request.user, 'view'),
             user=request.user,
         )[instance.pk]
+        colourings = registry.all(Level.RACKS)
+        legend_group = 'racks'
+        if placed:
+            # Among racks, an area wears the colouring of the same name where there is one.
+            area_colouring = registry.get(Level.LOCATIONS, colouring.name) if colouring else None
+        elif areas:
+            # A plan of a site or of a building: the areas are what the colourings colour.
+            colouring = area_colouring = registry.resolve(Level.LOCATIONS, named)
+            colourings, legend_group = registry.all(Level.LOCATIONS), 'areas'
+        else:
+            area_colouring = None
+        if area_colouring:
+            colour_areas(areas, area_colouring, scope=instance, user=request.user)
         # The colouring the reader did not choose and that has no data here gives way to the
         # first one that has some, and the page says which one stood aside.
         silent_colouring = None
@@ -186,21 +199,23 @@ class FloorView(generic.ObjectView):
             'three_imports': stage.imports,
             'floor3d_config': {
                 **stage.config,
-                'scene': build_floor_scene(instance, placed, runs, exits, areas).as_json(),
+                'scene': build_floor_scene(instance, placed, runs, exits, areas, area_colouring is not None).as_json(),
                 # The devices in each rack, fetched only when the reader switches to them.
                 'devicesUrl': reverse('plugins-api:netbox_spatial_lens-api:floor-devices', args=[instance.pk]),
                 # An area with no colouring wears the plan's accent, as on the 2D plan.
                 'colours': {'highlight': HIGHLIGHT, 'highlightDark': HIGHLIGHT_DARK, 'area': AREA},
             },
-            'colourings': registry.all(Level.RACKS),
+            'colourings': colourings,
             'colouring': colouring,
+            'colouring_areas': area_colouring is not None,
+            'legend_group': legend_group,
             'silent_colouring': silent_colouring,
             'stats': floor_summary(instance, placed),
             # The scale, so the plan is a drawing rather than a picture of one.
             'view': view,
             'x_ticks': metre_ticks(instance.width_cm, step),
             'y_ticks': metre_ticks(instance.depth_cm, step),
-            'legend': colouring.legend(p.value for p in placed) if colouring else [],
+            'legend': colouring.legend(p.value for p in (placed or areas)) if colouring else [],
             'placed_racks': placed,
             'areas': areas,
             'rack_rows': rack_rows(placed),
@@ -395,7 +410,11 @@ def lens_index(request, site, within=None) -> dict:
         user=request.user,
     )
     visible_locations = Location.objects.restrict(request.user, 'view')
-    areas = build_areas(floors, None, racks=racks, locations=visible_locations, user=request.user)
+    # The areas on a thumbnail wear the colouring of the racks' name where the locations have one.
+    area_colouring = registry.get(Level.LOCATIONS, colouring.name) if colouring else None
+    areas = build_areas(
+        floors, area_colouring, racks=racks, locations=visible_locations, measure=True, user=request.user
+    )
     rooms = {
         floor.pk: _room(floor, layouts[floor.pk], locations.get(floor.location_id), areas[floor.pk]) for floor in floors
     }
@@ -412,6 +431,7 @@ def lens_index(request, site, within=None) -> dict:
         'room_count': len(rooms),
         'colouring': colouring,
         'colourings': registry.all(Level.RACKS),
+        'colouring_areas': area_colouring is not None,
         # The honesty rule: a cabinet nobody has placed is named and counted here, rather than
         # being absent from every picture and therefore from the tally too.
         'unplaced': list(racks.filter(lens_placement__isnull=True).order_by('name')),

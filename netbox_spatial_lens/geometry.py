@@ -426,6 +426,8 @@ class PlacedArea:
     # What the hover card lists of the location itself.
     area_facts: list = field(default_factory=list)
     band: str = ''
+    # The racks the reader may see in the location and every location under it.
+    racks: list = field(default_factory=list)
 
     @property
     def colour(self) -> str:

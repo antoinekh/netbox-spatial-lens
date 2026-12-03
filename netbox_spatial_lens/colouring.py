@@ -1,9 +1,10 @@
 """
 Colourings: one named way of colouring a set of things, on every level of the plugin.
 
-A drawing is the same picture each time; only the colouring changes. Four sets of things are
-coloured, the levels: the racks on a floor, the devices in a rack, the sites on the map and the
-circuits between them. All four work the same way and are held in one registry.
+A drawing is the same picture each time; only the colouring changes. Five sets of things are
+coloured, the levels: the racks on a floor, the devices in a rack, the sites on the map, the
+circuits between them, and the locations drawn on a floor. All five work the same way and are
+held in one registry.
 
 A colouring is a function. It is handed the whole set at once, with the context it is asked in,
 and returns a reading for each item it has an answer for:
@@ -71,7 +72,13 @@ NO_DATA_KEY = 'lens:no-data'
 # The module of an installed app that holds its colourings, imported the first time one is needed.
 DISCOVERED_MODULE = 'spatial_lens'
 # The modules of this plugin that declare its own colourings.
-BUILTIN_MODULES = ('rack_colourings', 'device_colourings', 'site_colourings', 'circuit_colourings')
+BUILTIN_MODULES = (
+    'rack_colourings',
+    'device_colourings',
+    'site_colourings',
+    'circuit_colourings',
+    'location_colourings',
+)
 
 
 class Level(StrEnum):
@@ -83,6 +90,8 @@ class Level(StrEnum):
     DEVICES = 'devices'
     SITES = 'sites'
     CIRCUITS = 'circuits'
+    # The locations drawn on a floor as areas: the buildings of a site plan, the storeys of a section.
+    LOCATIONS = 'locations'
 
     @property
     def singular(self) -> str:

@@ -44,7 +44,7 @@ storey and the location the floor is bound to. The floor is the page's title, so
               <button type="button" class="btn btn-outline-secondary" data-lens-floor-view="2d" aria-pressed="false">2D</button>
             </div>
           {% endif %}
-          <div class="btn-group btn-group-sm" role="group" aria-label="Colour the racks by">
+          <div class="btn-group btn-group-sm" role="group" aria-label="Colour the {% if legend_group == 'areas' %}locations{% else %}racks{% endif %} by">
             {% for o in colourings %}
               <a href="?colour={{ o.name }}{% if show_runs %}&amp;runs=1{% endif %}"
                  class="btn btn-outline-primary{% if colouring and o.name == colouring.name %} active{% endif %}"
@@ -57,11 +57,13 @@ storey and the location the floor is bound to. The floor is the page's title, so
           already chosen, and asking somebody to give up the power view to see the cabling
           would make the two facts impossible to read together.
           {% endcomment %}
+          {% if placed_racks %}
           <a href="?colour={{ colouring.name|default:'' }}{% if not show_runs %}&amp;runs=1{% endif %}"
              class="btn btn-sm btn-outline-secondary{% if show_runs %} active{% endif %}"
              title="Draw a line between every pair of racks joined by a cable, weighted by how many.">
             <i class="mdi mdi-transit-connection-variant"></i> Cable runs
           </a>
+          {% endif %}
           <span class="lens-toolbar__spacer"></span>
           {% if placed_racks or areas %}
             {% comment %}
@@ -256,7 +258,7 @@ storey and the location the floor is bound to. The floor is the page's title, so
           beside the colour it belongs to. A whole floor of grey must read as "nobody has
           recorded this", never as a clean bill of health.
           {% endcomment %}
-          {% include 'netbox_spatial_lens/inc/legend.html' with legend=legend filter='racks' %}
+          {% include 'netbox_spatial_lens/inc/legend.html' with legend=legend filter=legend_group %}
           {% if silent_colouring %}
             <p class="text-muted small mt-2 mb-0">{{ silent_colouring.label }} has no data on this floor.</p>
           {% endif %}

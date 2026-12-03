@@ -16,9 +16,11 @@ from django.urls import reverse
 from netbox_spatial_lens.colouring import NO_READING
 from netbox_spatial_lens.geometry import PlacedArea
 from netbox_spatial_lens.models import Floor, LocationPlacement
+from netbox_spatial_lens.rack_colourings import floor_power_utilisation, floor_space_utilisation
 
 __all__ = (
     'build_areas',
+    'colour_areas',
     'placeable_locations',
     'racks_under',
 )
@@ -62,7 +64,9 @@ def racks_under(locations: Iterable, racks=None) -> dict[int, list]:
     return result
 
 
-def build_areas(floors: Sequence, colouring, racks=None, locations=None, user=None) -> dict[int, list[PlacedArea]]:
+def build_areas(
+    floors: Sequence, colouring, racks=None, locations=None, measure=False, user=None
+) -> dict[int, list[PlacedArea]]:
     """
     The areas of several floors, keyed by floor id, coloured by `colouring`.
 
@@ -71,6 +75,9 @@ def build_areas(floors: Sequence, colouring, racks=None, locations=None, user=No
     may open. `colouring` is of the
     locations level, or None for areas drawn without one, as in the editor; it is handed the
     areas of one floor at a time, with the racks under each.
+
+    `measure` walks space and power once over the racks under every area of every floor before
+    the colouring runs, as `build_layouts` does, so a page of many plans pays for one walk.
     """
     floors = list(floors)
     placements = LocationPlacement.objects.filter(floor__in=floors).select_related('location', 'location__tenant')
@@ -106,21 +113,24 @@ def build_areas(floors: Sequence, colouring, racks=None, locations=None, user=No
                 value=NO_READING,
                 url=url,
                 area_facts=_area_facts(location, contents[location.pk], len(opens)),
+                racks=contents[location.pk],
             )
         )
 
+    if colouring and measure:
+        every = list({rack.pk: rack for inside in contents.values() for rack in inside}.values())
+        floor_space_utilisation(every)
+        floor_power_utilisation(every)
     if colouring:
         scopes = {floor.pk: floor for floor in floors}
         for floor_id, areas in by_floor.items():
-            colour_areas(areas, colouring, contents, scope=scopes[floor_id], user=user)
+            colour_areas(areas, colouring, scope=scopes[floor_id], user=user)
     return by_floor
 
 
-def colour_areas(areas: Sequence[PlacedArea], colouring, contents, scope=None, user=None) -> None:
+def colour_areas(areas: Sequence[PlacedArea], colouring, scope=None, user=None) -> None:
     """
     Colour the areas of one floor, `scope`, by `colouring`, in place.
-
-    `contents` is the racks under each location, by location id, from `racks_under`.
     """
     if not areas:
         return
@@ -128,7 +138,7 @@ def colour_areas(areas: Sequence[PlacedArea], colouring, contents, scope=None, u
         [area.location for area in areas],
         scope=scope,
         user=user,
-        racks={area.location.pk: contents.get(area.location.pk, []) for area in areas},
+        racks={area.location.pk: area.racks for area in areas},
     )
     for area in areas:
         area.value = readings[area.location.pk]

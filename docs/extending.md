@@ -38,6 +38,7 @@ A colouring belongs to one level: the set of things it colours.
 | `Level.DEVICES` | The devices mounted in one rack, as `Device` objects with role, device type, tenant and tags loaded | The `Rack` | `?colour=` on the rack view |
 | `Level.SITES` | The sites on the world map, as `Site` objects with region, group and tenant loaded | `None` | `?sites=` |
 | `Level.CIRCUITS` | The circuits drawn on the world map, as `Circuit` objects with provider, type and tenant loaded | `None` | `?circuits=` |
+| `Level.LOCATIONS` | The locations drawn on one floor as areas, such as the buildings of a site plan or the storeys of a section, as `Location` objects with tenant loaded | The `Floor` | `?colour=` on a floor with no racks; on a floor with racks and on the site page, an area wears the location colouring with the name of the rack colouring, if there is one |
 
 ### The function
 
@@ -97,9 +98,10 @@ The second argument says where the colouring is asked.
 |---|---|
 | `context.level` | The `Level`. |
 | `context.user` | The reader. `None` when nobody is logged in to ask, as in a management command. |
-| `context.scope` | What the drawing is of: the `Floor`, the `Rack`, or `None` on the map. |
+| `context.scope` | What the drawing is of: the `Floor` for racks and locations, the `Rack`, or `None` on the map. |
 | `context.visible(queryset)` | The queryset, restricted to what the reader may view. |
 | `context.mounted` | `Level.DEVICES` only: what the rack view already knows of each device, by device id, with `port_count`, `connected_count` and `power` (`allocated_watts`, `maximum_watts`, or `None`). |
+| `context.racks` | `Level.LOCATIONS` only: the racks the reader may see in each location and in every location under it, by location id, as `Rack` objects with role, tenant and location loaded. Read once for every area on the floor. |
 
 ### Permissions
 
@@ -199,7 +201,7 @@ def tier(sites, context):
 
 A colouring registered under the name of a built-in one replaces it: `@colouring(Level.RACKS, 'power', ...)` takes the place of the plugin's **Power**. If two plugins register the same name, the one imported last wins and a warning is logged.
 
-To remove a built-in colouring, leave it out of `builtin_rack_colourings`, `builtin_device_colourings`, `builtin_site_colourings` or `builtin_circuit_colourings` (see [Configuration](configuration.md)).
+To remove a built-in colouring, leave it out of `builtin_rack_colourings`, `builtin_device_colourings`, `builtin_site_colourings`, `builtin_circuit_colourings` or `builtin_location_colourings` (see [Configuration](configuration.md)).
 
 ### Which colouring a page opens with
 

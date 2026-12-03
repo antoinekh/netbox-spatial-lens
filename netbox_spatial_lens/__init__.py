@@ -52,6 +52,10 @@ class SpatialLensConfig(PluginConfig):
         # The circuits on the world map: 'provider', 'type', 'status' and 'tenant'.
         'builtin_circuit_colourings': True,
         'default_circuit_colouring': 'provider',
+        # The locations drawn on a floor as areas, such as the buildings of a site plan: 'space',
+        # 'power', 'status' and 'tenant'.
+        'builtin_location_colourings': True,
+        'default_location_colouring': 'space',
         # Tiles for the world map. OpenStreetMap's own tiles are the default because they
         # need no API key; CARTO's basemaps now watermark every tile without one. Point this
         # at your own tile server, or set it to None, on a site with no egress. Without tiles
