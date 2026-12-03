@@ -18,13 +18,18 @@ if TYPE_CHECKING:  # pragma: no cover
     from netbox_spatial_lens.models import Floor
 
 __all__ = (
+    'MAX_OUTLINE_CORNERS',
     'FloorViewport',
+    'PlacedArea',
     'PlacedRack',
     'autoplace_racks',
     'floor_viewport',
     'metre_step',
     'metre_ticks',
+    'outline_centre',
+    'outline_errors',
     'rack_footprint_cm',
+    'rectangle_outline',
     'size_labels',
 )
 
@@ -349,3 +354,108 @@ def floor_viewport(floor: 'Floor') -> FloorViewport:
         depth=floor.depth_cm,
         step=metre_step(max(floor.width_cm, floor.depth_cm)) * 100.0,
     )
+
+
+# ---- areas ----
+#
+# A location drawn on a floor is an outline: corners in room centimetres, in order. Four for the
+# rectangle the editor puts down, more for a building that is not one.
+
+# Enough for any building outline drawn by hand; a traced survey belongs in the background layer.
+MAX_OUTLINE_CORNERS = 64
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def outline_errors(points, width: float, depth: float) -> list[str]:
+    """
+    What is wrong with an outline on a floor of `width` by `depth` centimetres, or nothing.
+
+    The model, the forms and the API all refuse an outline by this one rule.
+    """
+    if not isinstance(points, list) or not 3 <= len(points) <= MAX_OUTLINE_CORNERS:
+        return [f'An outline is a list of 3 to {MAX_OUTLINE_CORNERS} corners, each [x, y] in centimetres.']
+    errors = []
+    for corner in points:
+        if not isinstance(corner, (list, tuple)) or len(corner) != 2 or not all(map(_is_number, corner)):
+            errors.append(f'{corner!r} is not a corner: give [x, y] in centimetres.')
+        elif not (0 <= corner[0] <= width and 0 <= corner[1] <= depth):
+            errors.append(f'[{corner[0]:g}, {corner[1]:g}] is off the floor, which is {width:g} by {depth:g} cm.')
+    return errors
+
+
+def rectangle_outline(x: float, y: float, width: float, depth: float) -> list[list[float]]:
+    """A rectangle with its top-left corner at x, y: four corners, clockwise."""
+    return [[x, y], [x + width, y], [x + width, y + depth], [x, y + depth]]
+
+
+def outline_centre(points: Sequence[Sequence[float]]) -> tuple[float, float]:
+    """
+    Where an outline's name goes: the centre of its area, so an L-shaped building is named in
+    its body rather than at the corner of its bounding box. The middle of its corners when it
+    has no area.
+    """
+    twice_area = cx = cy = 0.0
+    for (x0, y0), (x1, y1) in zip(points, [*points[1:], points[0]], strict=True):
+        cross = x0 * y1 - x1 * y0
+        twice_area += cross
+        cx += (x0 + x1) * cross
+        cy += (y0 + y1) * cross
+    if abs(twice_area) < 1e-9:
+        xs = [p[0] for p in points]
+        ys = [p[1] for p in points]
+        return ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
+    return (cx / (3 * twice_area), cy / (3 * twice_area))
+
+
+@dataclass
+class PlacedArea:
+    """
+    One location drawn on a floor: its outline, where its name goes, what the colouring said
+    about it, and where a click on it leads.
+    """
+
+    placement: object
+    location: object
+    points: list
+    value: object  # colouring.Reading
+    # The floor drawn of this location, or its own Spatial Lens tab where it has none or several.
+    url: str = ''
+    # What the hover card lists of the location itself.
+    area_facts: list = field(default_factory=list)
+    band: str = ''
+
+    @property
+    def colour(self) -> str:
+        return self.value.colour
+
+    @property
+    def label(self) -> str:
+        return self.value.label
+
+    @property
+    def has_data(self) -> bool:
+        return self.value.has_data
+
+    @property
+    def facts(self) -> list:
+        return [*self.value.facts, *self.area_facts]
+
+    @property
+    def points_attr(self) -> str:
+        """The outline as an SVG `points` attribute."""
+        return ' '.join(f'{x:g},{y:g}' for x, y in self.points)
+
+    @property
+    def centre(self) -> tuple[float, float]:
+        return outline_centre(self.points)
+
+    @property
+    def label_x(self) -> float:
+        return self.centre[0]
+
+    @property
+    def label_y(self) -> float:
+        return self.centre[1]

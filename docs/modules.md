@@ -4,9 +4,10 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 
 | Module | Holds |
 |---|---|
-| `models` | `Floor`, `RackPlacement` and `FloorLayer`, geometry only |
+| `models` | `Floor`, `RackPlacement`, `LocationPlacement` and `FloorLayer`, geometry only |
 | `signals` | Removing a background image from storage when no layer uses it any more |
 | `layout` / `world` | Turning those into a drawing |
+| `areas` | The locations drawn on floors as areas: the racks under each, read in bulk, and where a click on one leads |
 | `buildings` | A site as buildings and storeys, read from its location tree, and where a storey stands from its name |
 | `elevation` / `scene` | A rack in rack units, then the same rack in millimetres for the 3D drawing, with every cable routed through the cable managers |
 | `floor_scene` | A floor in millimetres for the 3D drawing: cabinets, the background layers, the arcs between racks and the cabling to the walls, and each rack's devices for the Devices view |
@@ -34,6 +35,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `rack_panel.js` | The column beside the rack: port allocation, cabling, reservations and the traced path |
 | `world.js` | The MapLibre globe, and the message shown when it cannot be drawn |
 | `editor.js` | Dragging and saving a placement |
+| `areas.js` | The locations on a floor in the editor: put down, move, reshape and take off |
 | `layers.js` | The background layers in the editor: show, order, fade and calibrate them |
 | `layer_upload.js` | A PDF chosen on the layer form, converted to PNG with pdf.js before it is sent |
 | `lens.css` | The styles of every page, drawn from the palette's CSS variables |

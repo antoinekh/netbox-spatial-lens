@@ -3,11 +3,12 @@ from dcim.models import Location, Rack, Site
 from django.db.models import Q
 from netbox.filtersets import NetBoxModelFilterSet
 
-from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement
+from netbox_spatial_lens.models import Floor, FloorLayer, LocationPlacement, RackPlacement
 
 __all__ = (
     'FloorFilterSet',
     'FloorLayerFilterSet',
+    'LocationPlacementFilterSet',
     'RackPlacementFilterSet',
 )
 
@@ -90,3 +91,28 @@ class FloorLayerFilterSet(NetBoxModelFilterSet):
         if not value.strip():
             return queryset
         return queryset.filter(name__icontains=value)
+
+
+class LocationPlacementFilterSet(NetBoxModelFilterSet):
+    floor_id = django_filters.ModelMultipleChoiceFilter(
+        queryset=Floor.objects.all(),
+        label='Floor (ID)',
+    )
+    location_id = django_filters.ModelMultipleChoiceFilter(
+        queryset=Location.objects.all(),
+        label='Location (ID)',
+    )
+    site_id = django_filters.ModelMultipleChoiceFilter(
+        field_name='location__site',
+        queryset=Site.objects.all(),
+        label='Site (ID)',
+    )
+
+    class Meta:
+        model = LocationPlacement
+        fields = ('id',)
+
+    def search(self, queryset, name: str, value: str):
+        if not value.strip():
+            return queryset
+        return queryset.filter(location__name__icontains=value)

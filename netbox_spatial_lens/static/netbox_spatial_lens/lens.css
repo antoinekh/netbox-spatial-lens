@@ -1697,3 +1697,71 @@ a.lens-card__action:hover {
 .lens-building + .lens-building {
   border-top: 1px solid var(--lens-border);
 }
+
+/* ---- areas ----
+ *
+ * A location drawn on a floor: a building on a site plan, a storey on a section. Translucent, so
+ * the drawing under it still reads, with an outline that keeps its weight at any zoom. Its name
+ * carries a halo in the page's own background, so it reads over a busy architect's plan. */
+.lens-area-body {
+  fill: var(--lens-accent);
+  fill-opacity: .16;
+  stroke: var(--lens-accent);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+
+.lens-area[data-colour] .lens-area-body[style] {
+  fill-opacity: .45;
+}
+
+.lens-area--nodata .lens-area-body {
+  fill-opacity: .12;
+  stroke-dasharray: 6 4;
+}
+
+.lens-area-label {
+  fill: var(--lens-text);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--lens-bg);
+  /* In em, because the type size is the plan's and a site plan is drawn at a hundredth of the
+     scale of a room: a halo fixed in room centimetres would vanish on one and swallow the other. */
+  stroke-width: .16em;
+  pointer-events: none;
+  user-select: none;
+}
+
+.lens-area-link:hover .lens-area-body,
+.lens-area-link:focus-visible .lens-area-body {
+  fill-opacity: .6;
+  stroke-width: 3px;
+}
+
+.lens-area.is-filtered,
+.lens-area.is-searched-out {
+  opacity: .25;
+}
+
+/* In the editor: the area being worked on, and the corners that reshape it. */
+.lens-floor--editing .lens-area {
+  cursor: move;
+}
+
+.lens-area.is-selected .lens-area-body {
+  stroke: var(--lens-danger);
+  stroke-width: 3px;
+}
+
+.lens-area.is-dirty .lens-area-body {
+  stroke-dasharray: 8 4;
+}
+
+.lens-area-handle {
+  fill: var(--lens-bg);
+  stroke: var(--lens-danger);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  cursor: grab;
+}

@@ -41,4 +41,20 @@ urlpatterns = (
         name='rackplacement_bulk_delete',
     ),
     path('rack-placements/<int:pk>/', include(get_model_urls('netbox_spatial_lens', 'rackplacement'))),
+    path('location-placements/', views.LocationPlacementListView.as_view(), name='locationplacement_list'),
+    path('location-placements/add/', views.LocationPlacementEditView.as_view(), name='locationplacement_add'),
+    path(
+        'location-placements/import/',
+        views.LocationPlacementBulkImportView.as_view(),
+        name='locationplacement_bulk_import',
+    ),
+    path(
+        'location-placements/edit/', views.LocationPlacementBulkEditView.as_view(), name='locationplacement_bulk_edit'
+    ),
+    path(
+        'location-placements/delete/',
+        views.LocationPlacementBulkDeleteView.as_view(),
+        name='locationplacement_bulk_delete',
+    ),
+    path('location-placements/<int:pk>/', include(get_model_urls('netbox_spatial_lens', 'locationplacement'))),
 )

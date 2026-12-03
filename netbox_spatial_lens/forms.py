@@ -18,7 +18,7 @@ from utilities.forms.rendering import FieldSet
 from utilities.forms.widgets import BulkEditNullBooleanSelect
 
 from netbox_spatial_lens.choices import MeasurementUnitChoices
-from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement
+from netbox_spatial_lens.models import Floor, FloorLayer, LocationPlacement, RackPlacement
 
 __all__ = (
     'FloorBulkEditForm',
@@ -28,6 +28,10 @@ __all__ = (
     'FloorLayerFilterForm',
     'FloorLayerForm',
     'FloorLayerImportForm',
+    'LocationPlacementBulkEditForm',
+    'LocationPlacementFilterForm',
+    'LocationPlacementForm',
+    'LocationPlacementImportForm',
     'RackPlacementBulkEditForm',
     'RackPlacementFilterForm',
     'RackPlacementForm',
@@ -284,3 +288,46 @@ class FloorLayerBulkEditForm(NetBoxModelBulkEditForm):
     opacity = forms.DecimalField(max_digits=3, decimal_places=2, required=False)
     weight = forms.IntegerField(required=False)
     enabled = forms.NullBooleanField(required=False, widget=BulkEditNullBooleanSelect())
+
+
+OUTLINE_HELP = 'The outline as JSON: a list of [x, y] corners, in centimetres from the top-left corner of the floor.'
+
+
+class LocationPlacementForm(NetBoxModelForm):
+    floor = DynamicModelChoiceField(queryset=Floor.objects.all())
+    location = DynamicModelChoiceField(queryset=Location.objects.all())
+    points = forms.JSONField(label='Outline', help_text=OUTLINE_HELP)
+
+    class Meta:
+        model = LocationPlacement
+        fields = ('floor', 'location', 'points', 'tags')
+
+
+class LocationPlacementImportForm(SiteScopedImportForm):
+    floor = CSVModelChoiceField(queryset=Floor.objects.all(), to_field_name='name', help_text='Name of the floor')
+    # By id: a storey is named "EG" in every building of a site, so a name does not say which.
+    location = CSVModelChoiceField(queryset=Location.objects.all(), to_field_name='pk', help_text='ID of the location')
+    points = forms.JSONField(help_text=OUTLINE_HELP)
+
+    class Meta:
+        model = LocationPlacement
+        fields = ('site', 'floor', 'location', 'points', 'tags')
+
+
+class LocationPlacementFilterForm(NetBoxModelFilterSetForm):
+    model = LocationPlacement
+    site_id = DynamicModelChoiceField(queryset=Site.objects.all(), required=False, label='Site')
+    floor_id = DynamicModelChoiceField(queryset=Floor.objects.all(), required=False, label='Floor')
+    location_id = DynamicModelChoiceField(
+        queryset=Location.objects.all(),
+        required=False,
+        label='Location',
+        query_params={'site_id': '$site_id'},
+    )
+    tag = TagFilterField(model)
+
+
+class LocationPlacementBulkEditForm(NetBoxModelBulkEditForm):
+    """Only the tags: an outline describes one location, so none is worth setting across several."""
+
+    model = LocationPlacement

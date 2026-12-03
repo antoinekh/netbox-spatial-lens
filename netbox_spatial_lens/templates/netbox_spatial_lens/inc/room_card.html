@@ -14,7 +14,7 @@ room on the storey the card is listed under, and only when the reader may view i
   </h3>
   <div class="card-body">
     {% include 'netbox_spatial_lens/inc/stats.html' with stats=room.stats %}
-    {% if room.placed or room.layers %}
+    {% if room.placed or room.layers or room.areas %}
       {% comment %}
       The same plan the floor page draws, at thumbnail size and without the cable runs or the
       hover cards. Small enough to compare four rooms at a glance, and it is the real layout
@@ -23,7 +23,7 @@ room on the storey the card is listed under, and only when the reader may view i
       {% endcomment %}
       <a class="lens-room-card__plan" href="{{ room.floor.get_absolute_url }}"
          aria-label="Open {{ room.floor.name }}">
-        {% include 'netbox_spatial_lens/inc/floor_svg.html' with floor=room.floor view=room.view x_ticks=room.x_ticks y_ticks=room.y_ticks placed_racks=room.placed layers=room.layers linkify=False %}
+        {% include 'netbox_spatial_lens/inc/floor_svg.html' with floor=room.floor view=room.view x_ticks=room.x_ticks y_ticks=room.y_ticks placed_racks=room.placed layers=room.layers areas=room.areas linkify=False %}
       </a>
     {% else %}
       <p class="text-muted small mb-0">No rack has been placed on this floor yet.</p>
