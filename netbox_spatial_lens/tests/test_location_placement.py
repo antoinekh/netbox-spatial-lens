@@ -186,3 +186,35 @@ class AreaPagesTest(CampusTestCase):
             content_type='application/json',
         )
         self.assertEqual(response.status_code, 400)
+
+
+class SwitchedOffBackgroundTest(CampusTestCase):
+    """
+    A plan whose only drawing is switched off. It used to read "nothing is placed", which sent the
+    reader looking for racks when the drawing was there and only hidden.
+    """
+
+    def setUp(self):
+        from netbox_spatial_lens.models import FloorLayer
+
+        self.user = create_test_user()
+        self.user.is_superuser = True
+        self.user.save()
+        self.client.force_login(self.user)
+        FloorLayer.objects.create(
+            floor=self.areal,
+            name='Site plan',
+            external_url='https://example.com/site.png',
+            width=60000,
+            height=40000,
+            enabled=False,
+        )
+
+    def test_the_floor_says_its_background_is_switched_off(self):
+        response = self.client.get(self.areal.get_absolute_url())
+        self.assertContains(response, 'switched off')
+        self.assertNotContains(response, 'Nothing is placed')
+
+    def test_the_site_page_says_so_on_the_card(self):
+        response = self.client.get(reverse('dcim:site_lens', args=[self.site.pk]))
+        self.assertContains(response, 'switched off')

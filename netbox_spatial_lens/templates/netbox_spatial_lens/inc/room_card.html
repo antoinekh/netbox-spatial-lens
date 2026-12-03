@@ -25,6 +25,8 @@ room on the storey the card is listed under, and only when the reader may view i
          aria-label="Open {{ room.floor.name }}">
         {% include 'netbox_spatial_lens/inc/floor_svg.html' with floor=room.floor view=room.view x_ticks=room.x_ticks y_ticks=room.y_ticks placed_racks=room.placed layers=room.layers areas=room.areas linkify=False %}
       </a>
+    {% elif room.hidden_layers %}
+      <p class="text-muted small mb-0">Its background is switched off, and nothing is placed on it yet.</p>
     {% else %}
       <p class="text-muted small mb-0">No rack has been placed on this floor yet.</p>
     {% endif %}
