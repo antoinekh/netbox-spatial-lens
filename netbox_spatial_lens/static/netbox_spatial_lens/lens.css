@@ -591,6 +591,17 @@ a.lens-card__action:hover {
   backdrop-filter: blur(2px);
 }
 
+/* The name of a room or building on the 3D floor: quieter than a rack's, since the racks stand in it. */
+.lens-3d__area {
+  padding: .05rem .35rem;
+  font-size: .75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--lens-text);
+  background: color-mix(in srgb, var(--lens-bg) 70%, transparent);
+  border-radius: .25rem;
+}
+
 .lens-3d__end {
   font-weight: 500;
   color: var(--lens-text);

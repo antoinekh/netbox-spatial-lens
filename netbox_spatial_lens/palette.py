@@ -18,6 +18,7 @@ needs one writes `var(--lens-kind-power)` rather than repeating the value.
 from collections.abc import Iterable
 
 __all__ = (
+    'AREA',
     'CATEGORICAL',
     'COMPLETION',
     'COOLING',
@@ -152,6 +153,10 @@ LABEL_HALO_DARK = '#111827'
 # accent in each theme, see `--lens-accent` in lens.css.
 HIGHLIGHT = '#0d6efd'
 HIGHLIGHT_DARK = '#6ea8fe'
+
+# A location drawn on a floor with no colouring asked of it: the page's accent, as the plan's
+# stylesheet draws it, faint enough that the drawing under it still reads.
+AREA = '#0d6efd'
 
 # Grey, for something the plugin has nothing to say about. Deliberately not green: an empty
 # field across a whole room must read as "unknown", never as "fine".

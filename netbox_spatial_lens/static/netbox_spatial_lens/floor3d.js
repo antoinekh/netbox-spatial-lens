@@ -32,6 +32,9 @@ const DOOR_OFFSET = 6;
 const CORNER_RADIUS = 120;
 // Cabling is thin at room scale, so it is picked by a tube at least this thick.
 const MIN_PICK_RADIUS = 60;
+// Opacity of a coloured area on the floor: enough to read its colour, not so much that the
+// drawing under it is lost. An area with no colouring rests at a third of it.
+const AREA_OPACITY = 0.4;
 
 const VIEWS = {
   top: [0, 1, 0.02],
@@ -43,6 +46,7 @@ const VIEWS = {
 function build(stage, config) {
   const { THREE, scene } = stage;
   const { room, racks, runs, exits, layers } = config.scene;
+  const areas = config.scene.areas || [];
   const colours = config.colours;
   const highlight = new THREE.Color();
 
@@ -90,6 +94,47 @@ function build(stage, config) {
       scene.add(sheet);
       stage.requestRender();
     });
+  });
+
+  /* The locations drawn on the floor, such as the rooms of a storey: flat over the background and
+     under the grid, in the colour the plan gives them, with the name over the middle of each. Like
+     a background sheet, an area is drawn pulled towards the camera and leaves no depth behind, so
+     it never hides the grid or a cabinet standing in it. */
+  const areaColour = new THREE.Color(colours.area);
+  const areaViews = areas.map(function (area) {
+    // The shape is drawn in the plane it is then laid down from, where the room's depth runs
+    // the other way.
+    const shape = new THREE.Shape(area.points.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const colour = area.colour ? new THREE.Color(area.colour) : areaColour.clone();
+    const resting = area.colour ? AREA_OPACITY : AREA_OPACITY / 3;
+    const material = new THREE.MeshBasicMaterial({
+      color: colour,
+      transparent: true,
+      opacity: resting,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = 0.6;
+    mesh.layers.enable(PICK_LAYER);
+    scene.add(mesh);
+    const outlineMaterial = new THREE.LineBasicMaterial({ color: colour, transparent: true, opacity: 0.8 });
+    const outline = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(area.points.map(([x, z]) => new THREE.Vector3(x, 1.5, z))),
+      outlineMaterial
+    );
+    scene.add(outline);
+    const name = stage.label(area.name, 'lens-3d__area', { spaced: true });
+    name.position.set(area.centre[0], 2, area.centre[1]);
+    scene.add(name);
+    const view = { area, mesh, material, outlineMaterial, resting };
+    mesh.userData.area = view;
+    return view;
   });
 
   // The grid, ruled in the step the plan's scale is labelled in, so a square is a square
@@ -419,6 +464,13 @@ function build(stage, config) {
       view.name.userData.priority = lit;
     });
 
+    // An area lights up under the pointer, as a rack's outline does.
+    areaViews.forEach(function (view) {
+      const lit = hovered === view;
+      view.material.opacity = lit ? Math.min(0.7, view.resting + 0.25) : view.resting;
+      view.outlineMaterial.opacity = lit ? 1 : 0.8;
+    });
+
     // Cabling belongs to the racks it joins: hovering a rack lights it, and a rack left out by a
     // filter takes its cabling with it. Hidden rather than faded, because cabling to the same
     // place off the floor ends on the same corner of the room, and six faded tubes drawn on one
@@ -442,7 +494,11 @@ function build(stage, config) {
   if (window.lensFloor) window.lensFloor.onSearch(apply);
   stage.onNames(apply);
 
-  const pickable = [...rackViews.map((v) => v.mesh), ...runViews.concat(exitViews).flatMap((v) => v.pickables)];
+  const pickable = [
+    ...rackViews.map((v) => v.mesh),
+    ...runViews.concat(exitViews).flatMap((v) => v.pickables),
+    ...areaViews.map((v) => v.mesh),
+  ];
 
   stage.setPicking({
     objects: () => (display === DISPLAY.DEVICES ? pickable.concat(deviceMeshes) : pickable),
@@ -450,7 +506,7 @@ function build(stage, config) {
       const first = hits[0];
       if (!first) return null;
       const data = first.object.userData;
-      return data.device || data.rack || data.exit || data.run || null;
+      return data.device || data.rack || data.exit || data.run || data.area || null;
     },
     describe(target) {
       if (target.box) {
@@ -462,6 +518,12 @@ function build(stage, config) {
         };
       }
       if (target.run) return { title: target.run.label };
+      if (target.area) {
+        const area = target.area;
+        const lines = area.value ? [area.value] : [];
+        area.facts.forEach(([label, value]) => lines.push(`${label}: ${value}`));
+        return { title: area.name, lines, action: 'Click to look inside' };
+      }
       if (target.exit) return { title: target.exit.title, action: target.exit.url ? 'Click to open' : null };
       const rack = target.rack;
       const lines = [];
@@ -476,6 +538,7 @@ function build(stage, config) {
       if (target && target.box) follow(target.rack.rack.url, event);
       else if (target && target.rack) follow(target.rack.url, event);
       else if (target && target.exit) follow(target.exit.url, event);
+      else if (target && target.area) follow(target.area.url, event);
     },
   });
 

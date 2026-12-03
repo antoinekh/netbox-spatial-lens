@@ -40,6 +40,7 @@ from netbox_spatial_lens.layout import (
 )
 from netbox_spatial_lens.models import CM_PER_UNIT, Floor, FloorLayer, LocationPlacement, RackPlacement
 from netbox_spatial_lens.palette import (
+    AREA,
     HIGHLIGHT,
     HIGHLIGHT_DARK,
     LABEL,
@@ -185,10 +186,11 @@ class FloorView(generic.ObjectView):
             'three_imports': stage.imports,
             'floor3d_config': {
                 **stage.config,
-                'scene': build_floor_scene(instance, placed, runs, exits).as_json(),
+                'scene': build_floor_scene(instance, placed, runs, exits, areas).as_json(),
                 # The devices in each rack, fetched only when the reader switches to them.
                 'devicesUrl': reverse('plugins-api:netbox_spatial_lens-api:floor-devices', args=[instance.pk]),
-                'colours': {'highlight': HIGHLIGHT, 'highlightDark': HIGHLIGHT_DARK},
+                # An area with no colouring wears the plan's accent, as on the 2D plan.
+                'colours': {'highlight': HIGHLIGHT, 'highlightDark': HIGHLIGHT_DARK, 'area': AREA},
             },
             'colourings': registry.all(Level.RACKS),
             'colouring': colouring,

@@ -49,3 +49,41 @@ class OutlineCentreTest(SimpleTestCase):
 class RectangleOutlineTest(SimpleTestCase):
     def test_a_rectangle_is_four_corners_clockwise_from_the_top_left(self):
         self.assertEqual(rectangle_outline(10, 20, 30, 40), [[10, 20], [40, 20], [40, 60], [10, 60]])
+
+
+class SceneAreaTest(SimpleTestCase):
+    """An area on the 3D floor: the same outline, colour and way in as on the plan, in millimetres."""
+
+    def area(self, value):
+        from types import SimpleNamespace
+
+        from netbox_spatial_lens.geometry import PlacedArea
+
+        return PlacedArea(
+            placement=SimpleNamespace(pk=5),
+            location=SimpleNamespace(pk=7, name='TCU1/223 (MDC-TC)'),
+            points=[[0, 0], [100, 0], [100, 50], [0, 50]],
+            value=value,
+            url='/plugins/spatial-lens/floors/9/',
+            area_facts=[('Racks', '192')],
+        )
+
+    def test_the_outline_and_its_centre_are_in_millimetres(self):
+        from netbox_spatial_lens.colouring import NO_READING
+        from netbox_spatial_lens.floor_scene import SceneArea
+
+        entry = SceneArea(self.area(NO_READING), coloured=False).as_json()
+        self.assertEqual(entry['points'], [[0.0, 0.0], [1000.0, 0.0], [1000.0, 500.0], [0.0, 500.0]])
+        self.assertEqual(entry['centre'], [500.0, 250.0])
+        self.assertEqual(entry['url'], '/plugins/spatial-lens/floors/9/')
+        # Drawn without a colouring, an area has no colour of its own to wear.
+        self.assertEqual(entry['colour'], '')
+
+    def test_a_coloured_area_carries_its_reading(self):
+        from netbox_spatial_lens.colouring import Reading
+        from netbox_spatial_lens.floor_scene import SceneArea
+
+        entry = SceneArea(self.area(Reading('39% used', colour='#4c9f70')), coloured=True).as_json()
+        self.assertEqual(entry['colour'], '#4c9f70')
+        self.assertEqual(entry['value'], '39% used')
+        self.assertIn(['Racks', '192'], entry['facts'])
