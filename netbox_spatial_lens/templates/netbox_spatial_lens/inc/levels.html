@@ -5,9 +5,11 @@ The same strip on every level, so moving outward is in one place rather than bei
 control on each page. Levels above the current one are links; the current one is plain text,
 because a link to the page you are on is a dead control.
 
-Takes `site`, `floor` and `rack`, any of which may be absent. Each caller names the levels it
-knows, the site included. A floor knows its own site, but reading it off the floor here would
-make the strip fail on the site page, where there is no floor to ask.
+Takes `site`, `trail`, `location`, `floor` and `rack`, any of which may be absent. `trail` is the
+locations between the site and what the page shows, the building first, each a link to its own
+Spatial Lens tab; `location` is the location the page is about, on its own tab. Each caller names
+the levels it knows, the site included. A floor knows its own site, but reading it off the floor
+here would make the strip fail on the site page, where there is no floor to ask.
 {% endcomment %}
 <nav class="lens-levels" aria-label="Spatial Lens levels">
   <a href="{% url 'plugins:netbox_spatial_lens:world' %}">
@@ -16,11 +18,21 @@ make the strip fail on the site page, where there is no floor to ask.
 
   {% if site %}
     <i class="mdi mdi-chevron-right lens-levels__sep" aria-hidden="true"></i>
-    {% if floor or rack %}
+    {% if trail or location or floor or rack %}
       <a href="{% url 'dcim:site_lens' pk=site.pk %}">{{ site.name }}</a>
     {% else %}
       <span class="lens-levels__here">{{ site.name }}</span>
     {% endif %}
+  {% endif %}
+
+  {% for step in trail %}
+    <i class="mdi mdi-chevron-right lens-levels__sep" aria-hidden="true"></i>
+    <a href="{% url 'dcim:location_lens' pk=step.pk %}">{{ step.name }}</a>
+  {% endfor %}
+
+  {% if location %}
+    <i class="mdi mdi-chevron-right lens-levels__sep" aria-hidden="true"></i>
+    <span class="lens-levels__here">{{ location.name }}</span>
   {% endif %}
 
   {% if floor %}

@@ -16,8 +16,8 @@
 {% endblock %}
 
 {% comment %}
-The way up, where NetBox puts it: the map, then the site this floor is in. The floor is the
-page's title, so it is not said again here.
+The way up, where NetBox puts it: the map, the site this floor is in, then the building and the
+storey above the location it is bound to. The floor is the page's title, so it is not said again.
 {% endcomment %}
 {% block breadcrumbs %}
   <li class="breadcrumb-item"><a href="{% url 'plugins:netbox_spatial_lens:world' %}">World map</a></li>
@@ -26,6 +26,9 @@ page's title, so it is not said again here.
       <li class="breadcrumb-item"><a href="{% url 'dcim:site_lens' pk=site.pk %}">{{ site.name }}</a></li>
     {% endif %}
   {% endwith %}
+  {% for location in trail %}
+    <li class="breadcrumb-item"><a href="{% url 'dcim:location_lens' pk=location.pk %}">{{ location.name }}</a></li>
+  {% endfor %}
 {% endblock %}
 
 {% block content %}

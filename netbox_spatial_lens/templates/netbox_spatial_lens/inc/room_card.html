@@ -1,0 +1,32 @@
+{% comment %}
+One floor as a card: its name, its figures and a thumbnail of its plan.
+
+Takes `room`, one entry of the index, and `scope`, the location the card is filed under: the
+floor's own location is named beside its name only when it is somewhere further in, such as a
+room on the storey the card is listed under.
+{% endcomment %}
+<div class="card lens-room-card">
+  <h3 class="card-header">
+    <a href="{{ room.floor.get_absolute_url }}">{{ room.floor.name }}</a>
+    {% if room.floor.location and room.floor.location != scope %}
+      <span class="lens-scope">{{ room.floor.location }}</span>
+    {% endif %}
+  </h3>
+  <div class="card-body">
+    {% include 'netbox_spatial_lens/inc/stats.html' with stats=room.stats %}
+    {% if room.placed or room.layers %}
+      {% comment %}
+      The same plan the floor page draws, at thumbnail size and without the cable runs or the
+      hover cards. Small enough to compare four rooms at a glance, and it is the real layout
+      rather than an icon, so a half-empty hall looks half empty here too. A plan of a site or a
+      building has no racks, and shows its drawing.
+      {% endcomment %}
+      <a class="lens-room-card__plan" href="{{ room.floor.get_absolute_url }}"
+         aria-label="Open {{ room.floor.name }}">
+        {% include 'netbox_spatial_lens/inc/floor_svg.html' with floor=room.floor view=room.view x_ticks=room.x_ticks y_ticks=room.y_ticks placed_racks=room.placed layers=room.layers linkify=False %}
+      </a>
+    {% else %}
+      <p class="text-muted small mb-0">No rack has been placed on this floor yet.</p>
+    {% endif %}
+  </div>
+</div>

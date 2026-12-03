@@ -9,9 +9,9 @@ so there is one way to write a placement and one set of permissions guarding it.
 from dataclasses import dataclass
 
 from circuits.models import Circuit, ProviderNetwork
-from dcim.models import Device, Rack, Site
+from dcim.models import Device, Location, Rack, Site
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Count
+from django.db.models import Count, Prefetch
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -21,6 +21,7 @@ from netbox.views import generic
 from utilities.views import ViewTab, register_model_view
 
 from netbox_spatial_lens import filtersets, forms, tables
+from netbox_spatial_lens.buildings import group_floors
 from netbox_spatial_lens.cabling import kind_legend
 from netbox_spatial_lens.colouring import Level, registry
 from netbox_spatial_lens.elevation import build_elevation, rack_summary
@@ -67,6 +68,7 @@ __all__ = (
     'FloorLayoutView',
     'FloorListView',
     'FloorView',
+    'LocationLensView',
     'RackLensView',
     'RackPlacementBulkDeleteView',
     'RackPlacementBulkEditView',
@@ -163,6 +165,7 @@ class FloorView(generic.ObjectView):
                 p.rack_facts.append(('Cabling', cabled[p.rack.pk]))
         stage = three_stage()
         return {
+            'trail': location_trail(instance.location.parent if instance.location else None, user=request.user),
             'three_imports': stage.imports,
             'floor3d_config': {
                 **stage.config,
@@ -213,6 +216,7 @@ class FloorLayoutView(generic.ObjectView):
         devices = Device.objects.restrict(request.user, 'view')
         can_change_layers = request.user.has_perm('netbox_spatial_lens.change_floorlayer')
         return {
+            'trail': location_trail(instance.location.parent if instance.location else None, user=request.user),
             'placed_racks': build_layout(instance, None, racks=racks, devices=devices),
             # What the editor may do besides moving a rack. The tab needs change; placing a rack
             # needs add and taking one off the floor needs delete, and a control the API would
@@ -282,10 +286,102 @@ class RackPlacementDeleteView(generic.ObjectDeleteView):
     queryset = RackPlacement.objects.all()
 
 
+def location_trail(location, user) -> list:
+    """
+    The way up from a location: it and every location above it, the building first.
+
+    Only what the reader may view, so the way up never names a location they could not open;
+    an empty list for no location.
+    """
+    if location is None:
+        return []
+    return list(location.get_ancestors(include_self=True).restrict(user, 'view').only('pk', 'name'))
+
+
+def _room(floor, placed) -> dict:
+    """
+    One floor as a card on the site and location pages: a thumbnail of its plan and its figures.
+
+    The same plan the floor page draws, so a half-empty hall looks half empty here too. A floor
+    with no racks still shows its background, which is all a plan of a site or of a building has.
+    """
+    view = floor_viewport(floor)
+    step = int(view.step / 100)
+    return {
+        'floor': floor,
+        'view': view,
+        'x_ticks': metre_ticks(floor.width_cm, step),
+        'y_ticks': metre_ticks(floor.depth_cm, step),
+        'placed': placed,
+        # Prefetched with only the layers that are drawn, for every floor in one query.
+        'layers': list(floor.layers.all()),
+        'stats': floor_summary(floor, placed),
+    }
+
+
+def lens_index(request, site, within=None) -> dict:
+    """
+    The floors of a site, or of one location in it, filed by building and storey, as cards.
+
+    Read for every floor at once: the placements, the device counts, space and power are one
+    walk each over all of them, and the locations of the site one query, so a site of many
+    buildings costs what a site of one does.
+
+    `within` is a location: only its floors and those of the locations under it, and only its
+    racks on no floor.
+    """
+    floors = Floor.in_site(site, Floor.objects.restrict(request.user, 'view'))
+    racks = Rack.objects.restrict(request.user, 'view').filter(site=site)
+    if within is not None:
+        under = within.get_descendants(include_self=True)
+        floors = floors.filter(location__in=under)
+        racks = racks.filter(location__in=under)
+    floors = list(
+        floors.select_related('site', 'location').prefetch_related(
+            Prefetch('layers', queryset=FloorLayer.objects.filter(enabled=True))
+        )
+    )
+    # Only what the reader may see is named: a building they may not view files its floors as
+    # loose rather than putting its name in a heading.
+    locations = {
+        location.pk: location
+        for location in Location.objects.restrict(request.user, 'view')
+        .filter(site=site)
+        .only('pk', 'name', 'parent_id', 'site_id', 'custom_field_data')
+    }
+    colouring = registry.resolve(Level.RACKS, request.GET.get('colour'))
+    layouts = build_layouts(
+        floors,
+        colouring,
+        racks=racks,
+        devices=Device.objects.restrict(request.user, 'view'),
+        measure=True,
+        user=request.user,
+    )
+    rooms = {floor.pk: _room(floor, layouts[floor.pk]) for floor in floors}
+    index = group_floors(floors, locations)
+    # The cards, in the order the index filed the floors.
+    index.plans = [rooms[floor.pk] for floor in index.plans]
+    index.loose = [rooms[floor.pk] for floor in index.loose]
+    for building in index.buildings:
+        building.plans = [rooms[floor.pk] for floor in building.plans]
+        for storey in building.storeys:
+            storey.floors = [rooms[floor.pk] for floor in storey.floors]
+    return {
+        'index': index,
+        'room_count': len(rooms),
+        'colouring': colouring,
+        'colourings': registry.all(Level.RACKS),
+        # The honesty rule: a cabinet nobody has placed is named and counted here, rather than
+        # being absent from every picture and therefore from the tally too.
+        'unplaced': list(racks.filter(lens_placement__isnull=True).order_by('name')),
+    }
+
+
 @register_model_view(Site, 'lens', path='spatial-lens')
 class SiteLensView(generic.ObjectView):
     """
-    The rooms in a site.
+    The floors in a site, filed by building and storey.
 
     The level between the world and a floor. A site is one room often enough that the map used
     to go straight to a floor, which told anyone with several rooms that they had one: the
@@ -298,42 +394,30 @@ class SiteLensView(generic.ObjectView):
     tab = ViewTab(label='Spatial Lens', permission='dcim.view_site', badge=lambda site: Floor.in_site(site).count())
 
     def get_extra_context(self, request, instance):
-        floors = list(
-            Floor.in_site(instance, Floor.objects.restrict(request.user, 'view')).select_related('site', 'location')
-        )
-        racks = Rack.objects.restrict(request.user, 'view').filter(site=instance)
-        devices = Device.objects.restrict(request.user, 'view')
+        return lens_index(request, instance)
 
-        # A thumbnail of each room, drawn from the same layout the floor page draws, so this
-        # page is an index of plans rather than a table of names. Read for every room at once,
-        # with space and power measured once for the summaries, so a site of many rooms costs
-        # what a site of one does.
-        colouring = registry.resolve(Level.RACKS, request.GET.get('colour'))
-        layouts = build_layouts(floors, colouring, racks=racks, devices=devices, measure=True, user=request.user)
-        rooms = []
-        for floor in floors:
-            placed = layouts[floor.pk]
-            view = floor_viewport(floor)
-            step = int(view.step / 100)
-            rooms.append(
-                {
-                    'floor': floor,
-                    'view': view,
-                    'x_ticks': metre_ticks(floor.width_cm, step),
-                    'y_ticks': metre_ticks(floor.depth_cm, step),
-                    'placed': placed,
-                    'stats': floor_summary(floor, placed),
-                }
-            )
 
-        # A rack in the site that stands on no floor at all. The honesty rule: a cabinet
-        # nobody has placed is named and counted here, rather than being absent from every
-        # picture and therefore from the tally too.
+@register_model_view(Location, 'lens', path='spatial-lens')
+class LocationLensView(generic.ObjectView):
+    """
+    The floors in one location of a site: a building and its storeys, or one storey and its rooms.
+
+    The levels between the site and a floor, read from the location tree. The way up names every
+    location above this one, so a storey leads back to its building and a building to its site.
+    """
+
+    queryset = Location.objects.select_related('site')
+    template_name = 'netbox_spatial_lens/location.html'
+    tab = ViewTab(
+        label='Spatial Lens',
+        permission='dcim.view_location',
+        badge=lambda location: Floor.objects.filter(location__in=location.get_descendants(include_self=True)).count(),
+    )
+
+    def get_extra_context(self, request, instance):
         return {
-            'rooms': rooms,
-            'colouring': colouring,
-            'colourings': registry.all(Level.RACKS),
-            'unplaced': list(racks.filter(lens_placement__isnull=True).order_by('name')),
+            **lens_index(request, instance.site, within=instance),
+            'trail': location_trail(instance.parent, user=request.user),
         }
 
 
@@ -376,7 +460,7 @@ class RackLensView(generic.ObjectView):
                 mounted.value = readings[mounted.device.pk]
                 mounted.colour = mounted.value.colour
                 mounted.band = mounted.value.band
-        placement = RackPlacement.objects.filter(rack=instance).select_related('floor').first()
+        placement = RackPlacement.objects.filter(rack=instance).select_related('floor', 'floor__location').first()
         # Each device's own cabling, rendered up front so selecting one costs no request, the
         # same way the allocation panel works. A run is listed under both of its ends, because
         # "what is this device cabled to" is the question at either end of the wire.
@@ -400,6 +484,11 @@ class RackLensView(generic.ObjectView):
             # The way back up to the floor this rack stands on, so the two views are a
             # round trip rather than a one-way link.
             'floor': placement.floor if placement else None,
+            # The locations between the site and the floor, or the rack's own where it stands on none.
+            'trail': location_trail(
+                placement.floor.location if placement else instance.location,
+                user=request.user,
+            ),
             'rack_allocation': rack_allocation(elevation),
             'cable_legend': kind_legend(elevation.runs),
             'internal_runs': [r for r in elevation.runs if r.internal],

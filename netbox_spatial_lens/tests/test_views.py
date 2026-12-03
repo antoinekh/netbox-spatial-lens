@@ -333,6 +333,94 @@ class SiteLensViewTest(ViewTestCase):
         self.assertEqual(cost(4), cost(1))
 
 
+def bind(floor, location):
+    """Bind a floor to a location instead of to its site."""
+    floor.site, floor.location = None, location
+    floor.save()
+    return floor
+
+
+class BuildingIndexTest(ViewTestCase):
+    """
+    The floors of a site filed by building and storey, and a tab on each location.
+
+    An estate filed site > building > storey > room had every one of its rooms in one flat grid,
+    a hundred cards in name order, with nothing saying which building or storey a room is on.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from dcim.models import Location
+
+        self.building = Location.objects.create(site=self.site, name='Technik Center', slug='tc')
+        self.ground = Location.objects.create(site=self.site, name='EG', slug='eg', parent=self.building)
+        self.upper = Location.objects.create(site=self.site, name='1.OG', slug='og1', parent=self.building)
+        self.areal = make_floor(self.site, name='Areal plan')
+        self.ground_floor = bind(make_floor(self.site, name='Ground hall'), self.ground)
+        self.upper_floor = bind(make_floor(self.site, name='Upper hall'), self.upper)
+
+    def _location_url(self, location):
+        return reverse('dcim:location_lens', args=[location.pk])
+
+    def test_the_site_plans_come_first_and_the_storeys_from_the_top_down(self):
+        content = self.client.get(reverse('dcim:site_lens', args=[self.site.pk])).content.decode()
+        self.assertLess(content.index('Areal plan'), content.index('Technik Center'))
+        self.assertLess(content.index('Technik Center'), content.index('Upper hall'))
+        self.assertLess(content.index('Upper hall'), content.index('Ground hall'))
+
+    def test_a_building_has_a_tab_with_its_own_floors(self):
+        response = self.client.get(self._location_url(self.building))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Upper hall')
+        self.assertContains(response, 'Ground hall')
+        self.assertNotContains(response, 'Areal plan')
+
+    def test_a_storey_tab_lists_only_its_own_floors(self):
+        response = self.client.get(self._location_url(self.ground))
+        self.assertContains(response, 'Ground hall')
+        self.assertNotContains(response, 'Upper hall')
+
+    def test_the_way_up_from_a_storey_names_its_building(self):
+        response = self.client.get(self._location_url(self.ground))
+        self.assertContains(response, f'href="{self._location_url(self.building)}"')
+
+    def test_the_way_up_from_a_floor_names_its_building(self):
+        response = self.client.get(self.upper_floor.get_absolute_url())
+        self.assertContains(response, f'href="{self._location_url(self.building)}"')
+
+    def test_a_rack_on_no_floor_in_the_building_is_reported(self):
+        make_rack(self.site, name='Homeless', location=self.upper)
+        self.assertContains(self.client.get(self._location_url(self.building)), 'Homeless')
+
+    def test_a_building_the_reader_may_not_see_is_not_named(self):
+        self.user.is_superuser = False
+        self.user.save()
+        grant(self.user, 'netbox_spatial_lens.floor')
+        grant(self.user, 'dcim.site')
+        grant(self.user, 'dcim.location', constraints={'name__in': ['EG', '1.OG']})
+        response = self.client.get(reverse('dcim:site_lens', args=[self.site.pk]))
+        self.assertContains(response, 'Upper hall')
+        self.assertNotContains(response, 'Technik Center')
+
+    def test_the_cost_does_not_grow_with_the_buildings(self):
+        from dcim.models import Location
+
+        def cost(buildings):
+            site = Site.objects.create(name=f'{buildings} buildings', slug=f'buildings-{buildings}')
+            for n in range(buildings):
+                building = Location.objects.create(site=site, name=f'B{n}', slug=f'b{n}-{buildings}')
+                storey = Location.objects.create(site=site, name='EG', slug=f'eg{n}-{buildings}', parent=building)
+                rack = make_rack(site, name=f'R{buildings}-{n}', location=storey)
+                place(bind(make_floor(site, name=f'Hall {n}'), storey), rack)
+            url = reverse('dcim:site_lens', args=[site.pk])
+            self.client.get(url)
+            with CaptureQueriesContext(connection) as captured:
+                self.client.get(url)
+            return len(captured.captured_queries)
+
+        self.assertEqual(cost(3), cost(1))
+
+
 class SiteLinkTest(ViewTestCase):
     """
     Where a marker on the world map takes you.
