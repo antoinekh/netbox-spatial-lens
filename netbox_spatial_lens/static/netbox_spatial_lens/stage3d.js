@@ -16,6 +16,10 @@
  * asks for one, and not otherwise, so a stage nobody is moving costs nothing.
  */
 
+// The key of the URL hash the camera is kept under.
+const CAMERA_KEY = 'camera';
+// How long the camera is still before where it stands is written to the URL, in milliseconds.
+const CAMERA_SETTLE = 300;
 // How long a camera move takes, in milliseconds.
 const CAMERA_MOVE = 650;
 // A press that moves further than this, in pixels, is a drag of the camera and not a click.
@@ -463,6 +467,31 @@ function createStage(element, lib) {
     markView(null);
   });
 
+  /* Where the camera is, kept in the URL hash like the names: a reload, a shared link or another
+     colouring picked from the toolbar opens the drawing as the reader left it. A preset is kept by
+     its name, so it is fitted again to a stage of another shape; a view turned by hand, by where
+     the camera stands and what it looks at, in whole scene units. Written once the camera has
+     settled, since a browser limits how often the address may change. */
+  let settling = null;
+  controls.addEventListener('change', function () {
+    if (!window.lensState) return;
+    clearTimeout(settling);
+    settling = setTimeout(function () {
+      const kept = activeView || [...camera.position.toArray(), ...controls.target.toArray()].map(Math.round).join(',');
+      window.lensState.set(CAMERA_KEY, [kept]);
+    }, CAMERA_SETTLE);
+  });
+
+  /* The camera a URL asks for: a preset's name, or six numbers. Anything else is ignored, and the
+     drawing opens on its own first view. */
+  function keptCamera() {
+    const kept = window.lensState ? window.lensState.get(CAMERA_KEY)[0] : undefined;
+    if (!kept) return null;
+    if (views[kept]) return { view: kept };
+    const numbers = kept.split(',').map(Number);
+    return numbers.length === 6 && numbers.every(Number.isFinite) ? { at: numbers } : null;
+  }
+
   /* ----------------------------------------------------------------------
    * The pointer
    * ------------------------------------------------------------------- */
@@ -610,6 +639,8 @@ function createStage(element, lib) {
    * ------------------------------------------------------------------- */
 
   let firstView = null;
+  // A camera turned by hand that the URL asks to stand at, set the first time the stage has a size.
+  let firstCamera = null;
 
   function resize() {
     const width = host.clientWidth;
@@ -621,7 +652,14 @@ function createStage(element, lib) {
     labelRenderer.setSize(width, height);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    if (firstView) {
+    if (firstCamera) {
+      camera.position.fromArray(firstCamera, 0);
+      controls.target.fromArray(firstCamera, 3);
+      controls.update();
+      markView(null);
+      firstCamera = null;
+      firstView = null;
+    } else if (firstView) {
       lookFrom(firstView, { animate: false });
       firstView = null;
     } else if (activeView && !tween) {
@@ -682,7 +720,9 @@ function createStage(element, lib) {
        shown from the start when `names` is true, unless the URL says otherwise. */
     start(viewDirections, view, { names = false } = {}) {
       views = Object.fromEntries(Object.entries(viewDirections).map(([name, v]) => [name, new THREE.Vector3(...v)]));
-      firstView = view;
+      const asked = keptCamera();
+      firstView = asked && asked.view ? asked.view : view;
+      firstCamera = asked && asked.at ? asked.at : null;
       const kept = window.lensState ? window.lensState.get('names')[0] : undefined;
       showNames = kept ? kept === 'on' : names;
       markNames();

@@ -1,0 +1,27 @@
+"""
+Where the reader left a drawing: the camera in 3D and the zoom in 2D, kept in the URL hash.
+
+A colouring is a link with a new query string, so the page loads again; whatever is not in the
+hash is lost on the way, and the reader had to find their corner of a hall of eighty racks again
+after every colouring. The scripts cannot be run here, so this holds what they write and read.
+"""
+
+from pathlib import Path
+
+from django.test import SimpleTestCase
+
+import netbox_spatial_lens
+
+STATIC = Path(netbox_spatial_lens.__file__).parent / 'static' / 'netbox_spatial_lens'
+
+
+class KeepTheViewTest(SimpleTestCase):
+    def test_the_3d_stage_keeps_its_camera_in_the_hash(self):
+        script = (STATIC / 'stage3d.js').read_text()
+        self.assertIn('lensState.set(CAMERA_KEY', script)
+        self.assertIn('lensState.get(CAMERA_KEY)', script)
+
+    def test_the_plan_keeps_its_zoom_in_the_hash(self):
+        script = (STATIC / 'zoom.js').read_text()
+        self.assertIn('lensState.set(ZOOM_KEY', script)
+        self.assertIn('lensState.get(ZOOM_KEY)', script)
