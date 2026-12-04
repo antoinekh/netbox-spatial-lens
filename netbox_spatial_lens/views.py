@@ -165,7 +165,8 @@ class FloorView(generic.ObjectView):
                 p.rack_facts.append(('Cabling', cabled[p.rack.pk]))
         stage = three_stage()
         return {
-            'trail': location_trail(instance.location.parent if instance.location else None, user=request.user),
+            # The way up includes the floor's own location, so a storey's plan leads to the storey's index.
+            'trail': location_trail(instance.location, user=request.user),
             'three_imports': stage.imports,
             'floor3d_config': {
                 **stage.config,
@@ -216,7 +217,8 @@ class FloorLayoutView(generic.ObjectView):
         devices = Device.objects.restrict(request.user, 'view')
         can_change_layers = request.user.has_perm('netbox_spatial_lens.change_floorlayer')
         return {
-            'trail': location_trail(instance.location.parent if instance.location else None, user=request.user),
+            # The way up includes the floor's own location, so a storey's plan leads to the storey's index.
+            'trail': location_trail(instance.location, user=request.user),
             'placed_racks': build_layout(instance, None, racks=racks, devices=devices),
             # What the editor may do besides moving a rack. The tab needs change; placing a rack
             # needs add and taking one off the floor needs delete, and a control the API would
@@ -342,7 +344,7 @@ def lens_index(request, site, within=None) -> dict:
         racks = racks.filter(location__in=under)
     floors = list(
         floors.select_related('site', 'location').prefetch_related(
-            Prefetch('layers', queryset=FloorLayer.objects.filter(enabled=True))
+            Prefetch('layers', queryset=FloorLayer.objects.restrict(request.user, 'view').filter(enabled=True))
         )
     )
     # Only what the reader may see is named: a building they may not view files its floors as

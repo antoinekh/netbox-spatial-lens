@@ -388,6 +388,25 @@ class BuildingIndexTest(ViewTestCase):
         response = self.client.get(self.upper_floor.get_absolute_url())
         self.assertContains(response, f'href="{self._location_url(self.building)}"')
 
+    def test_the_way_up_from_a_building_plan_names_the_building(self):
+        plan = bind(make_floor(self.site, name='Building plan'), self.building)
+        response = self.client.get(plan.get_absolute_url())
+        self.assertContains(response, f'href="{self._location_url(self.building)}"')
+
+    def test_a_background_the_reader_may_not_view_is_not_on_the_thumbnail(self):
+        from netbox_spatial_lens.models import FloorLayer
+
+        FloorLayer.objects.create(
+            floor=self.areal, name='Secret plan', external_url='https://example.com/secret.png', width=1000, height=800
+        )
+        self.user.is_superuser = False
+        self.user.save()
+        grant(self.user, 'netbox_spatial_lens.floor')
+        grant(self.user, 'dcim.site')
+        response = self.client.get(reverse('dcim:site_lens', args=[self.site.pk]))
+        self.assertContains(response, 'Areal plan')
+        self.assertNotContains(response, 'secret.png')
+
     def test_a_rack_on_no_floor_in_the_building_is_reported(self):
         make_rack(self.site, name='Homeless', location=self.upper)
         self.assertContains(self.client.get(self._location_url(self.building)), 'Homeless')
