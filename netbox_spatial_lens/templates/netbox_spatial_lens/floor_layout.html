@@ -10,8 +10,8 @@
 {% endblock %}
 
 {% comment %}
-The way up, where NetBox puts it: the map, then the site this floor is in. The floor is the
-page's title, so it is not said again here.
+The way up, where NetBox puts it: the map, the site this floor is in, then the building, the
+storey and the location the floor is bound to. The floor is the page's title, so it is not said again.
 {% endcomment %}
 {% block breadcrumbs %}
   <li class="breadcrumb-item"><a href="{% url 'plugins:netbox_spatial_lens:world' %}">World map</a></li>
@@ -20,6 +20,9 @@ page's title, so it is not said again here.
       <li class="breadcrumb-item"><a href="{% url 'dcim:site_lens' pk=site.pk %}">{{ site.name }}</a></li>
     {% endif %}
   {% endwith %}
+  {% for location in trail %}
+    <li class="breadcrumb-item"><a href="{% url 'dcim:location_lens' pk=location.pk %}">{{ location.name }}</a></li>
+  {% endfor %}
 {% endblock %}
 
 {% block content %}
@@ -49,7 +52,7 @@ page's title, so it is not said again here.
           <span class="lens-editor-position text-muted" data-lens-position></span>
           <span class="lens-toolbar__spacer"></span>
           <span class="lens-editor-status text-muted" data-lens-status></span>
-          {% include 'netbox_spatial_lens/inc/help.html' with text='Drag a rack to move it. Click a rack to select it, then rotate or remove it, or move it with the arrow keys: one grid step, or one centimetre with Shift. Pick a rack under Not yet placed, then click the floor to put it down. Ctrl + Z undoes and Ctrl + Shift + Z redoes, until Save. Ctrl + wheel zooms; drag the floor to move it when zoomed. To put a background layer to scale, choose Calibrate: drag the layer, pull a corner, or use Set scale. Nothing is written until Save.' %}
+          {% include 'netbox_spatial_lens/inc/help.html' with text='Pick a location under Locations, then click the plan to put it down; drag it to move it, drag a corner to reshape it, double-click an edge to add a corner and a corner to take it away. Drag a rack to move it. Click a rack to select it, then rotate or remove it, or move it with the arrow keys: one grid step, or one centimetre with Shift. Pick a rack under Not yet placed, then click the floor to put it down. Ctrl + Z undoes and Ctrl + Shift + Z redoes, until Save. Ctrl + wheel zooms; drag the floor to move it when zoomed. To put a background layer to scale, choose Calibrate: drag the layer, pull a corner, or use Set scale. Nothing is written until Save.' %}
           <button type="button" class="btn btn-sm btn-primary" data-lens-save disabled>
             <i class="mdi mdi-content-save"></i> Save
           </button>
@@ -57,7 +60,7 @@ page's title, so it is not said again here.
 
         <div class="lens-plan">
           {% include 'netbox_spatial_lens/inc/zoom.html' %}
-          {% include 'netbox_spatial_lens/inc/floor_svg.html' with floor=object zoomable=True %}
+          {% include 'netbox_spatial_lens/inc/floor_svg.html' with floor=object zoomable=True editing=True %}
         </div>
 
       </div>
@@ -79,6 +82,30 @@ page's title, so it is not said again here.
         {% endfor %}
       </div>
     </div>
+
+    {% if can_change_areas %}
+      {% comment %}
+      The locations that may go on this plan and are not on it yet: the next level down, such as
+      the buildings of a site or the storeys of a building. Pick one, then click the plan.
+      {% endcomment %}
+      <div class="card" data-lens-areas>
+        <h2 class="card-header">
+          <span>Locations</span>
+          <button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-lens-area-remove disabled>
+            <i class="mdi mdi-close" aria-hidden="true"></i> Remove
+          </button>
+        </h2>
+        <div class="card-body lens-unplaced" data-lens-area-list>
+          {% for location in placeable_locations %}
+            <div class="lens-unplaced__item" data-lens-location="{{ location.pk }}" data-location-name="{{ location.name }}">
+              <span>{{ location.name }}</span>
+            </div>
+          {% empty %}
+            <p class="text-muted mb-0">Every location under this plan is on it.</p>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
 
     {% if can_change_layers %}
       {% comment %}
@@ -167,4 +194,15 @@ every write would come back 403. This renders the readable copy it reads instead
 <script src="{% lens_static 'netbox_spatial_lens/zoom.js' %}" defer></script>
 <script src="{% lens_static 'netbox_spatial_lens/editor.js' %}" defer></script>
 <script src="{% lens_static 'netbox_spatial_lens/layers.js' %}" defer></script>
+{% if can_change_areas %}
+  <script type="application/json" id="lens-areas-config">
+    {
+      "floorId": {{ object.pk }},
+      "placementsUrl": "{% url 'plugins-api:netbox_spatial_lens-api:locationplacement-list' %}",
+      "canAdd": {{ can_add_areas|yesno:"true,false" }},
+      "canDelete": {{ can_delete_areas|yesno:"true,false" }}
+    }
+  </script>
+  <script src="{% lens_static 'netbox_spatial_lens/areas.js' %}" defer></script>
+{% endif %}
 {% endblock %}

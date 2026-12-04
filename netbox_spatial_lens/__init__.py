@@ -34,6 +34,9 @@ class SpatialLensConfig(PluginConfig):
         # the power inlets are. Add 'pdu' for PDUs that have their outlets on the front.
         # An empty list turns all of this off: every cable then leaves from the back of the rack.
         'front_cabled_roles': ['switch', 'router', 'firewall', 'spine', 'leaf'],
+        # A number custom field on locations that gives a storey its level, 0 for the ground floor,
+        # where its name cannot: None reads the level from the name alone, "1.OG", "EG", "1.UG".
+        'storey_custom_field': None,
         # The built-in colourings offered on each level: True for all, False for none, or a list
         # of names. Then the colouring a drawing opens with when its URL names none.
         #
@@ -49,6 +52,10 @@ class SpatialLensConfig(PluginConfig):
         # The circuits on the world map: 'provider', 'type', 'status' and 'tenant'.
         'builtin_circuit_colourings': True,
         'default_circuit_colouring': 'provider',
+        # The locations drawn on a floor as areas, such as the buildings of a site plan: 'space',
+        # 'power', 'status' and 'tenant'.
+        'builtin_location_colourings': True,
+        'default_location_colouring': 'space',
         # Tiles for the world map. OpenStreetMap's own tiles are the default because they
         # need no API key; CARTO's basemaps now watermark every tile without one. Point this
         # at your own tile server, or set it to None, on a site with no egress. Without tiles

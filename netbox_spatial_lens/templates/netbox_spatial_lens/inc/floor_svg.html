@@ -19,6 +19,7 @@ re-parses the page.
      {% if zoomable %}data-lens-zoomable{% endif %}
      data-floor-id="{{ floor.pk }}"
      data-width="{{ floor.width_cm|num }}" data-depth="{{ floor.depth_cm|num }}"
+     data-font="{{ view.font|num }}"
      data-grid="{{ grid_size|default:0|num }}">
 
   <defs>
@@ -81,6 +82,37 @@ re-parses the page.
 
   <rect x="0" y="0" width="{{ floor.width_cm|num }}" height="{{ floor.depth_cm|num }}"
         fill="url(#lens-grid-{{ floor.pk }})"/>
+
+  {% comment %}
+  The locations drawn on this floor: the buildings of a site plan, the storeys of a section, the
+  rooms of a storey. Over the drawing and under everything else, so a rack in a room is never
+  hidden by the room. Each is a way in, like a rack: to the floor drawn of the location, or to
+  its own Spatial Lens tab. The name sits at the centre of the outline's area, at the one type
+  size the plan's scale uses.
+  {% endcomment %}
+  {% if areas or editing %}
+    <g class="lens-areas" style="font-size: {{ view.font|num }}px;">
+      {% for a in areas %}
+        {% if linkify %}<a href="{{ a.url }}" class="lens-area-link">{% endif %}
+        <g class="lens-area{% if colouring_areas and not a.has_data %} lens-area--nodata{% endif %}"
+           data-area-id="{{ a.placement.pk }}"
+           data-location-id="{{ a.location.pk }}"
+           data-name="{{ a.location.name }}"
+           data-lens-filterable="areas"
+           data-band="{{ a.band }}"
+           data-colour="{{ a.colour }}"
+           data-value="{% if colouring_areas %}{{ a.label }}{% endif %}"
+           data-facts="{{ a.facts|json_facts }}">
+          <title>{{ a.location.name }}{% if colouring_areas and a.label %} &#183; {{ a.label }}{% endif %}</title>
+          <polygon class="lens-area-body" points="{{ a.points_attr }}"
+                   {% if colouring_areas and a.colour %}style="fill: {{ a.colour }};"{% endif %}/>
+          <text class="lens-area-label" x="{{ a.label_x|num }}" y="{{ a.label_y|num }}"
+                dominant-baseline="middle" text-anchor="middle">{{ a.location.name }}</text>
+        </g>
+        {% if linkify %}</a>{% endif %}
+      {% endfor %}
+    </g>
+  {% endif %}
 
   {% comment %}
   Cables that leave the room: a stub from the rack to the nearest wall, named after whatever

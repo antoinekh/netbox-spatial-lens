@@ -1,0 +1,57 @@
+{% comment %}
+The floors of a site, or of one location in it, filed by building and storey.
+
+This is the contents page of the site: its own plans first, then each building with its plans
+and its storeys from the top down, each storey with its floors. A building and a storey link to
+their own Spatial Lens tab. Takes `index`, from `lens_index`.
+{% endcomment %}
+{% if index.plans %}
+  {% if index.buildings %}<h2 class="lens-index__heading">Site plans</h2>{% endif %}
+  <div class="lens-rooms">
+    {% for room in index.plans %}
+      {% include 'netbox_spatial_lens/inc/room_card.html' with scope=None %}
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% for building in index.buildings %}
+  <section class="lens-building" aria-label="{{ building.location.name|default:'Storeys' }}">
+    {% if building.location %}
+      <h2 class="lens-index__heading">
+        <i class="mdi mdi-office-building-outline" aria-hidden="true"></i>
+        <a href="{% url 'dcim:location_lens' pk=building.location.pk %}">{{ building.location.name }}</a>
+      </h2>
+    {% endif %}
+    {% if building.plans %}
+      <div class="lens-rooms">
+        {% for room in building.plans %}
+          {% include 'netbox_spatial_lens/inc/room_card.html' with scope=building.location %}
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% for storey in building.storeys %}
+      <h3 class="lens-index__storey">
+        <i class="mdi mdi-layers-outline" aria-hidden="true"></i>
+        <a href="{% url 'dcim:location_lens' pk=storey.location.pk %}">{{ storey.location.name }}</a>
+      </h3>
+      <div class="lens-rooms">
+        {% for room in storey.floors %}
+          {% include 'netbox_spatial_lens/inc/room_card.html' with scope=storey.location %}
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </section>
+{% endfor %}
+
+{% if index.loose %}
+  {% comment %}
+  Floors whose building the reader may not see: listed rather than dropped, and without the
+  heading that would have to name it.
+  {% endcomment %}
+  <h2 class="lens-index__heading">Other floors</h2>
+  <div class="lens-rooms">
+    {% for room in index.loose %}
+      {% include 'netbox_spatial_lens/inc/room_card.html' with scope=None %}
+    {% endfor %}
+  </div>
+{% endif %}

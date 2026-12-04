@@ -4,16 +4,18 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 
 | Module | Holds |
 |---|---|
-| `models` | `Floor`, `RackPlacement` and `FloorLayer`, geometry only |
+| `models` | `Floor`, `RackPlacement`, `LocationPlacement` and `FloorLayer`, geometry only |
 | `signals` | Removing a background image from storage when no layer uses it any more |
 | `layout` / `world` | Turning those into a drawing |
+| `areas` | The locations drawn on floors as areas: the racks under each, read in bulk, and where a click on one leads |
+| `buildings` | A site as buildings and storeys, read from its location tree, and where a storey stands from its name |
 | `elevation` / `scene` | A rack in rack units, then the same rack in millimetres for the 3D drawing, with every cable routed through the cable managers |
 | `floor_scene` | A floor in millimetres for the 3D drawing: cabinets, the background layers, the arcs between racks and the cabling to the walls, and each rack's devices for the Devices view |
 | `cabling` / `ports` / `power` / `floor_cabling` | Resolved in bulk, never per object |
 | `tracing` | Following a path end to end, and a power chain past the PDU |
 | `extend` | The public interface for another plugin: what a colouring is written with |
 | `colouring` | What every colouring shares: levels, readings, bands and scales, the context, the legend rules, and the one registry that finds the `spatial_lens` module of each installed app |
-| `rack_colourings` / `device_colourings` / `site_colourings` / `circuit_colourings` | The built-in colourings of each level |
+| `rack_colourings` / `device_colourings` / `site_colourings` / `circuit_colourings` / `location_colourings` | The built-in colourings of each level |
 | `stats` | The figures in the strip above a drawing |
 | `palette` | Every colour that carries meaning, in one place |
 | `tags` | The tags in use on a floor or in a rack, for the Tags finder |
@@ -33,6 +35,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `rack_panel.js` | The column beside the rack: port allocation, cabling, reservations and the traced path |
 | `world.js` | The MapLibre globe, and the message shown when it cannot be drawn |
 | `editor.js` | Dragging and saving a placement |
+| `areas.js` | The locations on a floor in the editor: put down, move, reshape and take off |
 | `layers.js` | The background layers in the editor: show, order, fade and calibrate them |
 | `layer_upload.js` | A PDF chosen on the layer form, converted to PNG with pdf.js before it is sent |
 | `lens.css` | The styles of every page, drawn from the palette's CSS variables |

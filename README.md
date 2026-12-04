@@ -42,7 +42,7 @@ Sites on a globe, sized by rack count and coloured by **group**, **status**, **t
 
 ### The site
 
-Every room in the site as a small plan with its own figures, on a tab of NetBox's site page.
+Every room in the site as a small plan with its own figures, on a tab of NetBox's site page. The rooms are filed the way the locations are: the site's own plans first, then each building with its storeys from the top down, read from names such as `EG`, `1.OG` and `1.UG`. Each building and each storey has the same tab on its location page, and the way up names them on every floor and rack.
 
 ![The MDF site drawn as four rooms side by side, each with its rack, device, space and power figures above a thumbnail of its real floor plan](docs/images/site.png)
 
@@ -79,6 +79,10 @@ Install it like any NetBox plugin: `pip install netbox-spatial-lens`, add `netbo
 3. **Look at it:** colour by power, cooling, space, role or redundancy, and click a rack to open it.
 
 Optional: add a background plan (an image or a PDF) and put it to scale with **Calibrate** in the layout editor, and set site coordinates for the world map.
+
+### Sites with several buildings
+
+Draw a floor for the whole site, with its site plan as the background, and a floor for each building, with its section. In the layout editor, the **Locations** panel offers the next level down: the buildings of the site on the site plan, the storeys of a building on its section, the rooms of a storey on its plan. Put each one down where it is drawn and pull its corners to its outline. The plan then colours every building and every storey by what is in it, **space** or **power** of all the racks inside, or by its **status** or **tenant**, and a click on one opens its floor. A site with a site plan opens on it from the world map.
 
 For the development stack, the demo database, and the commands that populate it, see [docs/development.md](docs/development.md).
 

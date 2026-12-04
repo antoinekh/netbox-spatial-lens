@@ -35,8 +35,9 @@
   const EDIT = Object.freeze({ MOVE: 'move', REMOVE: 'remove', PLACE: 'place', SAVED: 'saved' });
   let selected = null;
   // What a press on the plan does: select and drag a rack, put down the rack picked from the
-  // panel, or work on the background layer being calibrated.
-  const MODE = Object.freeze({ IDLE: 'idle', PLACING: 'placing', CALIBRATING: 'calibrating' });
+  // panel, work on the background layer being calibrated, or put down what another part picked,
+  // such as a location.
+  const MODE = Object.freeze({ IDLE: 'idle', PLACING: 'placing', CALIBRATING: 'calibrating', PART: 'part' });
   let mode = MODE.IDLE;
   let pendingRack = null; // the rack picked from the panel, while placing
 
@@ -74,9 +75,11 @@
   const redone = [];
   // What else on the floor is edited here and saved with the racks, such as the background
   // layers. A part gives `snapshot()`, `restore(state)`, `pending()`, the number of its unsaved
-  // changes, `claims(event)` for a press on the plan while calibrating, `leave()` when calibrating
-  // ends, `position()`, the text for what it has selected, `prompt()`, what it asks the reader to
-  // do next or '', and `save(failures)`.
+  // changes, `claims(event)` for a press on the plan while calibrating or in its own mode,
+  // `leave()` when that ends, `position()`, the text for what it has selected, `prompt()`, what it
+  // asks the reader to do next or '', and `save(failures)`. It may also give `press(event)`, which
+  // takes a press on the plan that no rack took and answers whether it was its own, and
+  // `deselect()`, called when a rack is selected.
   const parts = [];
   // The rack and the time of the last arrow-key move, so a run of presses is one step.
   let lastNudge = { id: null, at: 0 };
@@ -216,7 +219,7 @@
       pendingRack = null;
       unplacedPanel.querySelectorAll('.is-selected').forEach((node) => node.classList.remove('is-selected'));
     }
-    if (previous === MODE.CALIBRATING) parts.forEach((part) => part.leave());
+    if (previous === MODE.CALIBRATING || previous === MODE.PART) parts.forEach((part) => part.leave());
     if (next !== MODE.IDLE) select(null);
     refreshControls();
   }
@@ -225,6 +228,8 @@
     if (selected) selected.classList.remove('is-selected');
     selected = node;
     if (node) node.classList.add('is-selected');
+    // One thing is selected on the plan at a time, a rack or whatever a part selects.
+    if (node) parts.forEach((part) => part.deselect && part.deselect());
     refreshControls();
   }
 
@@ -278,13 +283,14 @@
 
   svg.addEventListener('pointerdown', function (event) {
     if (!editable()) return;
-    if (mode === MODE.CALIBRATING) {
+    if (mode === MODE.CALIBRATING || mode === MODE.PART) {
       parts.forEach((part) => part.claims(event));
       return;
     }
     const node = event.target.closest('.lens-rack');
     if (!node) {
       if (mode === MODE.PLACING) placeRack(event);
+      else parts.some((part) => part.press && part.press(event));
       return;
     }
     setMode(MODE.IDLE);
@@ -652,6 +658,12 @@
     editable: editable,
     MODE: MODE,
     setMode: setMode,
+    // The one table of what an edit makes of a pending change, for a part that saves objects of
+    // its own the way the racks are saved.
+    INTENT: INTENT,
+    EDIT: EDIT,
+    nextIntent: nextIntent,
+    snap: snap,
     addPart: function (part) {
       parts.push(part);
       refreshControls();
