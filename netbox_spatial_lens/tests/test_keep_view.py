@@ -32,8 +32,8 @@ class KeepTheViewTest(SimpleTestCase):
         # A stage hidden behind the 2D plan moves its camera before it is shown; written then, that
         # camera replaced the one the URL had asked for.
         script = (STATIC / 'stage3d.js').read_text()
-        self.assertIn('if (!window.lensState || !framed) return;', script)
-        self.assertIn('framed = true;', script)
+        self.assertIn('if (!window.lensState || firstFrame !== FIRST_FRAME.DONE) return;', script)
+        self.assertIn('firstFrame = FIRST_FRAME.DONE;', script)
 
     def test_the_camera_is_written_while_it_glides(self):
         # Written only once the camera had come to rest, a camera gliding for seconds on a slow

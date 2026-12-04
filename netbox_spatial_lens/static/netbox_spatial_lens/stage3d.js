@@ -474,15 +474,15 @@ function createStage(element, lib) {
      CAMERA_WRITE_EVERY while the camera moves, since a browser limits how often the address may
      change; waiting for it to rest lost a view that glided on for seconds on a slow machine. */
   let writing = null;
-  // Whether the camera stands where the stage first put it. Until then it is not the reader's: a
-  // stage hidden behind the 2D plan has not applied the camera the URL asked for, and writing its
-  // stand-in would replace that camera.
-  let framed = false;
+  // Until the stage first has a size the camera is not the reader's: a stage hidden behind the 2D
+  // plan has not applied the camera the URL asked for, and writing its stand-in would replace it.
+  const FIRST_FRAME = Object.freeze({ WAITING: 'waiting', DONE: 'done' });
+  let firstFrame = FIRST_FRAME.WAITING;
 
   function keepCamera() {
     clearTimeout(writing);
     writing = null;
-    if (!window.lensState || !framed) return;
+    if (!window.lensState || firstFrame !== FIRST_FRAME.DONE) return;
     const kept = activeView || [...camera.position.toArray(), ...controls.target.toArray()].map(Math.round).join(',');
     window.lensState.set(CAMERA_KEY, [kept]);
   }
@@ -658,9 +658,8 @@ function createStage(element, lib) {
    * Size, and the first frame
    * ------------------------------------------------------------------- */
 
-  let firstView = null;
-  // A camera turned by hand that the URL asks to stand at, set the first time the stage has a size.
-  let firstCamera = null;
+  // The camera the stage opens on, a preset `{ view }` or a stand `{ at }`, applied the first time it has a size.
+  let first = null;
 
   function resize() {
     const width = host.clientWidth;
@@ -672,22 +671,26 @@ function createStage(element, lib) {
     labelRenderer.setSize(width, height);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    if (firstCamera) {
-      camera.position.fromArray(firstCamera, 0);
-      controls.target.fromArray(firstCamera, 3);
-      controls.update();
-      markView(null);
-      firstCamera = null;
-      firstView = null;
-    } else if (firstView) {
-      lookFrom(firstView, { animate: false });
-      firstView = null;
+    if (firstFrame === FIRST_FRAME.WAITING) {
+      frameFirst();
     } else if (activeView && !tween) {
       // A preset fits the drawing to the stage, so it is fitted again when the stage changes shape.
       lookFrom(activeView, { animate: false });
     }
-    framed = true;
     requestRender();
+  }
+
+  function frameFirst() {
+    if (first.at) {
+      camera.position.fromArray(first.at, 0);
+      controls.target.fromArray(first.at, 3);
+      controls.update();
+      markView(null);
+    } else {
+      lookFrom(first.view, { animate: false });
+    }
+    first = null;
+    firstFrame = FIRST_FRAME.DONE;
   }
 
   /* The stage as a canvas, names included. Read in the task that draws the frame: the renderer
@@ -741,9 +744,7 @@ function createStage(element, lib) {
        shown from the start when `names` is true, unless the URL says otherwise. */
     start(viewDirections, view, { names = false } = {}) {
       views = Object.fromEntries(Object.entries(viewDirections).map(([name, v]) => [name, new THREE.Vector3(...v)]));
-      const asked = keptCamera();
-      firstView = asked && asked.view ? asked.view : view;
-      firstCamera = asked && asked.at ? asked.at : null;
+      first = keptCamera() || { view };
       const kept = window.lensState ? window.lensState.get('names')[0] : undefined;
       showNames = kept ? kept === 'on' : names;
       markNames();
