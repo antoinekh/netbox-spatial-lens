@@ -22,18 +22,17 @@
 
   /* A link that reloads the page with another query string (a colouring, the cable runs) would
    * drop the hash with it, and the reader's Colour face, 2D view or names would fall back. Such a
-   * link says so with `data-lens-keep-state`: `all` carries the whole hash, `narrowing` every key
-   * but the picked bands, which are read off the old colouring and mean nothing in the new one.
-   * The links are rewritten on every write, not on a click, because a middle click or "Open link
-   * in new tab" follows the link without one. */
-  const BAND_KEY = /^band-/;
-
+   * link says so with `data-lens-keep-state`, and a colouring names in `data-lens-drop-bands` the
+   * legend it recolours, whose picked bands are read off the old colouring and mean nothing in the
+   * new one. The links are rewritten on every write, not on a click, because a middle click or
+   * "Open link in new tab" follows the link without one. */
   function carryState() {
     const state = params();
     document.querySelectorAll('a[data-lens-keep-state]').forEach(function (link) {
+      const dropped = new Set((link.dataset.lensDropBands || '').split(' ').filter(Boolean).map((group) => `band-${group}`));
       const kept = new URLSearchParams();
       state.forEach(function (value, key) {
-        if (link.dataset.lensKeepState === 'all' || !BAND_KEY.test(key)) kept.append(key, value);
+        if (!dropped.has(key)) kept.append(key, value);
       });
       link.hash = kept.toString();
     });

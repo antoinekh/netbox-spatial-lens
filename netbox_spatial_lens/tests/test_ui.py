@@ -221,20 +221,26 @@ class ColouringSwitchKeepsStateTest(ViewTestCase):
         html = response.content.decode()
         return re.findall(r'<a href="\?colour=[^"]*"[^>]*>', html)
 
-    def test_the_rack_colourings_carry_the_hash(self):
+    def test_a_rack_colouring_drops_only_the_device_bands(self):
         rack = make_rack(self.site, u_height=10)
         links = self._links(self.client.get(reverse('dcim:rack_lens', args=[rack.pk])))
         self.assertTrue(links)
         for link in links:
-            self.assertIn('data-lens-keep-state="narrowing"', link)
+            self.assertIn('data-lens-keep-state', link)
+            self.assertIn('data-lens-drop-bands="devices"', link)
 
-    def test_the_floor_colourings_and_cable_runs_carry_the_hash(self):
+    def test_a_floor_colouring_drops_the_rack_bands_and_cable_runs_drop_none(self):
         floor = make_floor(self.site)
         place(floor, make_rack(self.site), x=100, y=100)
-        links = self._links(self.client.get(floor.get_absolute_url()))
-        self.assertTrue(links)
+        response = self.client.get(floor.get_absolute_url())
+        links = self._links(response)
+        colourings = [link for link in links if 'data-lens-drop-bands="racks"' in link]
+        others = [link for link in links if link not in colourings]
+        self.assertEqual(len(colourings), len(response.context['colourings']))
+        self.assertEqual(len(others), 1)
+        self.assertNotIn('data-lens-drop-bands', others[0])
         for link in links:
-            self.assertIn('data-lens-keep-state=', link)
+            self.assertIn('data-lens-keep-state', link)
 
     def test_the_site_colourings_carry_the_hash(self):
         links = self._links(self.client.get(reverse('dcim:site_lens', args=[self.site.pk])))
