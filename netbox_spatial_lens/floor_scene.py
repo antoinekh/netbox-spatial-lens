@@ -210,7 +210,8 @@ class SceneArea:
     on the plan, so a room in 3D is the room the plan shows.
 
     `coloured` says whether a colouring was asked of the areas; without one an area wears no
-    colour of its own, as on the plan.
+    colour of its own, as on the plan. `faint` is drawn light, as the plan draws an area with no
+    colour or no data.
     """
 
     area: object
@@ -224,7 +225,8 @@ class SceneArea:
             'name': area.location.name,
             'points': [[_mm(px), _mm(py)] for px, py in area.points],
             'centre': [_mm(x), _mm(y)],
-            'colour': area.colour if self.coloured and area.has_data else '',
+            'colour': area.colour if self.coloured else '',
+            'faint': not (self.coloured and area.has_data),
             'value': area.label if self.coloured else '',
             'band': area.band,
             'facts': [[str(label), str(value)] for label, value in area.facts],

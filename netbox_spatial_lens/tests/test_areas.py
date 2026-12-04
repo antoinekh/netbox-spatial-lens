@@ -101,5 +101,16 @@ class SceneAreaTest(SimpleTestCase):
 
         entry = SceneArea(self.area(Reading('39% used', colour='#4c9f70')), coloured=True).as_json()
         self.assertEqual(entry['colour'], '#4c9f70')
+        self.assertFalse(entry['faint'])
         self.assertEqual(entry['value'], '39% used')
         self.assertIn(['Racks', '192'], entry['facts'])
+
+    def test_a_coloured_area_with_no_data_is_grey_and_faint_as_on_the_plan(self):
+        from netbox_spatial_lens.colouring import NO_READING
+        from netbox_spatial_lens.floor_scene import SceneArea
+        from netbox_spatial_lens.palette import NO_DATA
+
+        entry = SceneArea(self.area(NO_READING), coloured=True).as_json()
+        # It used to be left without a colour and came out in the plain area blue in 3D only.
+        self.assertEqual(entry['colour'], NO_DATA)
+        self.assertTrue(entry['faint'])

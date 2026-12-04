@@ -106,7 +106,7 @@ function build(stage, config) {
     // the other way.
     const shape = new THREE.Shape(area.points.map(([x, z]) => new THREE.Vector2(x, -z)));
     const colour = area.colour ? new THREE.Color(area.colour) : areaColour.clone();
-    const resting = area.colour ? AREA_OPACITY : AREA_OPACITY / 3;
+    const resting = area.faint ? AREA_OPACITY / 3 : AREA_OPACITY;
     const material = new THREE.MeshBasicMaterial({
       color: colour,
       transparent: true,
