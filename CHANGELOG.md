@@ -16,6 +16,7 @@
 ### Fixed
 
 - **Rack view and floor:** another colouring picked from the toolbar keeps the Colour face, the 2D view and the names, in a new tab too. ([#10](https://github.com/antoinekh/netbox-spatial-lens/pull/10) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **Floor and rack view:** another colouring, a reload or a copied link keeps the 3D camera and the zoom of the 2D plan. ([#14](https://github.com/antoinekh/netbox-spatial-lens/pull/14) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 
 ## v0.7.0 (2026-11-30)
 
