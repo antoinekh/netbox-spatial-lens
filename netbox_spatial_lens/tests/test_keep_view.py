@@ -28,6 +28,13 @@ class KeepTheViewTest(SimpleTestCase):
         self.assertIn('Object.hasOwn(views, kept)', script)
         self.assertNotIn('if (views[kept])', script)
 
+    def test_the_camera_is_written_only_once_the_stage_has_framed_it(self):
+        # A stage hidden behind the 2D plan moves its camera before it is shown; written then, that
+        # camera replaced the one the URL had asked for.
+        script = (STATIC / 'stage3d.js').read_text()
+        self.assertIn('if (!window.lensState || !framed) return;', script)
+        self.assertIn('framed = true;', script)
+
     def test_the_plan_keeps_its_zoom_in_the_hash(self):
         script = (STATIC / 'zoom.js').read_text()
         self.assertIn('lensState.set(ZOOM_KEY', script)

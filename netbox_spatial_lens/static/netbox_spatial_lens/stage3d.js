@@ -473,8 +473,12 @@ function createStage(element, lib) {
      the camera stands and what it looks at, in whole scene units. Written once the camera has
      settled, since a browser limits how often the address may change. */
   let settling = null;
+  // Whether the camera stands where the stage first put it. Until then it is not the reader's: a
+  // stage hidden behind the 2D plan has not applied the camera the URL asked for, and writing its
+  // stand-in would replace that camera.
+  let framed = false;
   controls.addEventListener('change', function () {
-    if (!window.lensState) return;
+    if (!window.lensState || !framed) return;
     clearTimeout(settling);
     settling = setTimeout(function () {
       const kept = activeView || [...camera.position.toArray(), ...controls.target.toArray()].map(Math.round).join(',');
@@ -666,6 +670,7 @@ function createStage(element, lib) {
       // A preset fits the drawing to the stage, so it is fitted again when the stage changes shape.
       lookFrom(activeView, { animate: false });
     }
+    framed = true;
     requestRender();
   }
 
