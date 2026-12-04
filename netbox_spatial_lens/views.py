@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from circuits.models import Circuit, ProviderNetwork
 from dcim.models import Device, Location, Rack, Site
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -592,12 +592,14 @@ class WorldView(generic.ObjectListView):
         # Floors list.
         rooms = {}
         # A plan of the whole site with its buildings on it is the way into a site of several
-        # buildings, as the one room is for a site of one.
+        # buildings, as the one room is for a site of one. Only buildings the reader may view
+        # count: a plan whose every area is hidden from them shows them nothing.
         site_plans = {}
+        visible_locations = Location.objects.restrict(request.user, 'view')
         floors_seen = (
             Floor.objects.restrict(request.user, 'view')
             .select_related('location')
-            .annotate(area_count=Count('areas'))
+            .annotate(area_count=Count('areas', filter=Q(areas__location__in=visible_locations)))
             .order_by('name')
         )
         for floor in floors_seen:

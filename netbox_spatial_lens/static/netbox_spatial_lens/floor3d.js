@@ -464,11 +464,14 @@ function build(stage, config) {
       view.name.userData.priority = lit;
     });
 
-    // An area lights up under the pointer, as a rack's outline does.
+    // An area lights up under the pointer, as a rack's outline does, and recedes when the find
+    // box names something else, as it does on the plan.
     areaViews.forEach(function (view) {
-      const lit = hovered === view;
-      view.material.opacity = lit ? Math.min(0.7, view.resting + 0.25) : view.resting;
-      view.outlineMaterial.opacity = lit ? 1 : 0.8;
+      const found = !window.lensFloor || window.lensFloor.matchesSearch(view.area.name);
+      const lit = found && hovered === view;
+      view.material.opacity = lit ? Math.min(0.7, view.resting + 0.25) : view.resting * (found ? 1 : FILTERED_OPACITY);
+      view.outlineMaterial.opacity = lit ? 1 : found ? 0.8 : 0.8 * FILTERED_OPACITY;
+      view.name.visible = found;
     });
 
     // Cabling belongs to the racks it joins: hovering a rack lights it, and a rack left out by a

@@ -169,6 +169,19 @@ class AreaPagesTest(CampusTestCase):
         node = next(n for n in response.context['world'].nodes if n.object_id == self.site.pk)
         self.assertEqual(node.url, self.areal.get_absolute_url())
 
+    def test_the_map_does_not_lead_to_a_site_plan_whose_areas_the_reader_may_not_see(self):
+        self.site.latitude, self.site.longitude = 47.4, 8.5
+        self.site.save()
+        self.user.is_superuser = False
+        self.user.save()
+        grant(self.user, 'dcim.site')
+        grant(self.user, 'netbox_spatial_lens.floor')
+        # The one building on the site plan is Technik Center, which this reader may not view.
+        grant(self.user, 'dcim.location', constraints={'name': 'Hauptgebäude'})
+        response = self.client.get(reverse('plugins:netbox_spatial_lens:world'))
+        node = next(n for n in response.context['world'].nodes if n.object_id == self.site.pk)
+        self.assertNotEqual(node.url, self.areal.get_absolute_url())
+
     def test_an_area_is_written_through_the_api(self):
         url = reverse('plugins-api:netbox_spatial_lens-api:locationplacement-list')
         response = self.client.post(

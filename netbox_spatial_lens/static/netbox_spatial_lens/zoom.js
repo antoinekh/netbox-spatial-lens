@@ -95,8 +95,9 @@
 
     svg.addEventListener('pointerdown', function (event) {
       if (event.button !== 0 || !svg.classList.contains('is-zoomed')) return;
-      // The editor drags racks itself.
-      if (svg.classList.contains('lens-floor--editing') && event.target.closest('.lens-rack, .lens-calibration')) return;
+      // The editor drags racks and areas itself.
+      const dragged = '.lens-rack, .lens-calibration, .lens-area, .lens-area-handle';
+      if (svg.classList.contains('lens-floor--editing') && event.target.closest(dragged)) return;
       // A layer being calibrated is dragged, wherever on it the press lands.
       if (svg.classList.contains('lens-floor--calibrating') && event.target.closest('.lens-layers image')) return;
       drag = {
