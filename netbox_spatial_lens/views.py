@@ -151,6 +151,16 @@ class FloorView(generic.ObjectView):
             locations=Location.objects.restrict(request.user, 'view'),
             user=request.user,
         )[instance.pk]
+        # The colouring the reader did not choose and that has no data here gives way to the
+        # first one that has some, and the page says which one stood aside.
+        silent_colouring = None
+        if placed and registry.get(Level.RACKS, named) is None and not any(p.has_data for p in placed):
+            fallback = first_colouring_with_data(
+                placed, registry.all(Level.RACKS), tried=colouring, scope=instance, user=request.user
+            )
+            if fallback:
+                silent_colouring, colouring = colouring, fallback
+        # Chosen once the racks' colouring is settled, so the areas wear the one the page shows.
         colourings = registry.all(Level.RACKS)
         legend_group = 'racks'
         if placed:
@@ -164,15 +174,6 @@ class FloorView(generic.ObjectView):
             area_colouring = None
         if area_colouring:
             colour_areas(areas, area_colouring, scope=instance, user=request.user)
-        # The colouring the reader did not choose and that has no data here gives way to the
-        # first one that has some, and the page says which one stood aside.
-        silent_colouring = None
-        if placed and registry.get(Level.RACKS, named) is None and not any(p.has_data for p in placed):
-            fallback = first_colouring_with_data(
-                placed, registry.all(Level.RACKS), tried=colouring, scope=instance, user=request.user
-            )
-            if fallback:
-                silent_colouring, colouring = colouring, fallback
         # Custom fields offered as filters, like tags: each rack carries its values for the
         # finder and the table, and names them in its hover card.
         filters = field_filters((p.rack for p in placed), Rack)

@@ -63,3 +63,51 @@ class LocationColouringTest(LensTestCase):
             return len(captured.captured_queries)
 
         self.assertEqual(cost(self.building, self.ground, self.upper), cost(self.ground))
+
+
+class FloorAreaColouringTest(LensTestCase):
+    """
+    On a floor with racks, the areas wear the colouring the page shows. When the default colouring
+    has no data and the page falls back to another, the areas follow it, or the legend explains
+    colours it is not drawing.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        from netbox_spatial_lens.geometry import rectangle_outline
+        from netbox_spatial_lens.models import LocationPlacement
+        from netbox_spatial_lens.tests.base import make_floor, place
+
+        super().setUpTestData()
+        storey = Location.objects.create(site=cls.site, name='EG', slug='eg')
+        room = Location.objects.create(site=cls.site, name='Room', slug='room', parent=storey)
+        cls.floor = make_floor(cls.site, name='EG plan', width=20, depth=10)
+        cls.floor.site, cls.floor.location = None, storey
+        cls.floor.save()
+        # No feed, so the default Power has nothing to say and the page falls back.
+        rack = make_rack(cls.site, name='R1', u_height=40, location=room)
+        make_device(cls.site, rack, 'server', cls.role, cls.manufacturer, position=1, u_height=10)
+        place(cls.floor, rack, x=500, y=500)
+        LocationPlacement.objects.create(floor=cls.floor, location=room, points=rectangle_outline(0, 0, 1000, 1000))
+
+    def setUp(self):
+        from utilities.testing import create_test_user
+
+        user = create_test_user()
+        user.is_superuser = True
+        user.save()
+        self.client.force_login(user)
+
+    def test_the_areas_follow_the_colouring_the_page_falls_back_to(self):
+        response = self.client.get(self.floor.get_absolute_url())
+        shown = response.context['colouring']
+        self.assertNotEqual(shown.name, 'power')
+        (area,) = response.context['areas']
+        expected = registry.get(Level.LOCATIONS, shown.name)
+        if expected is None:
+            self.assertFalse(response.context['colouring_areas'])
+        else:
+            self.assertEqual(
+                area.label,
+                expected.evaluate([area.location], racks={area.location.pk: area.racks})[area.location.pk].label,
+            )
