@@ -16,7 +16,7 @@ How the views behave alike, so a reader who learns one view can use the others. 
 
 ## What a page keeps
 
-A reload, a link copied from the address bar and another colouring picked from the toolbar open a drawing as the reader left it. What the reader has narrowed it to lives in the URL hash: the picked bands, the ticked finders, the find box, 2D or 3D, the names, the camera in 3D (a preset by its name, a view turned by hand by where the camera stands) and the zoom of the 2D plan. A new script that holds such a choice keeps it there too, through `window.lensState`.
+A reload and a link copied from the address bar open a drawing as the reader left it, and so does another colouring picked from a toolbar whose links carry the hash. What the reader has narrowed it to lives in the URL hash: the picked bands, the ticked finders, the find box, 2D or 3D, the names, the camera in 3D (a preset by its name, a view turned by hand by where the camera stands) and the zoom of the 2D plan. A new script that holds such a choice keeps it there too, through `window.lensState`.
 
 ## Words
 

@@ -21,6 +21,13 @@ class KeepTheViewTest(SimpleTestCase):
         self.assertIn('lensState.set(CAMERA_KEY', script)
         self.assertIn('lensState.get(CAMERA_KEY)', script)
 
+    def test_a_preset_is_one_of_the_stage_s_own(self):
+        # Read off a plain object, a name such as "constructor" passed for a preset and broke the
+        # stage of anybody who opened a link carrying it.
+        script = (STATIC / 'stage3d.js').read_text()
+        self.assertIn('Object.hasOwn(views, kept)', script)
+        self.assertNotIn('if (views[kept])', script)
+
     def test_the_plan_keeps_its_zoom_in_the_hash(self):
         script = (STATIC / 'zoom.js').read_text()
         self.assertIn('lensState.set(ZOOM_KEY', script)

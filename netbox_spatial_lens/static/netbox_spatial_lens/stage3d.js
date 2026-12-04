@@ -487,7 +487,7 @@ function createStage(element, lib) {
   function keptCamera() {
     const kept = window.lensState ? window.lensState.get(CAMERA_KEY)[0] : undefined;
     if (!kept) return null;
-    if (views[kept]) return { view: kept };
+    if (Object.hasOwn(views, kept)) return { view: kept };
     const numbers = kept.split(',').map(Number);
     return numbers.length === 6 && numbers.every(Number.isFinite) ? { at: numbers } : null;
   }
