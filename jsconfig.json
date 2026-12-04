@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "skipLibCheck": true,
+    "types": [],
+    "paths": {
+      "lens/*": ["./netbox_spatial_lens/static/netbox_spatial_lens/*.js"],
+      "three": ["./node_modules/@types/three/index.d.ts"],
+      "three/addons/*": ["./node_modules/@types/three/examples/jsm/*"]
+    }
+  },
+  "include": ["netbox_spatial_lens/static/netbox_spatial_lens/*.js", "types/*.d.ts"]
+}

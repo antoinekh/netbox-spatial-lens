@@ -16,16 +16,16 @@
 (function () {
   'use strict';
 
-  const svg = document.querySelector('.lens-floor');
+  const svg = /** @type {SVGSVGElement | null} */ (document.querySelector('.lens-floor'));
   if (!svg) return;
 
   const plan = document.querySelector('[data-lens-plan]');
-  const hover = document.querySelector('[data-lens-hover]');
-  const find = document.querySelector('[data-lens-find]');
+  const hover = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-hover]'));
+  const find = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-lens-find]'));
   // The box, not the input inside it: the stylesheet draws the warning on the bordered label.
   const findBox = find ? find.closest('.lens-find') : null;
   const racks = Array.from(svg.querySelectorAll('.lens-rack'));
-  const table = document.querySelector('[data-lens-rack-table]');
+  const table = /** @type {HTMLTableElement | null} */ (document.querySelector('[data-lens-rack-table]'));
   const rows = table ? Array.from(table.querySelectorAll('tbody tr')) : [];
   const rowCount = document.querySelector('[data-lens-rack-count]');
   // The cabling on the plan: a run names its two racks, an exit the one rack it leaves.
@@ -78,7 +78,10 @@
     // A cable recedes unless every rack it joins is on show, which is the rule the 3D room keeps.
     cabling.forEach(function (line) {
       const ends = [line.dataset.rackA, line.dataset.rackB, line.dataset.rackId].filter(Boolean);
-      line.classList.toggle('is-receded', ends.some((id) => !rackById.has(id) || receded(rackById.get(id))));
+      line.classList.toggle(
+        'is-receded',
+        ends.some((id) => !rackById.has(id) || receded(rackById.get(id)))
+      );
     });
     if (findBox) findBox.classList.toggle('is-empty', Boolean(term) && shown(racks).length === 0);
     if (rowCount) {
@@ -93,7 +96,7 @@
       applySearch();
     });
     // A term carried in the URL, from a reload or a shared link.
-    term = ((window.lensState && window.lensState.get('find')[0]) || '').trim().toLowerCase();
+    term = (window.lensState?.get('find')[0] || '').trim().toLowerCase();
     find.value = term;
   }
 
@@ -130,11 +133,11 @@
     headers.forEach((th) => th.dataset.sort && th.setAttribute('aria-sort', 'none'));
     header.setAttribute('aria-sort', direction);
 
-    const valueOf = (row) => row.children[index].dataset.sortValue || '';
+    const sortValueOf = (row) => row.children[index].dataset.sortValue || '';
     const sign = direction === 'ascending' ? 1 : -1;
     rows.sort(function (a, b) {
-      const x = valueOf(a);
-      const y = valueOf(b);
+      const x = sortValueOf(a);
+      const y = sortValueOf(b);
       if (!x || !y) return x === y ? 0 : x ? -1 : 1;
       const order = numeric ? Number(x) - Number(y) : x.localeCompare(y, undefined, { numeric: true });
       return order * sign;
@@ -164,12 +167,10 @@
     let facts = [];
     try {
       facts = JSON.parse(rack.dataset.facts || '[]');
-    } catch (error) {
+    } catch {
       facts = [];
     }
-    const rows = facts
-      .map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`)
-      .join('');
+    const rows = facts.map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`).join('');
     const reading = rack.dataset.value
       ? `<div class="lens-card__reading"><span class="lens-swatch" style="background: ${esc(
           rack.dataset.colour
@@ -236,12 +237,12 @@
 
   if (hover && plan) {
     svg.addEventListener('pointerover', function (event) {
-      const rack = event.target.closest('.lens-rack');
+      const rack = /** @type {Element} */ (event.target).closest('.lens-rack');
       if (rack && !receded(rack) && !svg.classList.contains('is-panning')) show(rack);
     });
     svg.addEventListener('pointerout', function (event) {
-      const rack = event.target.closest('.lens-rack');
-      if (rack && !rack.contains(event.relatedTarget)) hide();
+      const rack = /** @type {Element} */ (event.target).closest('.lens-rack');
+      if (rack && !rack.contains(/** @type {Node | null} */ (event.relatedTarget))) hide();
     });
     // The keyboard gets the same card: a plan whose detail is only reachable with a pointer is a
     // plan half the people using it cannot read.
@@ -262,8 +263,8 @@
    * the rest, so a reload or a shared link opens the same view.
    * ------------------------------------------------------------------- */
 
-  const views = document.querySelectorAll('[data-lens-floor-panel]');
-  const switches = document.querySelectorAll('[data-lens-floor-view]');
+  const views = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-lens-floor-panel]'));
+  const switches = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-lens-floor-view]'));
 
   /* Show one view. `keep` records it in the URL; a view the page fell back to is not the
      reader's choice, and keeping it would open the plan again after 3D has been fixed. */

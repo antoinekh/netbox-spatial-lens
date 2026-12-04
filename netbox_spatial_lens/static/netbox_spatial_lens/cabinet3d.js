@@ -153,6 +153,7 @@ export function chassisMaterial(stage) {
 // What the faces of a device wear: its device type images, or the colouring with its name.
 // The names are the values of the rack's mode buttons.
 export const FACE = Object.freeze({ IMAGES: 'images', COLOUR: 'colour' });
+/** @typedef {typeof FACE[keyof typeof FACE]} Face */
 
 /*
  * One device: a box whose front and rear faces wear its device type images, and the colouring
@@ -167,6 +168,12 @@ export const FACE = Object.freeze({ IMAGES: 'images', COLOUR: 'colour' });
  *
  * `body` shares one chassis material between devices, and `castShadow: false` leaves the shadow
  * to the cabinet: a drawing of a whole room uses both, a single rack neither.
+ */
+/**
+ * @param {any} stage
+ * @param {any} parent
+ * @param {any} device
+ * @param {{ onPaint?: (() => void) | null, body?: any, castShadow?: boolean, faceMode?: () => Face }} [options]
  */
 export function drawDevice(
   stage,

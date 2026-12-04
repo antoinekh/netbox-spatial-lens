@@ -9,7 +9,7 @@
   'use strict';
 
   const config = JSON.parse(document.getElementById('lens-layer-upload-config').textContent);
-  const input = document.querySelector('input[type="file"][name="file"]');
+  const input = /** @type {HTMLInputElement | null} */ (document.querySelector('input[type="file"][name="file"]'));
   if (!input) return;
 
   // The longer side of the PNG, in pixels: enough to read a drawing of a whole hall when zoomed
@@ -46,13 +46,15 @@
   // Only the newest choice may write the file and the note, and Submit waits for it: a second
   // PDF chosen while the first converts would otherwise be overwritten by the slower one.
   let latest = 0;
-  const submit = input.form.querySelectorAll('button[type="submit"]');
+  const submit = /** @type {NodeListOf<HTMLButtonElement>} */ (input.form.querySelectorAll('button[type="submit"]'));
 
   input.addEventListener('change', async function () {
     const mine = ++latest;
     const file = input.files[0];
     say('');
-    submit.forEach((button) => { button.disabled = false; });
+    submit.forEach((button) => {
+      button.disabled = false;
+    });
     if (!file || !(file.type === 'application/pdf' || /\.pdf$/i.test(file.name))) return;
 
     if (!config.pdfjsBase) {
@@ -60,7 +62,9 @@
       return say('PDF conversion is turned off here. Export the PDF to PNG, then choose the PNG.', true);
     }
 
-    submit.forEach((button) => { button.disabled = true; });
+    submit.forEach((button) => {
+      button.disabled = true;
+    });
     say(`Converting ${file.name}…`);
     try {
       const page = await firstPage(file);
@@ -76,7 +80,10 @@
       say(`${file.name} could not be converted. Export the PDF to PNG, then choose the PNG.`, true);
       console.warn('netbox-spatial-lens could not convert the PDF:', error);
     } finally {
-      if (mine === latest) submit.forEach((button) => { button.disabled = false; });
+      if (mine === latest)
+        submit.forEach((button) => {
+          button.disabled = false;
+        });
     }
   });
 })();

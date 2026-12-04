@@ -35,13 +35,15 @@
   const picked = new Map();
 
   function buttonsOf(group) {
-    return document.querySelectorAll(`[data-lens-filter="${group}"] [data-lens-band]`);
+    return /** @type {NodeListOf<HTMLButtonElement>} */ (
+      document.querySelectorAll(`[data-lens-filter="${group}"] [data-lens-band]`)
+    );
   }
 
   function describe(button) {
     return {
       label: (button.querySelector('.lens-legend__label') || button).textContent.trim(),
-      count: Number((button.querySelector('.lens-legend__count') || {}).textContent) || 0,
+      count: Number(button.querySelector('.lens-legend__count')?.textContent) || 0,
     };
   }
 
@@ -86,7 +88,9 @@
     const group = legend.dataset.lensFilter;
     picked.set(group, new Map());
     legend.addEventListener('click', function (event) {
-      const button = event.target.closest('[data-lens-band]');
+      const button = /** @type {HTMLButtonElement | null} */ (
+        /** @type {Element} */ (event.target).closest('[data-lens-band]')
+      );
       if (!button || button.disabled) return;
       const bands = picked.get(group);
       const band = button.dataset.lensBand;

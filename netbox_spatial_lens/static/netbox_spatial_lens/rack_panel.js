@@ -18,10 +18,12 @@
   if (!config) return;
 
   const scopeLabel = document.querySelector('[data-lens-scope]');
-  const allocBlocks = document.querySelectorAll('[data-lens-alloc]');
-  const cablingBlocks = document.querySelectorAll('[data-lens-cabling]');
-  const reservationPanels = document.querySelectorAll('[data-lens-reservation]');
-  const traceCard = document.querySelector('[data-lens-trace-card]');
+  const allocBlocks = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-lens-alloc]'));
+  const cablingBlocks = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-lens-cabling]'));
+  const reservationPanels = /** @type {NodeListOf<HTMLElement>} */ (
+    document.querySelectorAll('[data-lens-reservation]')
+  );
+  const traceCard = /** @type {HTMLElement} */ (document.querySelector('[data-lens-trace-card]'));
   const traceBody = document.querySelector('[data-lens-trace]');
   const traceSummary = document.querySelector('[data-lens-trace-summary]');
   const traceUrlTemplate = JSON.parse(config.textContent).traceUrl;
@@ -103,7 +105,7 @@
       row.classList.remove('is-selected', 'is-related', 'is-dimmed');
       if (!selection) return;
       const cableId = row.dataset.cableId;
-      if (!cableIds || !cableIds.has(cableId)) {
+      if (!cableIds?.has(cableId)) {
         row.classList.add('is-dimmed');
         return;
       }
@@ -158,7 +160,7 @@
     traceCard.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }
 
-  function escape(value) {
+  function escapeHtml(value) {
     const node = document.createElement('span');
     node.textContent = value == null ? '' : String(value);
     return node.innerHTML;
@@ -177,13 +179,15 @@
     const rows = data.hops.map(function (hop) {
       // The rack is named only when the hop leaves this one, so an in-rack path is not
       // repeated on every line.
-      const rack = hop.rack ? `<span class="badge text-bg-secondary">${escape(hop.rack)}</span>` : '';
+      const rack = hop.rack ? `<span class="badge text-bg-secondary">${escapeHtml(hop.rack)}</span>` : '';
       const from = hop.from.device
-        ? `${escape(hop.from.device)} · ${escape(hop.from.label)}`
-        : escape(hop.from.label);
-      const to = hop.to.device ? `${escape(hop.to.device)} · ${escape(hop.to.label)}` : escape(hop.to.label);
+        ? `${escapeHtml(hop.from.device)} · ${escapeHtml(hop.from.label)}`
+        : escapeHtml(hop.from.label);
+      const to = hop.to.device
+        ? `${escapeHtml(hop.to.device)} · ${escapeHtml(hop.to.label)}`
+        : escapeHtml(hop.to.label);
       return (
-        `<li class="lens-hop lens-hop--${escape(hop.kind)}">` +
+        `<li class="lens-hop lens-hop--${escapeHtml(hop.kind)}">` +
         `<span class="lens-hop__index">${hop.index}</span>` +
         `<span class="lens-hop__from">${from}</span>` +
         '<i class="mdi mdi-arrow-right text-muted"></i>' +
@@ -193,8 +197,8 @@
     });
 
     traceBody.innerHTML =
-      `<p class="text-muted small mb-2">From ${escape(data.origin.device)} · ` +
-      `${escape(data.origin.label)}</p><ol class="lens-hops">${rows.join('')}</ol>` +
+      `<p class="text-muted small mb-2">From ${escapeHtml(data.origin.device)} · ` +
+      `${escapeHtml(data.origin.label)}</p><ol class="lens-hops">${rows.join('')}</ol>` +
       (data.complete
         ? ''
         : '<p class="text-muted small mb-0 mt-2">The path stops at an uncabled ' +
@@ -216,7 +220,7 @@
     revealTrace();
     try {
       const response = await fetch(traceUrl(termination), { credentials: 'same-origin' });
-      if (!response.ok) throw new Error(response.status);
+      if (!response.ok) throw new Error(String(response.status));
       const data = await response.json();
       traceCache.set(termination, data);
       if (token === traceToken) renderTrace(data);
@@ -238,13 +242,13 @@
   }
 
   document.addEventListener('click', function (event) {
-    const row = event.target.closest('.lens-cable');
+    const row = /** @type {Element} */ (event.target).closest('.lens-cable');
     if (row) pick(row);
   });
 
   document.addEventListener('keydown', function (event) {
     if (event.key !== 'Enter' && event.key !== ' ') return;
-    const row = event.target.closest('.lens-cable');
+    const row = /** @type {Element} */ (event.target).closest('.lens-cable');
     if (!row) return;
     event.preventDefault();
     pick(row);
@@ -267,11 +271,11 @@
    * and the selection instead of replacing either.
    * ------------------------------------------------------------------- */
 
-  const find = document.querySelector('[data-lens-find]');
+  const find = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-lens-find]'));
   // The box, not the input inside it: the stylesheet draws the warning on the bordered label.
   const findBox = find ? find.closest('.lens-find') : null;
   // A term carried in the URL, from a reload or a shared link.
-  let term = ((window.lensState && window.lensState.get('find')[0]) || '').trim().toLowerCase();
+  let term = (window.lensState?.get('find')[0] || '').trim().toLowerCase();
   if (find) find.value = term;
 
   function setTerm(value) {

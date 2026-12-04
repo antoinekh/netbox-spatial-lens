@@ -1,0 +1,12 @@
+{
+  "name": "netbox-spatial-lens-dev",
+  "private": true,
+  "description": "Development checks for the plugin's scripts. Nothing here ships: the scripts are served as they are.",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@types/three": "0.186.0",
+    "json-schema-to-typescript": "16.0.0",
+    "maplibre-gl": "5.6.1",
+    "typescript": "7.0.2"
+  }
+}

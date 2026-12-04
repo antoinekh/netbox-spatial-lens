@@ -44,10 +44,15 @@
    * legend it recolours, whose picked bands are read off the old colouring and mean nothing in the
    * new one. The links are rewritten on every write, not on a click, because a middle click or
    * "Open link in new tab" follows the link without one. */
-  const links = document.querySelectorAll('a[data-lens-keep-state]');
+  const links = /** @type {NodeListOf<HTMLAnchorElement>} */ (document.querySelectorAll('a[data-lens-keep-state]'));
 
   function keptWithout(dropBands) {
-    const dropped = new Set(dropBands.split(' ').filter(Boolean).map((group) => `band-${group}`));
+    const dropped = new Set(
+      dropBands
+        .split(' ')
+        .filter(Boolean)
+        .map((group) => `band-${group}`)
+    );
     const kept = new URLSearchParams();
     state.forEach(function (value, key) {
       if (!dropped.has(key)) kept.append(key, value);

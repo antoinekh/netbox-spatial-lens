@@ -44,7 +44,7 @@
   ];
 
   const sources = [];
-  const button = document.querySelector('[data-lens-export]');
+  const button = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-lens-export]'));
   // The button's own title, put back when an export works after one that failed.
   const usualTitle = button ? button.title : '';
 
@@ -93,9 +93,11 @@
       Array.from(copy.querySelectorAll('image')).map(async function (image) {
         try {
           image.setAttribute('href', await dataUrl(image.getAttribute('href')));
-        } catch (error) {
+        } catch {
           const title = image.querySelector('title');
-          notes.push(`The background "${title ? title.textContent : 'layer'}" could not be read and is not in this image.`);
+          notes.push(
+            `The background "${title ? title.textContent : 'layer'}" could not be read and is not in this image.`
+          );
           image.remove();
         }
       })
@@ -237,7 +239,12 @@
 
     const headerHeight = 56;
     const height =
-      headerHeight + drawing.height + PAD + bandHeights.reduce((sum, h) => sum + h, 0) + footnotes.length * ROW + PAD / 2;
+      headerHeight +
+      drawing.height +
+      PAD +
+      bandHeights.reduce((sum, h) => sum + h, 0) +
+      footnotes.length * ROW +
+      PAD / 2;
 
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(width * SCALE);

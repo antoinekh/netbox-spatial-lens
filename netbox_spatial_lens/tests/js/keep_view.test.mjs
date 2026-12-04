@@ -35,7 +35,7 @@ function plan(hash) {
     classList: { toggle() {}, remove() {}, contains: () => false },
     addEventListener() {},
     closest: () => ({
-      querySelector: () => ({ addEventListener: (type, handler) => (buttons = handler) }),
+      querySelector: () => ({ addEventListener: (_type, handler) => (buttons = handler) }),
     }),
   };
   const lensState = {

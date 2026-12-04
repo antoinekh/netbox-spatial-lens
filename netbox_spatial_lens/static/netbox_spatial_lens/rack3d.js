@@ -8,8 +8,8 @@
  * beside the drawing can follow it.
  */
 
-import { FACE, drawCabinet, drawDevice } from 'lens/cabinet3d';
-import { PICK_LAYER, follow, isDark, openStage } from 'lens/stage3d';
+import { drawCabinet, drawDevice, FACE } from 'lens/cabinet3d';
+import { follow, isDark, openStage, PICK_LAYER } from 'lens/stage3d';
 
 const panel = window.lensRackPanel;
 const element = document.querySelector('[data-lens-3d]');
@@ -121,6 +121,7 @@ function build(stage, config) {
    * Devices
    * ------------------------------------------------------------------- */
 
+  /** @type {typeof FACE[keyof typeof FACE]} */
   let mode = window.lensState && window.lensState.get('mode')[0] === FACE.COLOUR ? FACE.COLOUR : FACE.IMAGES;
 
   const highlight = new THREE.Color();
@@ -242,7 +243,10 @@ function build(stage, config) {
     });
     scene.add(new THREE.Mesh(new THREE.TubeGeometry(path, segments, radius, 8, false), material));
 
-    const pick = new THREE.Mesh(new THREE.TubeGeometry(path, Math.ceil(segments / 3), PICK_RADIUS, 5, false), pickMaterial);
+    const pick = new THREE.Mesh(
+      new THREE.TubeGeometry(path, Math.ceil(segments / 3), PICK_RADIUS, 5, false),
+      pickMaterial
+    );
     pick.layers.set(PICK_LAYER);
     scene.add(pick);
 
@@ -268,7 +272,7 @@ function build(stage, config) {
   const roofY = rack.height + 60;
 
   function stackEndLabels() {
-    const shown = cableViews.filter((view) => view.end && view.end.visible);
+    const shown = cableViews.filter((view) => view.end?.visible);
     shown.sort((a, b) => a.marker.position.x - b.marker.position.x || a.marker.position.z - b.marker.position.z);
     shown.forEach(function (view, index) {
       const marker = view.marker.position;
@@ -465,12 +469,13 @@ function build(stage, config) {
     // A device opens on a double click, so a single click keeps its more useful meaning of
     // "show me what this connects to".
     open(target, event) {
-      if (target && target.device) follow(target.device.url, event);
+      if (target?.device) follow(target.device.url, event);
     },
   });
 
   document.addEventListener('click', function (event) {
-    if (element.contains(event.target) || event.target.closest('.lens-cable') || panel.ownsClick(event.target)) return;
+    const target = /** @type {Element} */ (event.target);
+    if (element.contains(target) || target.closest('.lens-cable') || panel.ownsClick(target)) return;
     if (selection) setSelection(null);
   });
 
@@ -504,7 +509,9 @@ function build(stage, config) {
   }
 
   controlsBar.addEventListener('click', function (event) {
-    const modeButton = event.target.closest('[data-lens-mode]');
+    const modeButton = /** @type {HTMLElement | null} */ (
+      /** @type {Element} */ (event.target).closest('[data-lens-mode]')
+    );
     if (modeButton) setMode(modeButton.dataset.lensMode);
   });
 

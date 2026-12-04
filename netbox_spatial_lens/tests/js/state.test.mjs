@@ -19,7 +19,7 @@ function open(hash, links = []) {
     location,
     history: {
       state: null,
-      replaceState(state, title, url) {
+      replaceState(_state, _title, url) {
         writes.push(url);
         location.hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
       },
@@ -38,7 +38,7 @@ function open(hash, links = []) {
     lensState: window.lensState,
     writes,
     leave: () => listeners.pagehide(),
-    tick: () => pending && pending(),
+    tick: () => pending?.(),
   };
 }
 

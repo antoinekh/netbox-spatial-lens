@@ -12,6 +12,7 @@
 - **CI:** lints with ruff 0.17.6 through `make lint`, which also checks `dev/`, `testing/` and `.github/scripts/`.
 - **CI:** ruff checks more rules: Django, timezone-aware datetimes and logging.
 - **CI:** the script tests run with Node's own test runner, through `make test-js`, and check that every script parses.
+- **CI:** the scripts are linted and format-checked with Biome and type-checked from their JSDoc types with TypeScript, through `make js-lint` and `make js-types`.
 
 ### Fixed
 

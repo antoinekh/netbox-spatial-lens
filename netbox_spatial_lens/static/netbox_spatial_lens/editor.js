@@ -12,15 +12,15 @@
   'use strict';
 
   const config = JSON.parse(document.getElementById('lens-editor-config').textContent);
-  const svg = document.querySelector('.lens-floor');
+  const svg = /** @type {SVGSVGElement} */ (document.querySelector('.lens-floor'));
   if (!svg) return;
 
   svg.classList.add('lens-floor--editing');
 
   const status = document.querySelector('[data-lens-status]');
-  const saveButton = document.querySelector('[data-lens-save]');
-  const removeButton = document.querySelector('[data-lens-remove]');
-  const rotateButtons = document.querySelectorAll('[data-lens-rotate]');
+  const saveButton = /** @type {HTMLButtonElement} */ (document.querySelector('[data-lens-save]'));
+  const removeButton = /** @type {HTMLButtonElement} */ (document.querySelector('[data-lens-remove]'));
+  const rotateButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-lens-rotate]'));
   const unplacedPanel = document.querySelector('[data-lens-unplaced]');
 
   const floorWidth = parseFloat(svg.dataset.width);
@@ -37,6 +37,7 @@
   // What a press on the plan does: select and drag a rack, put down the rack picked from the
   // panel, or work on the background layer being calibrated.
   const MODE = Object.freeze({ IDLE: 'idle', PLACING: 'placing', CALIBRATING: 'calibrating' });
+  /** @type {typeof MODE[keyof typeof MODE]} */
   let mode = MODE.IDLE;
   let pendingRack = null; // the rack picked from the panel, while placing
 
@@ -50,8 +51,8 @@
 
   const racksLayer = svg.querySelector('.lens-racks');
   const position = document.querySelector('[data-lens-position]');
-  const undoButton = document.querySelector('[data-lens-undo]');
-  const redoButton = document.querySelector('[data-lens-redo]');
+  const undoButton = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-lens-undo]'));
+  const redoButton = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-lens-redo]'));
 
   // Every rack drawn and every panel row made in this session, by rack id, on the page or off
   // it: undo puts back the element that was taken away, not a copy of it.
@@ -250,7 +251,9 @@
     // on the server yet. A saved one needs the delete permission.
     const removable = selected && (config.canDelete || pending.get(selected.dataset.rackId) === INTENT.CREATE);
     removeButton.disabled = saving || !removable;
-    rotateButtons.forEach((b) => { b.disabled = saving || !hasSelection; });
+    rotateButtons.forEach((b) => {
+      b.disabled = saving || !hasSelection;
+    });
     saveButton.disabled = saving || changes === 0;
     if (undoButton) undoButton.disabled = saving || undone.length === 0;
     if (redoButton) redoButton.disabled = saving || redone.length === 0;
@@ -282,7 +285,7 @@
       parts.forEach((part) => part.claims(event));
       return;
     }
-    const node = event.target.closest('.lens-rack');
+    const node = /** @type {Element} */ (event.target).closest('.lens-rack');
     if (!node) {
       if (mode === MODE.PLACING) placeRack(event);
       return;
@@ -385,7 +388,7 @@
   }
 
   unplacedPanel.addEventListener('click', function (event) {
-    const item = event.target.closest('[data-lens-rack]');
+    const item = /** @type {Element} */ (event.target).closest('[data-lens-rack]');
     if (!item || !editable()) return;
     // Placing a rack is a create, unless it was taken off in this session and goes back down.
     if (!config.canAdd && pending.get(item.dataset.lensRack) !== INTENT.DELETE) {
@@ -468,8 +471,8 @@
       'text-anchor': 'middle',
     });
     // The size every other name on this plan is drawn at, so the new rack matches its neighbours.
-    const sibling = svg.querySelector('.lens-rack-label');
-    if (sibling && sibling.style.fontSize) label.style.fontSize = sibling.style.fontSize;
+    const sibling = /** @type {SVGElement | null} */ (svg.querySelector('.lens-rack-label'));
+    if (sibling?.style.fontSize) label.style.fontSize = sibling.style.fontSize;
     label.textContent = name;
     group.appendChild(label);
     rackNodes.set(rackId, group);
@@ -489,7 +492,8 @@
   const NUDGE_RUN = 800;
 
   document.addEventListener('keydown', function (event) {
-    const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]');
+    const typing =
+      event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]');
     if (typing || !editable()) return;
 
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
@@ -529,7 +533,7 @@
   /* NetBox sets CSRF_COOKIE_HTTPONLY, so document.cookie cannot see the token and the write
      comes back 403 "CSRF Failed". The hidden input Django renders is the readable copy. */
   function csrfToken() {
-    const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    const input = /** @type {HTMLInputElement | null} */ (document.querySelector('input[name="csrfmiddlewaretoken"]'));
     return input ? input.value : '';
   }
 
@@ -617,7 +621,10 @@
 
     if (failures.length) {
       console.error('netbox-spatial-lens could not save:', failures);
-      return { text: `${failures.length} change${failures.length === 1 ? '' : 's'} failed. See the console.`, failed: true };
+      return {
+        text: `${failures.length} change${failures.length === 1 ? '' : 's'} failed. See the console.`,
+        failed: true,
+      };
     }
     return { text: 'Saved', failed: false };
   }

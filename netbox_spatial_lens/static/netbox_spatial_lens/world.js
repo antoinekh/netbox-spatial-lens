@@ -12,10 +12,10 @@
 (function () {
   'use strict';
 
-  const mapEl = document.querySelector('[data-lens-map]');
+  const mapEl = /** @type {HTMLElement} */ (document.querySelector('[data-lens-map]'));
   if (!mapEl) return;
 
-  const message = document.querySelector('[data-lens-map-message]');
+  const message = /** @type {HTMLElement} */ (document.querySelector('[data-lens-map-message]'));
   const config = JSON.parse(document.getElementById('lens-map-config').textContent);
   // Handed down from palette.py, so the map, the legend and the server agree. The dark theme has
   // its own label and highlight colours, because its ground is dark.
@@ -72,7 +72,7 @@
       new window.maplibregl.LngLatBounds([nodes[0].lon, nodes[0].lat], [nodes[0].lon, nodes[0].lat])
     );
     // The legends float over the right of the map, so the points are fitted to what is left of it.
-    const legends = document.querySelector('[data-lens-legends]');
+    const legends = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-legends]'));
     const covered = legends && mapEl.clientWidth > legends.offsetWidth * 3 ? legends.offsetWidth + 24 : 0;
     map.fitBounds(box, {
       padding: { top: 60, bottom: 60, left: 60, right: 60 + covered },
@@ -107,7 +107,7 @@
    * `dim` and `lit` for them to read. Setting a flag on a feature is also far cheaper than
    * rebuilding a source, which is what a naive filter would do on every click. */
   function paint(kind, key, state) {
-    if (!map || !map.getSource('estate')) return;
+    if (!map?.getSource('estate')) return;
     const id = (kind === 'sites' ? siteIds : linkIds).get(key);
     if (id === undefined) return;
     map.setFeatureState({ source: 'estate', id: id }, state);
@@ -202,7 +202,8 @@
    * they had just done: a band lost the status line it had written, and ticking a single site in a
    * finder selected it and then cleared the selection in the same click, so it never traced. */
   document.addEventListener('click', function (event) {
-    if (!event.target.closest('.lens-map, .lens-legend, [data-lens-finder]')) setSelection(null);
+    if (!(/** @type {Element} */ (event.target).closest('.lens-map, .lens-legend, [data-lens-finder]')))
+      setSelection(null);
   });
 
   document.addEventListener('lens:filter', function (event) {
@@ -245,8 +246,8 @@
     }
   });
 
-  const legends = document.querySelector('[data-lens-legends]');
-  const legendsToggle = document.querySelector('[data-lens-legends-toggle]');
+  const legends = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-legends]'));
+  const legendsToggle = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-legends-toggle]'));
   if (legends && legendsToggle) {
     legendsToggle.addEventListener('click', function () {
       const collapsed = legends.classList.toggle('is-collapsed');
@@ -345,6 +346,7 @@
    * that finishes first: the promise then never settles and the page waits for a map that has
    * already arrived. The timeout covers the other end, a host that accepts the connection and
    * never answers, so a slow network ends in a message instead of a page that waits for ever. */
+  /** @returns {Promise<void>} */
   function loadAsset(tag, url, attrs) {
     return new Promise(function (resolve, reject) {
       const el = document.createElement(tag);
@@ -369,10 +371,7 @@
   }
 
   function isDark() {
-    return (
-      document.documentElement.dataset.bsTheme === 'dark' ||
-      document.documentElement.classList.contains('dark')
-    );
+    return document.documentElement.dataset.bsTheme === 'dark' || document.documentElement.classList.contains('dark');
   }
 
   /* Whether this browser can draw the map at all, asked before anything is downloaded. */
@@ -380,7 +379,7 @@
     try {
       const canvas = document.createElement('canvas');
       return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
-    } catch (error) {
+    } catch {
       return false;
     }
   }
@@ -393,6 +392,7 @@
    * tile URL the basemap layer is left out and the globe is the plain ground alone. */
   function mapStyle() {
     const dark = isDark();
+    /** @type {import('maplibre-gl').StyleSpecification} */
     const style = {
       version: 8,
       projection: { type: 'globe' },
@@ -631,18 +631,16 @@
 
   /* A failure the reader can act on, with the words to show them. Anything else thrown on the
    * way is a failure of the map itself, and gets the generic message. */
-  function readerError(text) {
-    const error = new Error(text);
-    error.forReader = true;
-    return error;
-  }
+  class ReaderError extends Error {}
 
   async function buildMap() {
     if (!config.mapJs) {
-      throw readerError('The world map is turned off: the map_js setting is empty.');
+      throw new ReaderError('The world map is turned off: the map_js setting is empty.');
     }
     if (!hasWebGL()) {
-      throw readerError('The world map needs WebGL, and this browser has none. Turn on hardware acceleration, or use another browser.');
+      throw new ReaderError(
+        'The world map needs WebGL, and this browser has none. Turn on hardware acceleration, or use another browser.'
+      );
     }
 
     try {
@@ -652,14 +650,17 @@
       console.warn('netbox-spatial-lens:', error.message);
     }
     if (!window.maplibregl) {
-      throw readerError(
+      throw new ReaderError(
         `The world map could not load MapLibre from ${config.mapJs}. Point the map_js and map_css settings at a copy this browser can reach.`
       );
     }
 
     const bounds = config.nodes.reduce(
       (box, node) => box.extend([node.lon, node.lat]),
-      new maplibregl.LngLatBounds([config.nodes[0].lon, config.nodes[0].lat], [config.nodes[0].lon, config.nodes[0].lat])
+      new maplibregl.LngLatBounds(
+        [config.nodes[0].lon, config.nodes[0].lat],
+        [config.nodes[0].lon, config.nodes[0].lat]
+      )
     );
 
     /* The camera is framed after the estate is on the map, never in the constructor.
@@ -681,7 +682,7 @@
 
     // A tile that 404s is not fatal, so errors are reported rather than thrown.
     map.on('error', function (event) {
-      console.warn('netbox-spatial-lens map:', (event && event.error && event.error.message) || event);
+      console.warn('netbox-spatial-lens map:', event?.error?.message || event);
     });
 
     /* The layers go on inside the `style.load` handler, not after awaiting it.
@@ -697,7 +698,7 @@
         clearTimeout(timer);
         addLayers();
         bindMapEvents();
-        resolve();
+        resolve(undefined);
       });
     });
 
@@ -718,7 +719,7 @@
         clearTimeout(timer);
         map.off('sourcedata', settle);
         map.off('idle', settle);
-        resolve();
+        resolve(undefined);
       };
       map.on('sourcedata', settle);
       map.on('idle', settle);
@@ -759,11 +760,12 @@
     // rest of this file as "the map is up" and called straight into.
     if (map) map.remove();
     map = null;
-    message.textContent = error.forReader
-      ? error.message
-      : 'The world map could not draw the estate. The browser console has the detail.';
+    message.textContent =
+      error instanceof ReaderError
+        ? error.message
+        : 'The world map could not draw the estate. The browser console has the detail.';
     message.classList.add('is-error');
     message.hidden = false;
-    if (!error.forReader) console.warn('netbox-spatial-lens could not draw the map:', error);
+    if (!(error instanceof ReaderError)) console.warn('netbox-spatial-lens could not draw the map:', error);
   });
 })();

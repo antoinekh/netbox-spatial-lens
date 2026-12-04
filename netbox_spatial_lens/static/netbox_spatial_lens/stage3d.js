@@ -63,7 +63,7 @@ function hasWebGL() {
   try {
     const canvas = document.createElement('canvas');
     return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
-  } catch (error) {
+  } catch {
     return false;
   }
 }
@@ -390,7 +390,14 @@ function createStage(element, lib) {
     key.position.set(boundsCentre.x + size * sun[0], max[1] + size * sun[1], boundsCentre.z + size * sun[2]);
     key.target.position.set(boundsCentre.x, 0, boundsCentre.z);
     const reach = size * 1.2;
-    Object.assign(key.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 10, far: size * 6 });
+    Object.assign(key.shadow.camera, {
+      left: -reach,
+      right: reach,
+      top: reach,
+      bottom: -reach,
+      near: 10,
+      far: size * 6,
+    });
     key.shadow.camera.updateProjectionMatrix();
 
     ground.scale.set(size * 12, size * 12, 1);
@@ -424,7 +431,11 @@ function createStage(element, lib) {
     corners.forEach(function (corner) {
       const offset = corner.clone().sub(boundsCentre);
       const towards = offset.dot(forward);
-      distance = Math.max(distance, Math.abs(offset.dot(right)) / tanH + towards, Math.abs(offset.dot(up)) / tanV + towards);
+      distance = Math.max(
+        distance,
+        Math.abs(offset.dot(right)) / tanH + towards,
+        Math.abs(offset.dot(up)) / tanV + towards
+      );
     });
     return {
       position: boundsCentre.clone().add(forward.multiplyScalar(distance * 1.08)),
@@ -454,6 +465,7 @@ function createStage(element, lib) {
   // Until the stage first has a size the camera is not the reader's: a stage hidden behind the 2D
   // plan has not applied the camera the URL asked for, and writing its stand-in would replace it.
   const FIRST_FRAME = Object.freeze({ WAITING: 'waiting', DONE: 'done' });
+  /** @type {typeof FIRST_FRAME[keyof typeof FIRST_FRAME]} */
   let firstFrame = FIRST_FRAME.WAITING;
 
   function keepCamera() {
@@ -482,7 +494,12 @@ function createStage(element, lib) {
       controls.update();
       return requestRender();
     }
-    tween = { start: performance.now(), fromPosition: camera.position.clone(), fromTarget: controls.target.clone(), to };
+    tween = {
+      start: performance.now(),
+      fromPosition: camera.position.clone(),
+      fromTarget: controls.target.clone(),
+      to,
+    };
     requestRender();
   }
 
@@ -595,7 +612,7 @@ function createStage(element, lib) {
   });
 
   renderer.domElement.addEventListener('dblclick', function (event) {
-    if (picking && picking.open) picking.open(hitAt(event.clientX, event.clientY), event);
+    if (picking?.open) picking.open(hitAt(event.clientX, event.clientY), event);
   });
 
   /* ----------------------------------------------------------------------

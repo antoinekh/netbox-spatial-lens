@@ -15,6 +15,8 @@ EXEC := $(RUN) exec -T netbox /opt/netbox/venv/bin/python /opt/netbox/netbox/man
 # Pinned so a new release cannot fail an unrelated pull request; CI runs `make lint`. Override
 # with RUFF=ruff if you have it installed.
 RUFF    ?= uvx ruff@0.17.6
+# The checks for the scripts are development tools only: `npm ci` installs them, pinned by the lockfile.
+NODE_BIN := node_modules/.bin
 SOURCES := netbox_spatial_lens dev/lens_examples dev/configuration testing .github/scripts
 
 .DEFAULT_GOAL := help
@@ -85,6 +87,18 @@ test:  ## Run the plugin test suite inside the container
 .PHONY: test-js
 test-js:  ## Run the script tests with Node's own test runner, as CI does
 	node --test 'netbox_spatial_lens/tests/js/*.test.mjs'
+
+.PHONY: js-lint
+js-lint:  ## Lint the scripts and check their format with Biome, as CI does (needs `npm ci`)
+	$(NODE_BIN)/biome ci .
+
+.PHONY: js-format
+js-format:  ## Format the scripts and apply Biome's safe fixes
+	$(NODE_BIN)/biome check --write .
+
+.PHONY: js-types
+js-types:  ## Type-check the scripts with tsc, as CI does (needs `npm ci`)
+	$(NODE_BIN)/tsc -p jsconfig.json
 
 .PHONY: shell
 shell:  ## Django shell

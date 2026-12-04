@@ -98,9 +98,14 @@ make test        # the whole suite, inside the container
 make test-js     # the script tests, with Node's own test runner (Node 22 or later)
 make lint        # ruff check and format --diff, as CI does
 make format      # apply ruff fixes
+make js-lint     # Biome: lint the scripts and check their format, as CI does
+make js-types    # tsc: type-check the scripts from their JSDoc types, as CI does
+make js-format   # apply Biome's format and safe fixes
 ```
 
 A rule that lives only in a script, such as what `state.js` carries on a link, is tested in `tests/js/` against a stand-in page, without a browser and without an npm dependency.
+
+The scripts are served as they are written: there is no build step, and nobody needs Node to install or change the plugin. Node is only a tool for the checks. `npm ci` installs Biome, TypeScript, the Three.js and MapLibre types and the schema tools at the versions `package-lock.json` pins; `@types/three` and `maplibre-gl` follow the versions the `three_base` and `map_js` defaults load, so change them together. TypeScript checks the plain JavaScript through `jsconfig.json`, whose `paths` mirror the page's import map; `types/globals.d.ts` declares what the scripts share through `window` and the `lens:filter` and `lens:finder` events.
 
 The suite reuses its database between runs. A test that changes a migration needs it dropped: `make demo-data`.
 
@@ -117,7 +122,7 @@ Three GitHub Actions workflows live in `.github/workflows/`:
 | Workflow | Runs on | Does |
 |---|---|---|
 | `lint.yaml` | every pull request and push to `master` | `make lint`: `ruff check` and `ruff format --diff` |
-| `tests.yaml` | every pull request and push to `master` | the suite on NetBox 4.7.0 with Python 3.12, 3.13 and 3.14, and once more on 3.12 with netbox-branching, against PostgreSQL 17 and Redis 7; also fails on a missing migration; and `make test-js` on Node 24 |
+| `tests.yaml` | every pull request and push to `master` | the suite on NetBox 4.7.0 with Python 3.12, 3.13 and 3.14, and once more on 3.12 with netbox-branching, against PostgreSQL 17 and Redis 7; also fails on a missing migration; and, on Node 24, `make js-lint`, `make js-types` and `make test-js` |
 | `release.yaml` | a published GitHub release, or by hand | builds the wheel and sdist, runs `twine check`, and publishes to PyPI; a manual run only builds and checks |
 
 The tests job configures NetBox with `testing/configuration.py`. `LENS_BRANCHING=true` adds netbox-branching to it.

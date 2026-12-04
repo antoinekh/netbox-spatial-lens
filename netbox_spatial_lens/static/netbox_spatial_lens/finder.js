@@ -18,7 +18,7 @@
 (function () {
   'use strict';
 
-  const finders = document.querySelectorAll('[data-lens-finder]');
+  const finders = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-lens-finder]'));
   if (!finders.length) return;
 
   // group -> Set of picked ids, as strings. Empty means "all of them", never "none".
@@ -66,7 +66,7 @@
     finder.classList.toggle('is-picking', Boolean(chosen.size));
 
     summarise(finder);
-    finder.querySelector('[data-lens-finder-clear]').hidden = !chosen.size;
+    /** @type {HTMLElement} */ (finder.querySelector('[data-lens-finder-clear]')).hidden = !chosen.size;
 
     if (window.lensState) window.lensState.set(`pick-${group}`, [...chosen]);
 
@@ -116,7 +116,7 @@
   function closeFinders(except) {
     finders.forEach(function (finder) {
       if (finder === except) return;
-      finder.querySelector('[data-lens-finder-panel]').hidden = true;
+      /** @type {HTMLElement} */ (finder.querySelector('[data-lens-finder-panel]')).hidden = true;
       finder.querySelector('[data-lens-finder-toggle]').setAttribute('aria-expanded', 'false');
     });
   }
@@ -124,8 +124,8 @@
   finders.forEach(function (finder) {
     const group = finder.dataset.lensFinder;
     const toggle = finder.querySelector('[data-lens-finder-toggle]');
-    const panel = finder.querySelector('[data-lens-finder-panel]');
-    const search = finder.querySelector('[data-lens-finder-search]');
+    const panel = /** @type {HTMLElement} */ (finder.querySelector('[data-lens-finder-panel]'));
+    const search = /** @type {HTMLInputElement} */ (finder.querySelector('[data-lens-finder-search]'));
     picked.set(group, new Set());
 
     toggle.addEventListener('click', function () {
@@ -143,8 +143,9 @@
     search.addEventListener('input', () => filterRows(finder, search.value));
 
     finder.addEventListener('click', function (event) {
-      if (event.target.closest('.lens-cable__open')) return; // a real link; let it navigate
-      const row = event.target.closest('[data-lens-pick]');
+      const target = /** @type {Element} */ (event.target);
+      if (target.closest('.lens-cable__open')) return; // a real link; let it navigate
+      const row = target.closest('[data-lens-pick]');
       if (!row) return;
       const id = row.dataset.lensPick;
       const chosen = picked.get(group);
@@ -155,7 +156,7 @@
 
     finder.addEventListener('keydown', function (event) {
       if (event.key !== 'Enter' && event.key !== ' ') return;
-      const row = event.target.closest('[data-lens-pick]');
+      const row = /** @type {HTMLElement | null} */ (/** @type {Element} */ (event.target).closest('[data-lens-pick]'));
       if (!row) return;
       event.preventDefault();
       row.click();
@@ -169,7 +170,7 @@
 
   // Clicking away puts the lists back. They are a way to reach the drawing, not a place to stay.
   document.addEventListener('click', function (event) {
-    if (!event.target.closest('[data-lens-finder]')) closeFinders(null);
+    if (!(/** @type {Element} */ (event.target).closest('[data-lens-finder]'))) closeFinders(null);
   });
 
   // Escape clears here as it does everywhere else in the lens: the lists close and every tick
@@ -203,7 +204,7 @@
     picked: (group) => picked.get(group) || new Set(),
     inFocus: function (group, id) {
       const chosen = picked.get(group);
-      return !chosen || !chosen.size || chosen.has(String(id));
+      return !chosen?.size || chosen.has(String(id));
     },
   };
 })();

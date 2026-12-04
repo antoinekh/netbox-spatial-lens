@@ -16,7 +16,7 @@
  */
 
 import { chassisMaterial, drawCabinet, drawDevice } from 'lens/cabinet3d';
-import { CABINET_FINISH, PICK_LAYER, follow, isDark, openStage } from 'lens/stage3d';
+import { CABINET_FINISH, follow, isDark, openStage, PICK_LAYER } from 'lens/stage3d';
 
 const element = document.querySelector('[data-lens-3d]');
 const configNode = document.getElementById('lens-floor3d-config');
@@ -103,7 +103,10 @@ function build(stage, config) {
   scene.add(new THREE.LineSegments(gridGeometry, gridMaterial));
 
   const edgeMaterial = new THREE.LineBasicMaterial({ transparent: true });
-  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(room.width, 20, room.depth)), edgeMaterial);
+  const edge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(room.width, 20, room.depth)),
+    edgeMaterial
+  );
   edge.position.copy(slab.position);
   scene.add(edge);
 
@@ -217,7 +220,9 @@ function build(stage, config) {
     outline.position.y = h / 2;
     group.add(outline);
 
-    const name = stage.label(rack.gauge ? `${rack.name} · ${rack.gauge}` : rack.name, 'lens-3d__name', { spaced: true });
+    const name = stage.label(rack.gauge ? `${rack.name} · ${rack.gauge}` : rack.name, 'lens-3d__name', {
+      spaced: true,
+    });
     name.position.set(rack.x, h + 60, rack.z);
     name.center.set(0.5, 1);
     scene.add(name);
@@ -301,7 +306,9 @@ function build(stage, config) {
     display = next;
     if (window.lensState) window.lensState.set('racks', next === DISPLAY.DEVICES ? [DISPLAY.DEVICES] : []);
     if (next === DISPLAY.CABINETS) return showRacks();
-    const button = rackSwitch.querySelector(`[data-lens-rack-display="${DISPLAY.DEVICES}"]`);
+    const button = /** @type {HTMLButtonElement} */ (
+      rackSwitch.querySelector(`[data-lens-rack-display="${DISPLAY.DEVICES}"]`)
+    );
     button.disabled = true;
     loadDevices()
       .then(function () {
@@ -318,7 +325,9 @@ function build(stage, config) {
   }
 
   rackSwitch.addEventListener('click', function (event) {
-    const button = event.target.closest('[data-lens-rack-display]');
+    const button = /** @type {HTMLElement | null} */ (
+      /** @type {Element} */ (event.target).closest('[data-lens-rack-display]')
+    );
     if (button) setDisplay(button.dataset.lensRackDisplay);
   });
 
@@ -341,7 +350,10 @@ function build(stage, config) {
     // the floor, and the copy is the louder of the two.
     const mesh = new THREE.Mesh(new THREE.TubeGeometry(path, segments, radius, 10, false), material);
     scene.add(mesh);
-    const pick = new THREE.Mesh(new THREE.TubeGeometry(path, Math.ceil(segments / 3), Math.max(radius, MIN_PICK_RADIUS), 6, false), pickMaterial);
+    const pick = new THREE.Mesh(
+      new THREE.TubeGeometry(path, Math.ceil(segments / 3), Math.max(radius, MIN_PICK_RADIUS), 6, false),
+      pickMaterial
+    );
     pick.layers.set(PICK_LAYER);
     scene.add(pick);
     return { mesh, material, pick };
@@ -403,7 +415,7 @@ function build(stage, config) {
     const inFocus = new Set();
 
     // Hovering a device lights the rack it is in, as hovering the rack does.
-    const hoveredRack = hovered && hovered.box ? hovered.rack : hovered;
+    const hoveredRack = hovered?.box ? hovered.rack : hovered;
     rackViews.forEach(function (view) {
       const kept = rackInFocus(view.rack, bands);
       if (kept) inFocus.add(view.rack.id);
@@ -423,7 +435,7 @@ function build(stage, config) {
     // filter takes its cabling with it. Hidden rather than faded, because cabling to the same
     // place off the floor ends on the same corner of the room, and six faded tubes drawn on one
     // path stack back up to a solid one.
-    const hoveredRackId = hoveredRack && hoveredRack.rack ? hoveredRack.rack.id : null;
+    const hoveredRackId = hoveredRack?.rack ? hoveredRack.rack.id : null;
     runViews.concat(exitViews).forEach(function (view) {
       const kept = view.rackIds.every((id) => inFocus.has(id));
       view.meshes.concat(view.pickables).forEach((mesh) => (mesh.visible = kept));
@@ -473,9 +485,9 @@ function build(stage, config) {
     hover: apply,
     // A rack leads inside it, as it does on the plan; an exit leads to what it reaches.
     click(target, event) {
-      if (target && target.box) follow(target.rack.rack.url, event);
-      else if (target && target.rack) follow(target.rack.url, event);
-      else if (target && target.exit) follow(target.exit.url, event);
+      if (target?.box) follow(target.rack.rack.url, event);
+      else if (target?.rack) follow(target.rack.url, event);
+      else if (target?.exit) follow(target.exit.url, event);
     },
   });
 

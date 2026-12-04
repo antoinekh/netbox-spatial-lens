@@ -5,3 +5,4 @@ build/
 dist/
 .venv/
 .ruff_cache/
+node_modules/

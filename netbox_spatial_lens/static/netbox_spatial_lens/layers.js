@@ -23,10 +23,11 @@
   // Presses closer together than this, in milliseconds, are one step to undo.
   const RUN = 800;
   const unitCm = parseFloat(panel.dataset.unitCm);
-  const unit = panel.dataset.unit;
 
   const images = new Map();
-  svg.querySelectorAll('.lens-layers image[data-layer-id]').forEach((image) => images.set(image.dataset.layerId, image));
+  svg
+    .querySelectorAll('.lens-layers image[data-layer-id]')
+    .forEach((image) => images.set(image.dataset.layerId, image));
   const rows = new Map();
   panel.querySelectorAll('[data-lens-layer]').forEach((row) => rows.set(row.dataset.lensLayer, row));
 
@@ -44,6 +45,7 @@
     [SCALE.SECOND]: 'Click the second point',
     [SCALE.DISTANCE]: '',
   });
+  /** @type {typeof SCALE[keyof typeof SCALE]} */
   let scaleStep = SCALE.OFF;
   let scalePoints = [];
   let lastRun = { key: null, at: 0 };
@@ -81,8 +83,8 @@
   ].map(function ([sx, sy]) {
     const handle = document.createElementNS(SVG_NS, 'circle');
     handle.setAttribute('class', 'lens-calibration__handle');
-    handle.dataset.sx = sx;
-    handle.dataset.sy = sy;
+    handle.dataset.sx = String(sx);
+    handle.dataset.sy = String(sy);
     frame.appendChild(handle);
     return handle;
   });
@@ -118,16 +120,16 @@
     const height = number(calibrating, 'height');
     const at = centre(calibrating);
     frame.setAttribute('transform', `translate(${at.x} ${at.y}) rotate(${number(calibrating, 'rotation')})`);
-    outline.setAttribute('x', -width / 2);
-    outline.setAttribute('y', -height / 2);
-    outline.setAttribute('width', width);
-    outline.setAttribute('height', height);
-    outline.style.strokeWidth = 1.5 * perPixel;
+    outline.setAttribute('x', String(-width / 2));
+    outline.setAttribute('y', String(-height / 2));
+    outline.setAttribute('width', String(width));
+    outline.setAttribute('height', String(height));
+    outline.style.strokeWidth = String(1.5 * perPixel);
     handles.forEach(function (handle) {
-      handle.setAttribute('cx', (handle.dataset.sx * width) / 2);
-      handle.setAttribute('cy', (handle.dataset.sy * height) / 2);
-      handle.setAttribute('r', 6 * perPixel);
-      handle.style.strokeWidth = 1.5 * perPixel;
+      handle.setAttribute('cx', String((Number(handle.dataset.sx) * width) / 2));
+      handle.setAttribute('cy', String((Number(handle.dataset.sy) * height) / 2));
+      handle.setAttribute('r', String(6 * perPixel));
+      handle.style.strokeWidth = String(1.5 * perPixel);
     });
 
     measure.replaceChildren();
@@ -135,7 +137,7 @@
       const dot = document.createElementNS(SVG_NS, 'circle');
       dot.setAttribute('cx', point.x);
       dot.setAttribute('cy', point.y);
-      dot.setAttribute('r', 4 * perPixel);
+      dot.setAttribute('r', String(4 * perPixel));
       measure.appendChild(dot);
     });
     if (scalePoints.length === 2) {
@@ -144,7 +146,7 @@
       line.setAttribute('y1', scalePoints[0].y);
       line.setAttribute('x2', scalePoints[1].x);
       line.setAttribute('y2', scalePoints[1].y);
-      line.style.strokeWidth = 2 * perPixel;
+      line.style.strokeWidth = String(2 * perPixel);
       measure.appendChild(line);
     }
     if (!frame.isConnected) svg.append(frame, measure);
@@ -309,7 +311,11 @@
     if (!drag.moved) begin();
     drag.moved = true;
     if (drag.anchor) {
-      const pulled = turn({ x: point.x - drag.anchor.x, y: point.y - drag.anchor.y }, number(calibrating, 'rotation'), -1);
+      const pulled = turn(
+        { x: point.x - drag.anchor.x, y: point.y - drag.anchor.y },
+        number(calibrating, 'rotation'),
+        -1
+      );
       const ratio = number(calibrating, 'width') / number(calibrating, 'height');
       const width = Math.max(Math.abs(pulled.x), Math.abs(pulled.y) * ratio, SMALLEST);
       resize(calibrating, drag.anchor, width, { x: drag.sx / 2, y: drag.sy / 2 });
@@ -337,7 +343,8 @@
 
   document.addEventListener('keydown', function (event) {
     if (!calibrating) return;
-    const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]');
+    const typing =
+      event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]');
     if (event.key === 'Escape') {
       if (scaleStep !== SCALE.OFF) return setScaleStep(SCALE.OFF);
       return calibrate(null);
@@ -388,29 +395,31 @@
   }
 
   panel.addEventListener('click', function (event) {
-    const row = event.target.closest('[data-lens-layer]');
+    const target = /** @type {Element} */ (event.target);
+    const row = target.closest('[data-lens-layer]');
     if (!row || !editor.editable()) return;
     const image = images.get(row.dataset.lensLayer);
-    if (event.target.closest('[data-lens-layer-calibrate]')) return calibrate(image === calibrating ? null : image);
-    if (event.target.closest('[data-lens-layer-up]')) return reorder(row, -1);
-    if (event.target.closest('[data-lens-layer-down]')) return reorder(row, 1);
-    if (event.target.closest('[data-lens-layer-scale]')) return setScaleStep(SCALE.FIRST);
+    if (target.closest('[data-lens-layer-calibrate]')) return calibrate(image === calibrating ? null : image);
+    if (target.closest('[data-lens-layer-up]')) return reorder(row, -1);
+    if (target.closest('[data-lens-layer-down]')) return reorder(row, 1);
+    if (target.closest('[data-lens-layer-scale]')) return setScaleStep(SCALE.FIRST);
   });
 
   panel.addEventListener('input', function (event) {
-    const row = event.target.closest('[data-lens-layer]');
+    const control = /** @type {HTMLInputElement} */ (event.target);
+    const row = control.closest('[data-lens-layer]');
     if (!row) return;
     const image = images.get(row.dataset.lensLayer);
     // While the layout is written, the control goes back to the value the layer holds.
     if (!editor.editable()) return apply(image);
-    if (event.target.matches('[data-lens-layer-enabled]')) {
+    if (control.matches('[data-lens-layer-enabled]')) {
       begin();
-      image.dataset.enabled = String(event.target.checked);
-    } else if (event.target.matches('[data-lens-layer-opacity]')) {
+      image.dataset.enabled = String(control.checked);
+    } else if (control.matches('[data-lens-layer-opacity]')) {
       begin(`opacity-${row.dataset.lensLayer}`);
-      image.dataset.opacity = event.target.value;
-    } else if (event.target.matches('[data-lens-layer-rotation]')) {
-      const degrees = parseFloat(event.target.value);
+      image.dataset.opacity = control.value;
+    } else if (control.matches('[data-lens-layer-rotation]')) {
+      const degrees = parseFloat(control.value);
       if (Number.isNaN(degrees)) return;
       begin(`rotation-${row.dataset.lensLayer}`);
       // Kept in [0, 360) because the model validates that range.
@@ -422,7 +431,7 @@
   });
 
   panel.addEventListener('submit', function (event) {
-    const form = event.target.closest('[data-lens-layer-scale-form]');
+    const form = /** @type {Element} */ (event.target).closest('[data-lens-layer-scale-form]');
     if (!form) return;
     event.preventDefault();
     if (!editor.editable()) return;
