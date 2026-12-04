@@ -14,6 +14,10 @@ How the views behave alike, so a reader who learns one view can use the others. 
 | Holds Ctrl or Cmd while clicking something that opens a page | The page opens in a new tab, as a link does. A click that selects still only selects. | Every view |
 | Clicks an empty spot, clicks outside the drawing, or presses Escape | The selection clears. In the rack view, Escape also clears the find box. | World map, rack view |
 
+## What a page keeps
+
+A reload and a link copied from the address bar open a drawing as the reader left it, and so does another colouring picked from a toolbar whose links carry the hash. What the reader has narrowed it to lives in the URL hash: the picked bands, the ticked finders, the find box, 2D or 3D, the names, the camera in 3D (a preset by its name, a view turned by hand by where the camera stands) and the zoom of the 2D plan. A new script that holds such a choice keeps it there too, through `window.lensState`.
+
 ## Words
 
 - A link that leaves the drawing says "Open the" and the object: "Open the circuit", "Open the device".

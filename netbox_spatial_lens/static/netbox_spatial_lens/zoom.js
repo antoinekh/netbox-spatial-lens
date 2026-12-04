@@ -19,6 +19,9 @@
   const STEP = 1.4;
   // Pixels a pointer must travel before a press becomes a drag rather than a click.
   const DRAG_THRESHOLD = 4;
+  // The key of the URL hash the zoom is kept under, and how long the plan is still before it is.
+  const ZOOM_KEY = 'zoom';
+  const ZOOM_SETTLE = 250;
 
   document.querySelectorAll('svg[data-lens-zoomable]').forEach(setup);
 
@@ -30,15 +33,30 @@
     const home = { x: base.x, y: base.y, w: base.width, h: base.height };
     let view = { ...home };
 
+    /* The zoom, kept in the URL hash with the rest of what the reader has narrowed the plan to, so
+       picking another colouring or reloading leaves the plan where it was. Only on a page that keeps
+       its state there: the editor does not. */
+    let settling = null;
+    function keep() {
+      if (!window.lensState) return;
+      clearTimeout(settling);
+      settling = setTimeout(function () {
+        const zoomed = view.w < home.w - 1e-6;
+        window.lensState.set(ZOOM_KEY, zoomed ? [[view.x, view.y, view.w].map((v) => Math.round(v)).join(',')] : []);
+      }, ZOOM_SETTLE);
+    }
+
     function fit() {
       view = { ...home };
       svg.setAttribute('viewBox', original);
       svg.classList.remove('is-zoomed');
+      keep();
     }
 
     function render() {
       svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
       svg.classList.toggle('is-zoomed', view.w < home.w - 1e-6);
+      keep();
     }
 
     /* Keep the view inside the room's own box: zoomed in, it can move but not leave the plan. */
@@ -64,6 +82,12 @@
       point.x = event.clientX;
       point.y = event.clientY;
       return point.matrixTransform(matrix || svg.getScreenCTM().inverse());
+    }
+
+    // The zoom the URL asks for, kept inside the plan as any other zoom is.
+    const kept = (window.lensState ? window.lensState.get(ZOOM_KEY)[0] || '' : '').split(',').map(Number);
+    if (kept.length === 3 && kept.every(Number.isFinite) && kept[2] > 0) {
+      place(kept[0], kept[1], Math.min(Math.max(kept[2], home.w / MAX_ZOOM), home.w));
     }
 
     const controls = svg.closest('.lens-plan')?.querySelector('[data-lens-zoom-controls]');
