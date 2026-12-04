@@ -270,12 +270,15 @@
   svg.addEventListener('dblclick', function (event) {
     if (!selected || !editor.editable()) return;
     const corners = cornersOf(selected);
-    const handle = event.target.closest('.lens-area-handle');
+    // The press captured the pointer, so the browser sends the double click to the plan itself;
+    // what lies under the pointer is asked of the document instead.
+    const under = document.elementFromPoint(event.clientX, event.clientY);
+    const handle = under && under.closest('.lens-area-handle');
     if (handle) {
       if (corners.length <= 3) return;
       editor.checkpoint();
       corners.splice(Number(handle.dataset.corner), 1);
-    } else if (event.target.closest('.lens-area') === selected) {
+    } else if (under && under.closest('.lens-area') === selected) {
       const point = editor.toRoom(event);
       editor.checkpoint();
       corners.splice(nearestEdge(corners, point) + 1, 0, [clampX(point.x), clampY(point.y)]);

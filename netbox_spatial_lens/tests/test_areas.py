@@ -51,6 +51,22 @@ class RectangleOutlineTest(SimpleTestCase):
         self.assertEqual(rectangle_outline(10, 20, 30, 40), [[10, 20], [40, 20], [40, 60], [10, 60]])
 
 
+class AreaEditorScriptTest(SimpleTestCase):
+    """The editor's handling of an area, which the suite cannot run, read off the script."""
+
+    def test_a_double_click_finds_the_area_under_the_pointer(self):
+        from pathlib import Path
+
+        import netbox_spatial_lens
+
+        script = (Path(netbox_spatial_lens.__file__).parent / 'static' / 'netbox_spatial_lens' / 'areas.js').read_text()
+        handler = script.split("addEventListener('dblclick'", 1)[1].split('\n  });', 1)[0]
+        # The press captured the pointer, so Chrome sends the double click to the plan itself, and
+        # its target is never the corner or the edge under the pointer.
+        self.assertNotIn('event.target', handler)
+        self.assertIn('elementFromPoint', handler)
+
+
 class SceneAreaTest(SimpleTestCase):
     """An area on the 3D floor: the same outline, colour and way in as on the plan, in millimetres."""
 
