@@ -66,13 +66,17 @@ def build_areas(floors: Sequence, colouring, racks=None, locations=None, user=No
     """
     The areas of several floors, keyed by floor id, coloured by `colouring`.
 
-    `racks` and `locations` are what the reader may see: a location they may not view is not
-    drawn, and the racks counted in an area are only those they may open. `colouring` is of the
+    `racks` and `locations` are what the reader may see, and `user` the reader: a placement or a
+    location they may not view is not drawn, and the racks counted in an area are only those they
+    may open. `colouring` is of the
     locations level, or None for areas drawn without one, as in the editor; it is handed the
     areas of one floor at a time, with the racks under each.
     """
     floors = list(floors)
     placements = LocationPlacement.objects.filter(floor__in=floors).select_related('location', 'location__tenant')
+    # The outline is the plugin's own object, and a reader may be allowed the location but not it.
+    if user is not None:
+        placements = placements.restrict(user, 'view')
     if locations is not None:
         placements = placements.filter(location__in=locations)
     placements = list(placements)

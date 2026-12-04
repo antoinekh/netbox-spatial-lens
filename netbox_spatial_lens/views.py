@@ -596,10 +596,13 @@ class WorldView(generic.ObjectListView):
         # count: a plan whose every area is hidden from them shows them nothing.
         site_plans = {}
         visible_locations = Location.objects.restrict(request.user, 'view')
+        visible_areas = LocationPlacement.objects.restrict(request.user, 'view')
         floors_seen = (
             Floor.objects.restrict(request.user, 'view')
             .select_related('location')
-            .annotate(area_count=Count('areas', filter=Q(areas__location__in=visible_locations)))
+            .annotate(
+                area_count=Count('areas', filter=Q(areas__in=visible_areas, areas__location__in=visible_locations))
+            )
             .order_by('name')
         )
         for floor in floors_seen:

@@ -107,6 +107,7 @@ class BuildAreasTest(CampusTestCase):
         hidden = make_rack(self.site, name='Hidden', location=self.room)
         user = create_test_user()
         grant(user, 'dcim.rack', constraints={'name': 'Seen'})
+        grant(user, 'netbox_spatial_lens.locationplacement')
         from dcim.models import Rack
 
         areas = build_areas([self.areal], None, racks=Rack.objects.restrict(user, 'view'), user=user)
@@ -117,8 +118,16 @@ class BuildAreasTest(CampusTestCase):
     def test_a_location_the_reader_may_not_see_is_not_drawn(self):
         user = create_test_user()
         grant(user, 'dcim.location', constraints={'name': 'Technik Center'})
+        grant(user, 'netbox_spatial_lens.locationplacement')
         areas = build_areas([self.areal], None, locations=Location.objects.restrict(user, 'view'), user=user)
         self.assertEqual([a.location.name for a in areas[self.areal.pk]], ['Technik Center'])
+
+    def test_a_placement_the_reader_may_not_view_is_not_drawn(self):
+        user = create_test_user()
+        grant(user, 'dcim.location')
+        grant(user, 'netbox_spatial_lens.locationplacement', constraints={'location__name': 'Hauptgebäude'})
+        areas = build_areas([self.areal], None, locations=Location.objects.restrict(user, 'view'), user=user)
+        self.assertEqual([a.location.name for a in areas[self.areal.pk]], ['Hauptgebäude'])
 
     def test_the_cost_does_not_grow_with_the_areas(self):
         def cost():
