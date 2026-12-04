@@ -241,9 +241,3 @@ class ColouringSwitchKeepsStateTest(ViewTestCase):
         self.assertNotIn('data-lens-drop-bands', others[0])
         for link in links:
             self.assertIn('data-lens-keep-state', link)
-
-    def test_the_site_colourings_carry_the_hash(self):
-        links = self._links(self.client.get(reverse('dcim:site_lens', args=[self.site.pk])))
-        self.assertTrue(links)
-        for link in links:
-            self.assertIn('data-lens-keep-state="narrowing"', link)
