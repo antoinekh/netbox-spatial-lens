@@ -1658,3 +1658,42 @@ a.lens-card__action:hover {
   width: 100%;
   min-width: 0;
 }
+
+/* The site and location pages file their floors by building and storey. A building is a heading
+   over its storeys, each storey a smaller one over its floors, so a site of nine buildings and
+   fifty storeys reads as a contents page rather than as one long grid. */
+.lens-index__heading {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  margin: 1.5rem 0 .75rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.lens-index__storey {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  margin: .75rem 0 .5rem;
+  padding-left: .25rem;
+  font-size: .9375rem;
+  font-weight: 600;
+  color: var(--lens-muted);
+}
+
+.lens-index__heading a,
+.lens-index__storey a {
+  color: var(--lens-text);
+  text-decoration: none;
+}
+
+.lens-index__heading a:hover,
+.lens-index__storey a:hover {
+  color: var(--lens-accent);
+  text-decoration: underline;
+}
+
+.lens-building + .lens-building {
+  border-top: 1px solid var(--lens-border);
+}

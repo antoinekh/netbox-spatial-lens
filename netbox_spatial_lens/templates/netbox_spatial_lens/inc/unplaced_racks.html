@@ -1,0 +1,19 @@
+{% comment %}
+The honesty rule: a rack that stands on no floor is named here rather than being absent from every
+plan and therefore from every tally. Takes `unplaced`.
+{% endcomment %}
+{% if unplaced %}
+  <div class="card">
+    <h2 class="card-header">
+      <span>Not on any floor</span>
+      <span class="badge text-bg-secondary">{{ unplaced|length }}</span>
+    </h2>
+    <div class="card-body">
+      <ul class="list-inline mb-0">
+        {% for rack in unplaced %}
+          <li class="list-inline-item"><a href="{% url 'dcim:rack_lens' pk=rack.pk %}">{{ rack.name }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+{% endif %}

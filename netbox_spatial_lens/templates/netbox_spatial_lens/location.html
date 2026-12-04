@@ -1,0 +1,37 @@
+{% extends 'generic/object.html' %}
+{% load static %}
+{% load lens %}
+{% load helpers %}
+
+{% block head %}
+  {{ block.super }}
+  {% include 'netbox_spatial_lens/inc/full_page_load.html' %}
+  <link rel="stylesheet" href="{% lens_static 'netbox_spatial_lens/lens.css' %}">
+  {% include 'netbox_spatial_lens/inc/palette.html' %}
+{% endblock %}
+
+{% block content %}
+{% comment %}
+The floors in one location of a site, filed like the site's own page: a building with its plans
+and its storeys from the top down, or a storey with its rooms.
+{% endcomment %}
+<div class="lens-toolbar">
+  {% include 'netbox_spatial_lens/inc/levels.html' with site=object.site trail=trail location=object %}
+  {% include 'netbox_spatial_lens/inc/rack_colourings.html' %}
+</div>
+
+{% if room_count %}
+  {% include 'netbox_spatial_lens/inc/site_index.html' %}
+{% else %}
+  <div class="card">
+    <div class="card-body text-muted">
+      No floor has been drawn for this location.
+      {% if perms.netbox_spatial_lens.add_floor %}
+        <a href="{% url 'plugins:netbox_spatial_lens:floor_add' %}?site={{ object.site.pk }}&amp;location={{ object.pk }}">Add a floor</a> to start one.
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+
+{% include 'netbox_spatial_lens/inc/unplaced_racks.html' %}
+{% endblock %}

@@ -20,7 +20,7 @@
       <div class="card-body">
 
         <div class="lens-toolbar">
-          {% include 'netbox_spatial_lens/inc/levels.html' with site=object.site floor=floor rack=object %}
+          {% include 'netbox_spatial_lens/inc/levels.html' with site=object.site trail=trail floor=floor rack=object %}
           <div class="btn-group btn-group-sm" role="group" aria-label="Colour the devices by">
             {% for o in device_colourings %}
               <a href="?colour={{ o.name }}" data-lens-keep-state data-lens-drop-bands="devices"

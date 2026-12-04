@@ -42,7 +42,7 @@ Sites on a globe, sized by rack count and coloured by **group**, **status**, **t
 
 ### The site
 
-Every room in the site as a small plan with its own figures, on a tab of NetBox's site page.
+Every room in the site as a small plan with its own figures, on a tab of NetBox's site page. The rooms are filed the way the locations are: the site's own plans first, then each building with its storeys from the top down, read from names such as `EG`, `1.OG` and `1.UG`. Each building and each storey has the same tab on its location page, and the way up names them on every floor and rack.
 
 ![The MDF site drawn as four rooms side by side, each with its rack, device, space and power figures above a thumbnail of its real floor plan](docs/images/site.png)
 
