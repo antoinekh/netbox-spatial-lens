@@ -11,6 +11,11 @@
 - **Extending:** the support example reads today's date in NetBox's time zone (`timezone.localdate()`).
 - **CI:** lints with ruff 0.17.6 through `make lint`, which also checks `dev/`, `testing/` and `.github/scripts/`.
 - **CI:** ruff checks more rules: Django, timezone-aware datetimes and logging.
+- **CI:** the script tests run with Node's own test runner, through `make test-js`.
+
+### Fixed
+
+- **Rack view and floor:** another colouring picked from the toolbar keeps the Colour face, the 2D view and the names, in a new tab too. ([#10](https://github.com/antoinekh/netbox-spatial-lens/pull/10) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 
 ## v0.7.0 (2026-11-30)
 

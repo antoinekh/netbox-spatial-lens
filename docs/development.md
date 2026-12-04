@@ -95,9 +95,12 @@ The dev stack leaves [netbox-branching](https://github.com/netboxlabs/netbox-bra
 
 ```bash
 make test        # the whole suite, inside the container
+make test-js     # the script tests, with Node's own test runner (Node 22 or later)
 make lint        # ruff check and format --diff, as CI does
 make format      # apply ruff fixes
 ```
+
+A rule that lives only in a script, such as what `state.js` carries on a link, is tested in `tests/js/` against a stand-in page, without a browser and without an npm dependency.
 
 The suite reuses its database between runs. A test that changes a migration needs it dropped: `make demo-data`.
 
@@ -114,7 +117,7 @@ Three GitHub Actions workflows live in `.github/workflows/`:
 | Workflow | Runs on | Does |
 |---|---|---|
 | `lint.yaml` | every pull request and push to `master` | `make lint`: `ruff check` and `ruff format --diff` |
-| `tests.yaml` | every pull request and push to `master` | the suite on NetBox 4.7.0 with Python 3.12, 3.13 and 3.14, and once more on 3.12 with netbox-branching, against PostgreSQL 17 and Redis 7; also fails on a missing migration |
+| `tests.yaml` | every pull request and push to `master` | the suite on NetBox 4.7.0 with Python 3.12, 3.13 and 3.14, and once more on 3.12 with netbox-branching, against PostgreSQL 17 and Redis 7; also fails on a missing migration; and `make test-js` on Node 24 |
 | `release.yaml` | a published GitHub release, or by hand | builds the wheel and sdist, runs `twine check`, and publishes to PyPI; a manual run only builds and checks |
 
 The tests job configures NetBox with `testing/configuration.py`. `LENS_BRANCHING=true` adds netbox-branching to it.

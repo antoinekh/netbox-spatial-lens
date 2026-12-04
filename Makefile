@@ -82,6 +82,10 @@ examples:  ## Fill in the custom fields the extending examples colour by (needs 
 test:  ## Run the plugin test suite inside the container
 	$(EXEC) test netbox_spatial_lens --keepdb -v 2
 
+.PHONY: test-js
+test-js:  ## Run the script tests with Node's own test runner, as CI does
+	node --test 'netbox_spatial_lens/tests/js/*.test.mjs'
+
 .PHONY: shell
 shell:  ## Django shell
 	$(RUN) exec netbox /opt/netbox/venv/bin/python /opt/netbox/netbox/manage.py shell

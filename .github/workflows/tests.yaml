@@ -148,3 +148,20 @@ jobs:
       - name: Run the test suite
         working-directory: netbox
         run: python netbox/manage.py test netbox_spatial_lens --keepdb -v 2
+
+  scripts:
+    name: Scripts on Node 24
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check out the plugin
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+
+      - name: Run the script tests
+        run: make test-js

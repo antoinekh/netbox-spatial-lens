@@ -241,11 +241,3 @@ class ColouringSwitchKeepsStateTest(ViewTestCase):
         self.assertTrue(links)
         for link in links:
             self.assertIn('data-lens-keep-state="narrowing"', link)
-
-    def test_state_js_handles_the_links(self):
-        from pathlib import Path
-
-        import netbox_spatial_lens
-
-        script = Path(netbox_spatial_lens.__file__).parent / 'static' / 'netbox_spatial_lens' / 'state.js'
-        self.assertIn('data-lens-keep-state', script.read_text())
