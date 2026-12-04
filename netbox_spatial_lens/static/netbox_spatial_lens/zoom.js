@@ -19,9 +19,8 @@
   const STEP = 1.4;
   // Pixels a pointer must travel before a press becomes a drag rather than a click.
   const DRAG_THRESHOLD = 4;
-  // The key of the URL hash the zoom is kept under, and how long the plan is still before it is.
+  // The key of the URL hash the zoom is kept under.
   const ZOOM_KEY = 'zoom';
-  const ZOOM_SETTLE = 250;
 
   document.querySelectorAll('svg[data-lens-zoomable]').forEach(setup);
 
@@ -36,14 +35,10 @@
     /* The zoom, kept in the URL hash with the rest of what the reader has narrowed the plan to, so
        picking another colouring or reloading leaves the plan where it was. Only on a page that keeps
        its state there: the editor does not. */
-    let settling = null;
     function keep() {
       if (!window.lensState) return;
-      clearTimeout(settling);
-      settling = setTimeout(function () {
-        const zoomed = view.w < home.w - 1e-6;
-        window.lensState.set(ZOOM_KEY, zoomed ? [[view.x, view.y, view.w].map((v) => Math.round(v)).join(',')] : []);
-      }, ZOOM_SETTLE);
+      const zoomed = view.w < home.w - 1e-6;
+      window.lensState.set(ZOOM_KEY, zoomed ? [[view.x, view.y, view.w].map(Math.round).join(',')] : []);
     }
 
     function fit() {
