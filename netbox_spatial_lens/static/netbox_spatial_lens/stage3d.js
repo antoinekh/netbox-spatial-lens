@@ -20,6 +20,15 @@
 const CAMERA_KEY = 'camera';
 // How long a camera move takes, in milliseconds.
 const CAMERA_MOVE = 650;
+
+/* The camera a URL asks for: one of `presets` by its name, or where the camera stands and what it
+   looks at as six numbers. Anything else is ignored, and the drawing opens on its own first view. */
+export function cameraFromUrl(kept, presets) {
+  if (!kept) return null;
+  if (Object.hasOwn(presets, kept)) return { view: kept };
+  const numbers = kept.split(',').map(Number);
+  return numbers.length === 6 && numbers.every(Number.isFinite) ? { at: numbers } : null;
+}
 // A press that moves further than this, in pixels, is a drag of the camera and not a click.
 const CLICK_TOLERANCE = 5;
 // The layer the pointer is tested against. Only pickable meshes are on it, and the camera does
@@ -485,16 +494,6 @@ function createStage(element, lib) {
 
   controls.addEventListener('change', keepCamera);
 
-  /* The camera a URL asks for: a preset's name, or six numbers. Anything else is ignored, and the
-     drawing opens on its own first view. */
-  function keptCamera() {
-    const kept = window.lensState ? window.lensState.get(CAMERA_KEY)[0] : undefined;
-    if (!kept) return null;
-    if (Object.hasOwn(views, kept)) return { view: kept };
-    const numbers = kept.split(',').map(Number);
-    return numbers.length === 6 && numbers.every(Number.isFinite) ? { at: numbers } : null;
-  }
-
   /* ----------------------------------------------------------------------
    * The pointer
    * ------------------------------------------------------------------- */
@@ -727,7 +726,7 @@ function createStage(element, lib) {
        shown from the start when `names` is true, unless the URL says otherwise. */
     start(viewDirections, view, { names = false } = {}) {
       views = Object.fromEntries(Object.entries(viewDirections).map(([name, v]) => [name, new THREE.Vector3(...v)]));
-      first = keptCamera() || { view };
+      first = cameraFromUrl(window.lensState ? window.lensState.get(CAMERA_KEY)[0] : undefined, views) || { view };
       const kept = window.lensState ? window.lensState.get('names')[0] : undefined;
       showNames = kept ? kept === 'on' : names;
       markNames();
