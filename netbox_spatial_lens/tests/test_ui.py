@@ -209,3 +209,43 @@ class TagFilterTest(ViewTestCase):
         scene_device = response.context['rack3d_config']['scene']['devices'][0]
         self.assertEqual(scene_device['filters']['device-tags'], 'edge')
         self.assertEqual(scene_device['assetTag'], 'AT-D-01')
+
+
+class ColouringSwitchKeepsStateTest(ViewTestCase):
+    """
+    A colouring is a link with a new query string, so the page loads again and drops the hash that
+    holds the reader's own narrowing (Colour face, 2D, names). The links ask state.js to carry it.
+    """
+
+    def _links(self, response):
+        html = response.content.decode()
+        return re.findall(r'<a href="\?colour=[^"]*"[^>]*>', html)
+
+    def test_the_rack_colourings_carry_the_hash(self):
+        rack = make_rack(self.site, u_height=10)
+        links = self._links(self.client.get(reverse('dcim:rack_lens', args=[rack.pk])))
+        self.assertTrue(links)
+        for link in links:
+            self.assertIn('data-lens-keep-state="narrowing"', link)
+
+    def test_the_floor_colourings_and_cable_runs_carry_the_hash(self):
+        floor = make_floor(self.site)
+        place(floor, make_rack(self.site), x=100, y=100)
+        links = self._links(self.client.get(floor.get_absolute_url()))
+        self.assertTrue(links)
+        for link in links:
+            self.assertIn('data-lens-keep-state=', link)
+
+    def test_the_site_colourings_carry_the_hash(self):
+        links = self._links(self.client.get(reverse('dcim:site_lens', args=[self.site.pk])))
+        self.assertTrue(links)
+        for link in links:
+            self.assertIn('data-lens-keep-state="narrowing"', link)
+
+    def test_state_js_handles_the_links(self):
+        from pathlib import Path
+
+        import netbox_spatial_lens
+
+        script = Path(netbox_spatial_lens.__file__).parent / 'static' / 'netbox_spatial_lens' / 'state.js'
+        self.assertIn('data-lens-keep-state', script.read_text())

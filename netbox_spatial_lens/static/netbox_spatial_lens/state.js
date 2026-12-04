@@ -20,6 +20,22 @@
   // the page is loaded again to read it. Our own writes replace the state and do not fire this.
   window.addEventListener('hashchange', () => window.location.reload());
 
+  /* A link that reloads the page with another query string (a colouring, the cable runs) would
+   * drop the hash with it, and the reader's Colour face, 2D view or names would fall back. Such a
+   * link says so with `data-lens-keep-state`: `all` carries the whole hash, `narrowing` every key
+   * but the picked bands, which are read off the old colouring and mean nothing in the new one. */
+  const BAND_KEY = /^band-/;
+
+  document.addEventListener('click', function (event) {
+    const link = event.target.closest && event.target.closest('a[data-lens-keep-state]');
+    if (!link) return;
+    const kept = new URLSearchParams();
+    params().forEach(function (value, key) {
+      if (link.dataset.lensKeepState === 'all' || !BAND_KEY.test(key)) kept.append(key, value);
+    });
+    link.hash = kept.toString();
+  });
+
   window.lensState = {
     get: function (key) {
       return params().getAll(key);

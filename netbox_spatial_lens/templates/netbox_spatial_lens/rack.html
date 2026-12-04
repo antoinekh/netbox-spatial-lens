@@ -23,7 +23,7 @@
           {% include 'netbox_spatial_lens/inc/levels.html' with site=object.site floor=floor rack=object %}
           <div class="btn-group btn-group-sm" role="group" aria-label="Colour the devices by">
             {% for o in device_colourings %}
-              <a href="?colour={{ o.name }}"
+              <a href="?colour={{ o.name }}" data-lens-keep-state="narrowing"
                  class="btn btn-outline-primary{% if device_colouring and o.name == device_colouring.name %} active{% endif %}"
                  {% if device_colouring and o.name == device_colouring.name %}aria-current="true"{% endif %}
                  title="{{ o.description }}">{{ o.label }}</a>
