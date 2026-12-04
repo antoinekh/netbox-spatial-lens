@@ -79,7 +79,12 @@ storey and the location the floor is bound to. The floor is the page's title, so
                      autocomplete="off" spellcheck="false">
             </label>
             {% include 'netbox_spatial_lens/inc/export.html' with site=object.effective_site name=object.name colouring=colouring.label %}
-            {% include 'netbox_spatial_lens/inc/help.html' with text='Click a rack or an area to go inside it. Hover one to see its detail. In 3D, drag to turn the room, right-drag to move it, scroll to zoom. In 2D, Ctrl + wheel zooms and dragging moves the plan when zoomed. The find box matches a name or an asset tag; Tags narrows to the racks with any tag you tick. Click legend bands to filter; you can pick several. Escape clears.' %}
+            {% if placed_racks %}
+              {% include 'netbox_spatial_lens/inc/help.html' with text='Click a rack or an area to go inside it. Hover one to see its detail. In 3D, drag to turn the room, right-drag to move it, scroll to zoom. In 2D, Ctrl + wheel zooms and dragging moves the plan when zoomed. The find box matches a name or an asset tag; Tags narrows to the racks with any tag you tick. Click legend bands to filter; you can pick several. Escape clears.' %}
+            {% else %}
+              {# A plan with no racks has no 3D room, so its help speaks only of the plan. #}
+              {% include 'netbox_spatial_lens/inc/help.html' with text='Click an area to go inside it. Hover one to see its detail. Ctrl + wheel zooms and dragging moves the plan when zoomed. The find box matches a name. Click legend bands to filter; you can pick several. Escape clears.' %}
+            {% endif %}
           {% endif %}
         </div>
 

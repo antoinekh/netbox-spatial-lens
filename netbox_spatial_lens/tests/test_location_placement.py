@@ -157,8 +157,9 @@ class AreaPagesTest(CampusTestCase):
         response = self.client.get(self.areal.get_absolute_url())
         self.assertContains(response, 'class="lens-area')
         self.assertContains(response, f'href="{self.section.get_absolute_url()}"')
-        # No racks, so no 3D room to switch to.
+        # No racks, so no 3D room to switch to, and the help says nothing of one.
         self.assertNotContains(response, 'data-lens-floor-view="3d"')
+        self.assertNotContains(response, 'In 3D')
 
     def test_the_editor_offers_the_buildings_not_yet_on_the_site_plan(self):
         response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.areal.pk]))
