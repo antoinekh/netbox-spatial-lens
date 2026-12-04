@@ -38,8 +38,9 @@ class LocationColouringTest(LensTestCase):
 
     def test_a_building_reads_the_space_of_all_its_storeys(self):
         readings = self.read('space', self.building, self.ground)
-        self.assertEqual(readings[self.building.pk].gauge, 10 / 60)
-        self.assertEqual(readings[self.ground.pk].gauge, 10 / 40)
+        # The gauge goes through a percentage and back, so it is compared to the last few places.
+        self.assertAlmostEqual(readings[self.building.pk].gauge, 10 / 60)
+        self.assertAlmostEqual(readings[self.ground.pk].gauge, 10 / 40)
 
     def test_a_location_with_no_racks_is_no_data_rather_than_empty(self):
         readings = self.read('space', self.empty)
