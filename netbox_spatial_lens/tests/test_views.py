@@ -402,6 +402,17 @@ class BuildingIndexTest(ViewTestCase):
         self.assertContains(response, 'Upper hall')
         self.assertNotContains(response, 'Technik Center')
 
+    def test_a_floor_bound_to_a_building_the_reader_may_not_see_does_not_name_it(self):
+        plan = bind(make_floor(self.site, name='Building plan'), self.building)
+        self.user.is_superuser = False
+        self.user.save()
+        grant(self.user, 'netbox_spatial_lens.floor', constraints={'pk': plan.pk})
+        grant(self.user, 'dcim.site')
+        grant(self.user, 'dcim.location', constraints={'name__in': ['EG', '1.OG']})
+        response = self.client.get(reverse('dcim:site_lens', args=[self.site.pk]))
+        self.assertContains(response, 'Building plan')
+        self.assertNotContains(response, 'Technik Center')
+
     def test_the_cost_does_not_grow_with_the_buildings(self):
         from dcim.models import Location
 

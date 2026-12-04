@@ -3,13 +3,13 @@ One floor as a card: its name, its figures and a thumbnail of its plan.
 
 Takes `room`, one entry of the index, and `scope`, the location the card is filed under: the
 floor's own location is named beside its name only when it is somewhere further in, such as a
-room on the storey the card is listed under.
+room on the storey the card is listed under, and only when the reader may view it.
 {% endcomment %}
 <div class="card lens-room-card">
   <h3 class="card-header">
     <a href="{{ room.floor.get_absolute_url }}">{{ room.floor.name }}</a>
-    {% if room.floor.location and room.floor.location != scope %}
-      <span class="lens-scope">{{ room.floor.location }}</span>
+    {% if room.location and room.location != scope %}
+      <span class="lens-scope">{{ room.location }}</span>
     {% endif %}
   </h3>
   <div class="card-body">

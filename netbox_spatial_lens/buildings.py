@@ -112,8 +112,9 @@ class SiteIndex:
     """
     The floors of a site, filed by building and storey.
 
-    `plans` are the floors bound to the site itself. `loose` are floors whose building the reader
-    may not see, so nothing can name where they are, and they are listed rather than dropped.
+    `plans` are the floors bound to the site itself. `loose` are floors whose location, or a
+    location above it, the reader may not see, so nothing can name where they are, and they are
+    listed rather than dropped.
     """
 
     plans: list = field(default_factory=list)
@@ -161,7 +162,8 @@ def group_floors(floors: Iterable, locations: Mapping[int, object]) -> SiteIndex
         if floor.location_id is None:
             index.plans.append(floor)
             continue
-        chain = _chain(locations.get(floor.location_id) or floor.location, locations)
+        location = locations.get(floor.location_id)
+        chain = _chain(location, locations) if location is not None else None
         if chain is None:
             index.loose.append(floor)
             continue

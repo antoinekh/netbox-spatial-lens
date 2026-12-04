@@ -156,6 +156,15 @@ class GroupFloorsTest(SimpleTestCase):
         index = group_floors([loose], locations)
         self.assertEqual(index.loose, [loose])
 
+    def test_a_floor_whose_own_location_the_reader_may_not_see_is_still_listed(self):
+        # Filed under its location, the floor would put that location's name in a heading.
+        locations = dict(self.locations)
+        del locations[self.tc.pk]
+        plan = floor(61, 'Building plan', location=self.tc)
+        index = group_floors([plan], locations)
+        self.assertEqual(index.loose, [plan])
+        self.assertEqual(index.buildings, [])
+
     @override_settings(PLUGINS_CONFIG={'netbox_spatial_lens': {'storey_custom_field': 'storey'}})
     def test_a_custom_field_puts_a_storey_where_its_name_cannot(self):
         mezzanine = location(70, 'ZW', self.tc, storey=0.5)

@@ -298,17 +298,21 @@ def location_trail(location, user) -> list:
     return list(location.get_ancestors(include_self=True).restrict(user, 'view').only('pk', 'name'))
 
 
-def _room(floor, placed) -> dict:
+def _room(floor, placed, location=None) -> dict:
     """
     One floor as a card on the site and location pages: a thumbnail of its plan and its figures.
 
     The same plan the floor page draws, so a half-empty hall looks half empty here too. A floor
     with no racks still shows its background, which is all a plan of a site or of a building has.
+
+    `location` is the floor's location if the reader may view it, and None otherwise, so the card
+    names it only then.
     """
     view = floor_viewport(floor)
     step = int(view.step / 100)
     return {
         'floor': floor,
+        'location': location,
         'view': view,
         'x_ticks': metre_ticks(floor.width_cm, step),
         'y_ticks': metre_ticks(floor.depth_cm, step),
@@ -358,7 +362,7 @@ def lens_index(request, site, within=None) -> dict:
         measure=True,
         user=request.user,
     )
-    rooms = {floor.pk: _room(floor, layouts[floor.pk]) for floor in floors}
+    rooms = {floor.pk: _room(floor, layouts[floor.pk], locations.get(floor.location_id)) for floor in floors}
     index = group_floors(floors, locations)
     # The cards, in the order the index filed the floors.
     index.plans = [rooms[floor.pk] for floor in index.plans]
