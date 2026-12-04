@@ -17,6 +17,10 @@ EXEC := $(RUN) exec -T netbox /opt/netbox/venv/bin/python /opt/netbox/netbox/man
 RUFF    ?= uvx ruff@0.17.6
 # The checks for the scripts are development tools only: `npm ci` installs them, pinned by the lockfile.
 NODE_BIN := node_modules/.bin
+# The schemas of the JSON the pages hand the scripts; common.json only holds shapes the others share.
+CONTRACTS := netbox_spatial_lens/tests/contracts
+SCHEMAS = $(filter-out %/common.json,$(wildcard $(CONTRACTS)/*.json))
+JSON2TS = $(NODE_BIN)/json2ts --cwd $(CONTRACTS) --bannerComment '/* Written by make js-contracts from $(CONTRACTS)/: change the schema, then run it. */'
 SOURCES := netbox_spatial_lens dev/lens_examples dev/configuration testing .github/scripts
 
 .DEFAULT_GOAL := help
@@ -99,6 +103,23 @@ js-format:  ## Format the scripts and apply Biome's safe fixes
 .PHONY: js-types
 js-types:  ## Type-check the scripts with tsc, as CI does (needs `npm ci`)
 	$(NODE_BIN)/tsc -p jsconfig.json
+
+.PHONY: js-contracts
+js-contracts:  ## Write types/contracts/ from the schemas of what the pages hand the scripts
+	mkdir -p types/contracts
+	for schema in $(SCHEMAS); do \
+	  $(JSON2TS) -i $$schema -o types/contracts/$$(basename $$schema .json).d.ts || exit 1; \
+	done
+
+.PHONY: js-contracts-check
+js-contracts-check:  ## Fail when types/contracts/ is not what the schemas make, as CI does
+	@for schema in $(SCHEMAS); do \
+	  $(JSON2TS) -i $$schema | diff -q - types/contracts/$$(basename $$schema .json).d.ts >/dev/null \
+	    || { echo "types/contracts/ is out of date for $$schema: run make js-contracts"; exit 1; }; \
+	done
+	@for types in types/contracts/*.d.ts; do \
+	  test -f $(CONTRACTS)/$$(basename $$types .d.ts).json || { echo "$$types has no schema: delete it"; exit 1; }; \
+	done
 
 .PHONY: shell
 shell:  ## Django shell

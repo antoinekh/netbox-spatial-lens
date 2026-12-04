@@ -10,8 +10,12 @@ PDU exercises the elevation, the cabling and the power chain; anything larger on
 failure harder to read.
 """
 
+import functools
+import json
+import re
 import types
 from importlib import import_module
+from pathlib import Path
 from unittest import mock
 
 from core.models import ObjectType
@@ -31,18 +35,22 @@ from dcim.models import (
 )
 from django.apps import apps
 from django.test import TestCase
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
 
 from netbox_spatial_lens.colouring import Level, Reading, registry
 from netbox_spatial_lens.models import Floor, RackPlacement
 
 __all__ = (
     'LensTestCase',
+    'assert_matches_schema',
     'cable',
     'extension',
     'grant',
     'make_device',
     'make_floor',
     'make_rack',
+    'page_json',
     'place',
     'power_feed',
     'read',
@@ -207,3 +215,39 @@ def extension(source: str):
         import_module=fake_import,
         module_has_submodule=lambda package, name: package is app.module,
     )
+
+
+# The schemas of the JSON the pages and the API hand to the scripts; the scripts are typed from them.
+CONTRACTS = Path(__file__).parent / 'contracts'
+
+
+@functools.cache
+def _contracts() -> Registry:
+    return Registry().with_resources(
+        (path.name, Resource.from_contents(json.loads(path.read_text()))) for path in CONTRACTS.glob('*.json')
+    )
+
+
+def assert_matches_schema(test: TestCase, name: str, payload: object) -> None:
+    """
+    Fail `test` with every place where `payload` breaks the schema `contracts/<name>.json`.
+    """
+    schema = json.loads((CONTRACTS / f'{name}.json').read_text())
+    validator = Draft202012Validator(schema, registry=_contracts())
+    errors = [
+        f'{"/".join(map(str, error.absolute_path)) or "(root)"}: {error.message}'
+        for error in validator.iter_errors(payload)
+    ]
+    if errors:
+        test.fail(f'{name} does not match its schema:\n' + '\n'.join(errors[:20]))
+
+
+def page_json(response, element_id: str) -> object:
+    """
+    The JSON a page hands its scripts in `<script id="element_id">`, parsed as a script parses it.
+    """
+    html = response.content.decode()
+    match = re.search(rf'<script[^>]*\bid="{re.escape(element_id)}"[^>]*>(.*?)</script>', html, re.S)
+    if match is None:
+        raise AssertionError(f'the page has no <script id="{element_id}">')
+    return json.loads(match.group(1))

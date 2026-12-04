@@ -170,6 +170,9 @@ jobs:
       - name: Lint and check the format
         run: make js-lint
 
+      - name: Check the contract types match their schemas
+        run: make js-contracts-check
+
       - name: Type-check
         run: make js-types
 

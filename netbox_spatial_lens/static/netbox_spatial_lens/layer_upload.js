@@ -8,6 +8,7 @@
 (function () {
   'use strict';
 
+  /** @type {import('contracts/layer_upload_config').LayerUploadConfig} */
   const config = JSON.parse(document.getElementById('lens-layer-upload-config').textContent);
   const input = /** @type {HTMLInputElement | null} */ (document.querySelector('input[type="file"][name="file"]'));
   if (!input) return;

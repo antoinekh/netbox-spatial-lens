@@ -36,6 +36,10 @@ const VIEWS = {
   angle: [0.85, 0.42, 1.1],
 };
 
+/**
+ * @param {any} stage
+ * @param {import('contracts/rack3d_config').Rack3DConfig} config
+ */
 function build(stage, config) {
   const { THREE, scene } = stage;
   const { rack, devices, cables, reservations, free } = config.scene;
@@ -536,6 +540,7 @@ function build(stage, config) {
 }
 
 if (element && panel && configNode) {
+  /** @type {import('contracts/rack3d_config').Rack3DConfig} */
   const config = JSON.parse(configNode.textContent);
   openStage(element, config, 'rack', (stage) => build(stage, config));
 }

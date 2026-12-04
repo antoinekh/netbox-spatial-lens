@@ -166,7 +166,7 @@
   function cardFor(rack) {
     let facts = [];
     try {
-      facts = JSON.parse(rack.dataset.facts || '[]');
+      facts = /** @type {import('contracts/floor3d_config').Fact[]} */ (JSON.parse(rack.dataset.facts || '[]'));
     } catch {
       facts = [];
     }

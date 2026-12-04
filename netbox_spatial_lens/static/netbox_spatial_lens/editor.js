@@ -11,6 +11,7 @@
 (function () {
   'use strict';
 
+  /** @type {import('contracts/editor_config').EditorConfig} */
   const config = JSON.parse(document.getElementById('lens-editor-config').textContent);
   const svg = /** @type {SVGSVGElement} */ (document.querySelector('.lens-floor'));
   if (!svg) return;

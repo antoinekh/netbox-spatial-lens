@@ -16,6 +16,7 @@
   if (!mapEl) return;
 
   const message = /** @type {HTMLElement} */ (document.querySelector('[data-lens-map-message]'));
+  /** @type {import('contracts/map_config').MapConfig} */
   const config = JSON.parse(document.getElementById('lens-map-config').textContent);
   // Handed down from palette.py, so the map, the legend and the server agree. The dark theme has
   // its own label and highlight colours, because its ground is dark.
@@ -449,6 +450,7 @@
   const linkIds = new Map();
   let nextFeatureId = 0;
 
+  /** @returns {import('geojson').Feature[]} */
   function siteFeatures() {
     return config.nodes.map((node) => {
       const index = nextFeatureId++;
@@ -462,6 +464,7 @@
     });
   }
 
+  /** @returns {import('geojson').Feature[]} */
   function linkFeatures() {
     return [...lines].map(([key, { link, a, z }]) => {
       const index = nextFeatureId++;

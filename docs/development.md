@@ -101,11 +101,17 @@ make format      # apply ruff fixes
 make js-lint     # Biome: lint the scripts and check their format, as CI does
 make js-types    # tsc: type-check the scripts from their JSDoc types, as CI does
 make js-format   # apply Biome's format and safe fixes
+make js-contracts        # write types/contracts/ from the contract schemas
+make js-contracts-check  # fail when types/contracts/ is out of date, as CI does
 ```
 
 A rule that lives only in a script, such as what `state.js` carries on a link, is tested in `tests/js/` against a stand-in page, without a browser and without an npm dependency.
 
-The scripts are served as they are written: there is no build step, and nobody needs Node to install or change the plugin. Node is only a tool for the checks. `npm ci` installs Biome, TypeScript, the Three.js and MapLibre types and the schema tools at the versions `package-lock.json` pins; `@types/three` and `maplibre-gl` follow the versions the `three_base` and `map_js` defaults load, so change them together. TypeScript checks the plain JavaScript through `jsconfig.json`, whose `paths` mirror the page's import map; `types/globals.d.ts` declares what the scripts share through `window` and the `lens:filter` and `lens:finder` events.
+The scripts are served as they are written: there is no build step, and nobody needs Node to install or change the plugin. Node is only a tool for the checks. `npm ci` installs Biome, TypeScript, the Three.js and MapLibre types and the schema tools at the versions `package-lock.json` pins; `@types/three` and `maplibre-gl` follow the versions the `three_base` and `map_js` defaults load, so change them together.
+
+The JSON the pages and the API hand the scripts is a contract written once, as JSON Schemas in `tests/contracts/`: the six page configs (`lens-floor3d-config`, `lens-rack3d-config`, `lens-map-config`, `lens-editor-config`, `lens-rack-config`, `lens-layer-upload-config`), the answer of `floors/<id>/devices/` and the trace. `tests/test_contracts.py` checks what Python sends against them, for a superuser and for a reader who may see only part of the estate; `make js-contracts` turns them into `types/contracts/`, which the scripts read their configs with, so `make js-types` fails when a script reads a field Python does not send. Change a config in three places: the Python that builds it, its schema, then `make js-contracts`.
+
+TypeScript checks the plain JavaScript through `jsconfig.json`, whose `paths` mirror the page's import map; `types/globals.d.ts` declares what the scripts share through `window` and the `lens:filter` and `lens:finder` events.
 
 The suite reuses its database between runs. A test that changes a migration needs it dropped: `make demo-data`.
 

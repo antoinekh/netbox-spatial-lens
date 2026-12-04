@@ -26,7 +26,9 @@
   const traceCard = /** @type {HTMLElement} */ (document.querySelector('[data-lens-trace-card]'));
   const traceBody = document.querySelector('[data-lens-trace]');
   const traceSummary = document.querySelector('[data-lens-trace-summary]');
-  const traceUrlTemplate = JSON.parse(config.textContent).traceUrl;
+  const traceUrlTemplate = /** @type {import('contracts/rack_panel_config').RackPanelConfig} */ (
+    JSON.parse(config.textContent)
+  ).traceUrl;
 
   const traceCache = new Map();
   // Only the newest request may write to the panel. Clicking along a row of ports fires
@@ -166,6 +168,7 @@
     return node.innerHTML;
   }
 
+  /** @param {import('contracts/trace').Trace} data */
   function renderTrace(data) {
     traceCard.hidden = false;
     traceSummary.textContent = data.complete ? `reaches ${data.reaches}` : 'path is incomplete';
@@ -221,7 +224,7 @@
     try {
       const response = await fetch(traceUrl(termination), { credentials: 'same-origin' });
       if (!response.ok) throw new Error(String(response.status));
-      const data = await response.json();
+      const data = /** @type {import('contracts/trace').Trace} */ (await response.json());
       traceCache.set(termination, data);
       if (token === traceToken) renderTrace(data);
     } catch (error) {

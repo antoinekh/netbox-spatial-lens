@@ -40,6 +40,10 @@ const VIEWS = {
   side: [0, 0.28, 1],
 };
 
+/**
+ * @param {any} stage
+ * @param {import('contracts/floor3d_config').Floor3DConfig} config
+ */
 function build(stage, config) {
   const { THREE, scene } = stage;
   const { room, racks, runs, exits, layers } = config.scene;
@@ -261,7 +265,7 @@ function build(stage, config) {
       devicesLoaded = fetch(config.devicesUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
         .then(function (response) {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          return response.json();
+          return /** @type {Promise<import('contracts/floor_devices').FloorDevices>} */ (response.json());
         })
         .then(function (data) {
           data.racks.forEach(function (entry) {
@@ -436,7 +440,7 @@ function build(stage, config) {
     // place off the floor ends on the same corner of the room, and six faded tubes drawn on one
     // path stack back up to a solid one.
     const hoveredRackId = hoveredRack?.rack ? hoveredRack.rack.id : null;
-    runViews.concat(exitViews).forEach(function (view) {
+    [...runViews, ...exitViews].forEach(function (view) {
       const kept = view.rackIds.every((id) => inFocus.has(id));
       view.meshes.concat(view.pickables).forEach((mesh) => (mesh.visible = kept));
       const lit = hovered === view || view.rackIds.includes(hoveredRackId);
@@ -454,7 +458,7 @@ function build(stage, config) {
   if (window.lensFloor) window.lensFloor.onSearch(apply);
   stage.onNames(apply);
 
-  const pickable = [...rackViews.map((v) => v.mesh), ...runViews.concat(exitViews).flatMap((v) => v.pickables)];
+  const pickable = [...rackViews.map((v) => v.mesh), ...[...runViews, ...exitViews].flatMap((v) => v.pickables)];
 
   stage.setPicking({
     objects: () => (display === DISPLAY.DEVICES ? pickable.concat(deviceMeshes) : pickable),
@@ -502,7 +506,7 @@ function build(stage, config) {
   let highX = room.width;
   let highZ = room.depth;
   let top = racks.reduce((high, rack) => Math.max(high, rack.height), 0);
-  runs.concat(exits).forEach(function (cabling) {
+  [...runs, ...exits].forEach(function (cabling) {
     cabling.points.forEach(function ([x, y, z]) {
       lowX = Math.min(lowX, x);
       highX = Math.max(highX, x);
@@ -522,6 +526,7 @@ function build(stage, config) {
 }
 
 if (element && configNode) {
+  /** @type {import('contracts/floor3d_config').Floor3DConfig} */
   const config = JSON.parse(configNode.textContent);
   openStage(element, config, 'floor', (stage) => build(stage, config)).then(function (drawn) {
     if (drawn || !window.lensFloor) return;

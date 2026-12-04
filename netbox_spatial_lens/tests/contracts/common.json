@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Common",
+  "description": "Shapes several contracts share.",
+  "$defs": {
+    "box": {
+      "description": "A box in millimetres: centre x, y, z, then width, height and depth.",
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 6,
+      "maxItems": 6
+    },
+    "point": {
+      "description": "A point in millimetres: x, y, z.",
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "fact": {
+      "description": "One line of a hover card: a label and its value.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "filters": {
+      "description": "What each finder of the page matches this item on, by finder group.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "cabinetFrame": {
+      "title": "CabinetFrame",
+      "description": "A cabinet's outer and inner sizes, in millimetres.",
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number"
+        },
+        "depth": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "plinth": {
+          "type": "number"
+        },
+        "interior": {
+          "type": "number"
+        },
+        "faceplate": {
+          "type": "number"
+        },
+        "frontRailZ": {
+          "type": "number"
+        },
+        "rearRailZ": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "depth",
+        "height",
+        "plinth",
+        "interior",
+        "faceplate",
+        "frontRailZ",
+        "rearRailZ"
+      ],
+      "additionalProperties": false
+    },
+    "sceneDevice": {
+      "title": "SceneDevice",
+      "description": "One device in its cabinet, as the rack view and the floor's Devices view draw it.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "label": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "assetTag": {
+          "type": "string"
+        },
+        "box": {
+          "$ref": "#/$defs/box"
+        },
+        "facing": {
+          "enum": [
+            "front",
+            "rear"
+          ]
+        },
+        "images": {
+          "type": "object",
+          "properties": {
+            "front": {
+              "type": "string"
+            },
+            "rear": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "front",
+            "rear"
+          ],
+          "additionalProperties": false
+        },
+        "colour": {
+          "type": "string"
+        },
+        "band": {
+          "type": "string"
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "filters": {
+          "$ref": "#/$defs/filters"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "url",
+        "assetTag",
+        "box",
+        "facing",
+        "images",
+        "colour",
+        "band",
+        "facts",
+        "filters"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MapConfig",
+  "description": "What the world page gives the map (#lens-map-config), built in views.WorldView from world.WorldMap.",
+  "type": "object",
+  "properties": {
+    "tileUrl": { "type": "string" },
+    "attribution": { "type": "string" },
+    "mapCss": { "type": "string" },
+    "mapJs": { "type": "string" },
+    "glyphs": { "type": "string" },
+    "colours": {
+      "type": "object",
+      "properties": {
+        "highlight": { "type": "string" },
+        "label": { "type": "string" },
+        "halo": { "type": "string" },
+        "dark": {
+          "type": "object",
+          "properties": {
+            "highlight": { "type": "string" },
+            "label": { "type": "string" },
+            "halo": { "type": "string" }
+          },
+          "required": ["highlight", "label", "halo"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["highlight", "label", "halo", "dark"],
+      "additionalProperties": false
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "title": "MapNode",
+        "description": "A site or a provider with coordinates; one without any is left out.",
+        "type": "object",
+        "properties": {
+          "key": { "type": "string" },
+          "label": { "type": "string" },
+          "kind": { "enum": ["site", "provider"] },
+          "lat": { "type": "number" },
+          "lon": { "type": "number" },
+          "radius": { "type": "number" },
+          "colour": { "type": "string" },
+          "band": { "type": "string" },
+          "detail": { "type": "string" },
+          "url": { "type": "string" },
+          "action": { "type": "string" },
+          "status": { "type": "string" },
+          "facts": { "type": "array", "items": { "$ref": "common.json#/$defs/fact" } },
+          "links": { "type": "integer" }
+        },
+        "required": ["key", "label", "kind", "lat", "lon", "radius", "colour", "band", "detail", "url", "action", "status", "facts", "links"],
+        "additionalProperties": false
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "title": "MapLink",
+        "description": "A circuit between two nodes that both have coordinates.",
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "a": { "type": "string" },
+          "z": { "type": "string" },
+          "width": { "type": "number" },
+          "label": { "type": "string" },
+          "colour": { "type": "string" },
+          "band": { "type": "string" },
+          "url": { "type": "string" },
+          "cid": { "type": "string" },
+          "status": { "type": "string" },
+          "facts": { "type": "array", "items": { "$ref": "common.json#/$defs/fact" } }
+        },
+        "required": ["id", "a", "z", "width", "label", "colour", "band", "url", "cid", "status", "facts"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["tileUrl", "attribution", "mapCss", "mapJs", "glyphs", "colours", "nodes", "links"],
+  "additionalProperties": false
+}

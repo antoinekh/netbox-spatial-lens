@@ -12,6 +12,7 @@
     "types": [],
     "paths": {
       "lens/*": ["./netbox_spatial_lens/static/netbox_spatial_lens/*.js"],
+      "contracts/*": ["./types/contracts/*"],
       "three": ["./node_modules/@types/three/index.d.ts"],
       "three/addons/*": ["./node_modules/@types/three/examples/jsm/*"]
     }
