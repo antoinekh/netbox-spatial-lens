@@ -205,12 +205,16 @@ class Context:
     `mounted` is for the devices level only: what the rack view already knows of each device,
     by device id, with `port_count`, `connected_count` and `power`, so a colouring does not
     read them a second time.
+
+    `racks` is for the locations level only: the racks the reader may see in each location and
+    in every location under it, by location id, read once for every area on the floor.
     """
 
     level: Level
     user: object = None
     scope: object = None
     mounted: Mapping[int, object] = field(default_factory=dict)
+    racks: Mapping[int, Sequence] = field(default_factory=dict)
 
     def visible(self, queryset):
         """`queryset`, narrowed to what the reader may view."""

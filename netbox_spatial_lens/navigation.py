@@ -20,6 +20,12 @@ placement_item = PluginMenuItem(
     permissions=['netbox_spatial_lens.view_rackplacement'],
 )
 
+location_placement_item = PluginMenuItem(
+    link='plugins:netbox_spatial_lens:locationplacement_list',
+    link_text='Location placements',
+    permissions=['netbox_spatial_lens.view_locationplacement'],
+)
+
 world_item = PluginMenuItem(
     link='plugins:netbox_spatial_lens:world',
     link_text='World map',
@@ -44,7 +50,7 @@ menu = PluginMenu(
     label='Spatial Lens',
     groups=(
         ('Estate', (world_item,)),
-        ('Floor plans', (floor_item, placement_item, layer_item)),
+        ('Floor plans', (floor_item, placement_item, location_placement_item, layer_item)),
     ),
     icon_class='mdi mdi-layers-search',
 )

@@ -7,7 +7,7 @@ How the views behave alike, so a reader who learns one view can use the others. 
 | The reader | What happens | Where |
 |---|---|---|
 | Hovers an object | A hover card names it, gives its facts, and ends with what a click does: "Click to look inside", "Click to select", "Click to trace", "Click to open the site". | Every view |
-| Clicks a container | The click leads inside it: a site to its floor or rooms, a rack to the rack view. On the 3D floor, a device leads to its rack. | World map, floor plan, 3D floor |
+| Clicks a container | The click leads inside it: a site to its site plan, its floor or its rooms; an area to the floor drawn of its location, or to the location's tab where it has several or none; a rack to the rack view. On the 3D floor, a device leads to its rack. | World map, floor plan, 3D floor |
 | Clicks an object with nothing inside | The click selects it: a circuit, a device, a cable or a reservation. The rest of the drawing goes behind glass. | World map, rack view |
 | Clicks the selected object again | Nothing changes: a click asks for a target state, never a toggle. | World map, rack view |
 | Wants the page of a selected object | An "Open the …" link opens it: "Open the circuit" in the circuit's card, "Open the device" in the Port allocation header, "Open the reservation" in the reservation's card. A double click on a device opens it too. | World map, rack view |

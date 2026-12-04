@@ -19,10 +19,12 @@ from django.urls import reverse
 from netbox.models import NetBoxModel, PrimaryModel
 
 from netbox_spatial_lens.choices import MeasurementUnitChoices
+from netbox_spatial_lens.geometry import outline_errors
 
 __all__ = (
     'Floor',
     'FloorLayer',
+    'LocationPlacement',
     'RackPlacement',
 )
 
@@ -236,6 +238,74 @@ class RackPlacement(NetBoxModel):
             errors['y'] = f'Must be between 0 and {floor.depth_cm:g} cm, the depth of {floor}.'
         if errors:
             raise ValidationError(errors)
+
+
+class LocationPlacement(NetBoxModel):
+    """
+    One location drawn on a floor as an area: a building on the plan of its site, a storey on the
+    section of its building, a room on the plan of its storey.
+
+    This is what turns a plan with a drawing on it into a way in. NetBox knows the building and
+    its storeys; it does not know where the building stands on the site plan or which band of the
+    section is which storey. The area holds that and nothing else, so the drawing colours each
+    building by what is in it and a click on it opens its floor.
+
+    `points` is the outline: corners in centimetres from the floor's top-left corner, in order.
+    An outline rather than a position and a size, because a building is seldom a rectangle.
+    """
+
+    floor = models.ForeignKey(
+        to='netbox_spatial_lens.Floor',
+        on_delete=models.CASCADE,
+        related_name='areas',
+    )
+    location = models.ForeignKey(
+        to='dcim.Location',
+        on_delete=models.CASCADE,
+        related_name='lens_placements',
+    )
+    points = models.JSONField(
+        help_text='The outline: a list of [x, y] corners, in centimetres from the top-left corner of the floor.',
+    )
+
+    class Meta:
+        ordering = ('floor', 'location')
+        constraints = (
+            models.UniqueConstraint(
+                fields=('floor', 'location'),
+                name='%(app_label)s_%(class)s_unique_floor_location',
+            ),
+        )
+        verbose_name = 'location placement'
+
+    def __str__(self) -> str:
+        return f'{self.location} on {self.floor}'
+
+    def get_absolute_url(self) -> str:
+        return self.floor.get_absolute_url()
+
+    def clean(self) -> None:
+        super().clean()
+        if not self.floor_id:
+            return
+        floor = self.floor
+
+        if self.location_id:
+            location = self.location
+            floor_site = floor.effective_site
+            if floor_site and location.site_id != floor_site.pk:
+                raise ValidationError(
+                    {'location': f'{location} is at {location.site}, but this floor is at {floor_site}.'}
+                )
+            # A plan shows what is inside the place it is a plan of: a building's section shows
+            # its storeys, never the building itself or the one next door.
+            if floor.location_id and not floor.location.get_descendants().filter(pk=location.pk).exists():
+                raise ValidationError(
+                    {'location': f'{location} is not inside {floor.location}, the location of this floor.'}
+                )
+
+        if errors := outline_errors(self.points, floor.width_cm, floor.depth_cm):
+            raise ValidationError({'points': errors})
 
 
 # What a background layer may upload: the raster formats every browser draws. An SVG or a PDF

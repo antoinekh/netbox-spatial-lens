@@ -25,6 +25,9 @@
   // The box, not the input inside it: the stylesheet draws the warning on the bordered label.
   const findBox = find ? find.closest('.lens-find') : null;
   const racks = Array.from(svg.querySelectorAll('.lens-rack'));
+  // The locations drawn on the plan: found, hovered and narrowed by the legend like the racks.
+  const areas = Array.from(svg.querySelectorAll('.lens-area'));
+  const drawn = racks.concat(areas);
   const table = document.querySelector('[data-lens-rack-table]');
   const rows = table ? Array.from(table.querySelectorAll('tbody tr')) : [];
   const rowCount = document.querySelector('[data-lens-rack-count]');
@@ -52,7 +55,7 @@
 
   function applySearch() {
     svg.classList.toggle('lens-floor--filtering', Boolean(term));
-    racks.concat(rows).forEach(function (node) {
+    drawn.concat(rows).forEach(function (node) {
       node.classList.toggle('is-searched-out', !matches(node.dataset.name, node.dataset.assetTag));
     });
     if (window.lensState) window.lensState.set('find', term ? [term] : []);
@@ -80,7 +83,7 @@
       const ends = [line.dataset.rackA, line.dataset.rackB, line.dataset.rackId].filter(Boolean);
       line.classList.toggle('is-receded', ends.some((id) => !rackById.has(id) || receded(rackById.get(id))));
     });
-    if (findBox) findBox.classList.toggle('is-empty', Boolean(term) && shown(racks).length === 0);
+    if (findBox) findBox.classList.toggle('is-empty', Boolean(term) && shown(drawn).length === 0);
     if (rowCount) {
       const visible = shown(rows).length;
       rowCount.textContent = visible === rows.length ? String(rows.length) : `${visible} of ${rows.length}`;
@@ -100,7 +103,7 @@
   // A band was picked or cleared, so the "nothing matches" message and the row count may have
   // changed even though the term did not.
   document.addEventListener('lens:filter', function (event) {
-    if (event.detail.group === 'racks') report();
+    if (event.detail.group === 'racks' || event.detail.group === 'areas') report();
   });
 
   // Tags, or a custom field offered as a filter: any finder on this page narrows the racks.
@@ -179,6 +182,7 @@
       `<div class="lens-card__head"><strong>${esc(rack.dataset.name)}</strong></div>` +
       reading +
       (rows ? `<table class="lens-card__facts">${rows}</table>` : '') +
+      // A rack and an area both lead inside: to the rack, or to the floor drawn of the location.
       '<div class="lens-card__action">Click to look inside</div>'
     );
   }
@@ -205,9 +209,10 @@
     hover.style.top = `${top}px`;
   }
 
-  /* Light the cabling of one rack, or of none: its runs to other racks and its exits. */
+  /* Light the cabling of one rack, or of none: its runs to other racks and its exits. An area
+     has no cabling of its own, so hovering one lights none. */
   function lightCabling(rack) {
-    const id = rack ? rack.dataset.rackId : null;
+    const id = rack && rack.dataset.rackId ? rack.dataset.rackId : null;
     cabling.forEach(function (line) {
       const ends = [line.dataset.rackA, line.dataset.rackB, line.dataset.rackId];
       line.classList.toggle('is-lit', id !== null && ends.includes(id));
@@ -231,16 +236,17 @@
   /* The rack an event is about. Keyboard focus lands on the link around the rack rather than on
    * the rack itself, so a focus event is looked up inside its target as well as above it. */
   function rackOf(target) {
-    return target.closest('.lens-rack') || (target.querySelector ? target.querySelector('.lens-rack') : null);
+    const item = '.lens-rack, .lens-area';
+    return target.closest(item) || (target.querySelector ? target.querySelector(item) : null);
   }
 
   if (hover && plan) {
     svg.addEventListener('pointerover', function (event) {
-      const rack = event.target.closest('.lens-rack');
+      const rack = event.target.closest('.lens-rack, .lens-area');
       if (rack && !receded(rack) && !svg.classList.contains('is-panning')) show(rack);
     });
     svg.addEventListener('pointerout', function (event) {
-      const rack = event.target.closest('.lens-rack');
+      const rack = event.target.closest('.lens-rack, .lens-area');
       if (rack && !rack.contains(event.relatedTarget)) hide();
     });
     // The keyboard gets the same card: a plan whose detail is only reachable with a pointer is a
@@ -299,6 +305,10 @@
     },
   };
 
-  showView(window.lensState && window.lensState.get('view')[0] === '2d' ? '2d' : '3d');
+  // A plan of a site or a building has no racks and so no 3D room: it opens on the plan, and that
+  // is not the reader's choice to keep.
+  const has3d = Array.from(views).some((view) => view.dataset.lensFloorPanel === '3d');
+  if (!has3d) showView('2d', { keep: false });
+  else showView(window.lensState && window.lensState.get('view')[0] === '2d' ? '2d' : '3d');
   applySearch();
 })();

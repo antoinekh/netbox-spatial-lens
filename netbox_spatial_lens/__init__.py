@@ -34,6 +34,9 @@ class SpatialLensConfig(PluginConfig):
         # the power inlets are. Add 'pdu' for PDUs that have their outlets on the front.
         # An empty list turns all of this off: every cable then leaves from the back of the rack.
         'front_cabled_roles': ['switch', 'router', 'firewall', 'spine', 'leaf'],
+        # A number custom field on locations that gives a storey its level, 0 for the ground floor,
+        # where its name cannot: None reads the level from the name alone, "1.OG", "EG", "1.UG".
+        'storey_custom_field': None,
         # The built-in colourings offered on each level: True for all, False for none, or a list
         # of names. Then the colouring a drawing opens with when its URL names none.
         #

@@ -1,11 +1,12 @@
 import django_tables2 as tables
 from netbox.tables import NetBoxTable, columns
 
-from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement
+from netbox_spatial_lens.models import Floor, FloorLayer, LocationPlacement, RackPlacement
 
 __all__ = (
     'FloorLayerTable',
     'FloorTable',
+    'LocationPlacementTable',
     'RackPlacementTable',
 )
 
@@ -84,3 +85,19 @@ class FloorLayerTable(NetBoxTable):
         model = FloorLayer
         fields = ('pk', 'id', 'name', 'floor', 'width', 'height', 'opacity', 'weight', 'enabled', 'tags')
         default_columns = ('name', 'floor', 'width', 'height', 'opacity', 'weight', 'enabled')
+
+
+class LocationPlacementTable(NetBoxTable):
+    location = tables.Column(linkify=True)
+    site = tables.Column(accessor='location__site', linkify=True, verbose_name='Site')
+    floor = tables.Column(linkify=True)
+    corners = tables.Column(accessor='points', verbose_name='Corners', orderable=False)
+    tags = columns.TagColumn(url_name='plugins:netbox_spatial_lens:locationplacement_list')
+
+    class Meta(NetBoxTable.Meta):
+        model = LocationPlacement
+        fields = ('pk', 'id', 'location', 'site', 'floor', 'corners', 'tags', 'created', 'last_updated')
+        default_columns = ('location', 'site', 'floor', 'corners')
+
+    def render_corners(self, value) -> int:
+        return len(value or ())
