@@ -6,11 +6,10 @@ The ordinary edit form, with the script that turns a chosen PDF into a PNG befor
 {% endcomment %}
 {% block head %}
   {{ block.super }}
-  {% lens_import_map %}
+  {% lens_scripts 'layer_upload' %}
 {% endblock %}
 
 {% block javascript %}
   {{ block.super }}
   {{ upload_config|json_script:"lens-layer-upload-config" }}
-  <script type="module" src="{% lens_static 'netbox_spatial_lens/layer_upload.js' %}"></script>
 {% endblock %}

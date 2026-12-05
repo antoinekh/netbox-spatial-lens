@@ -7,10 +7,9 @@
   <link rel="stylesheet" href="{% lens_static 'netbox_spatial_lens/lens.css' %}">
   {% include 'netbox_spatial_lens/inc/palette.html' %}
   {% comment %}
-  In the head, before any module script: a browser resolves bare specifiers such as `lens/core`
-  only through an import map it has read before the first module loads.
+  In the head, so the modules download while the rest of the page does; they run once it is parsed.
   {% endcomment %}
-  {% lens_import_map %}
+  {% lens_scripts 'rack' %}
 {% endblock %}
 
 {% block content %}
@@ -282,5 +281,4 @@
   {"traceUrl": "{% url 'plugins:netbox_spatial_lens:trace' termination_type='APP.MODEL' termination_id=0 %}"}
 </script>
 {{ rack3d_config|json_script:"lens-rack3d-config" }}
-<script type="module" src="{% lens_static 'netbox_spatial_lens/rack.js' %}"></script>
 {% endblock %}

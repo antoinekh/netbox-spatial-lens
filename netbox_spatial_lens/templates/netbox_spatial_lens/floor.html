@@ -9,10 +9,9 @@
   <link rel="stylesheet" href="{% lens_static 'netbox_spatial_lens/lens.css' %}">
   {% include 'netbox_spatial_lens/inc/palette.html' %}
   {% comment %}
-  In the head, before any module script: a browser resolves bare specifiers such as `lens/core`
-  only through an import map it has read before the first module loads.
+  In the head, so the modules download while the rest of the page does; they run once it is parsed.
   {% endcomment %}
-  {% lens_import_map %}
+  {% lens_scripts 'floor' %}
 {% endblock %}
 
 {% comment %}
@@ -292,5 +291,4 @@ page's title, so it is not said again here.
 {% if placed_racks %}
   {{ floor3d_config|json_script:"lens-floor3d-config" }}
 {% endif %}
-<script type="module" src="{% lens_static 'netbox_spatial_lens/floor.js' %}"></script>
 {% endblock %}

@@ -2,6 +2,7 @@
 Template tags.
 """
 
+import re
 from pathlib import Path
 
 from django import template
@@ -15,6 +16,8 @@ register = template.Library()
 
 # The plugin's modules, each mapped as `lens/<name>` in every page's import map.
 SCRIPTS = Path(__file__).resolve().parent.parent / 'static' / 'netbox_spatial_lens'
+# A module's own imports of another plugin module, at the top of the file as every module writes them.
+STATIC_IMPORT = re.compile(r"""^import\s[^;]*?\sfrom\s*'lens/(\w+)'""", re.M)
 
 
 @register.simple_tag
@@ -111,19 +114,47 @@ def script_imports() -> dict[str, str]:
     return imports
 
 
-@register.simple_tag
-def lens_import_map() -> str:
+def static_imports(entry: str) -> list[str]:
     """
-    The page's import map, as the script tag the browser reads it from.
+    Every plugin module `entry` imports, directly or through another, before it runs; Three.js is
+    imported on demand and is not among them.
+    """
+    found: list[str] = []
+    todo = [entry]
+    while todo:
+        for name in STATIC_IMPORT.findall((SCRIPTS / f'{todo.pop()}.js').read_text()):
+            if name not in found:
+                found.append(name)
+                todo.append(name)
+    return found
 
-    `json_script` cannot be used: it writes `type="application/json"`, and a browser only
+
+@register.simple_tag
+def lens_scripts(entry: str) -> str:
+    """
+    A page's scripts, for its head: the import map, a preload of every module `entry` imports,
+    and `entry` itself.
+
+    The preloads let the browser request the whole module graph at once; without them each
+    import is only found once the module holding it has arrived, a round trip per level.
+
+    `json_script` cannot write the map: it writes `type="application/json"`, and a browser only
     resolves module specifiers from `type="importmap"`. The escaping is the same as
     `json_script`'s, so a URL holding an angle bracket cannot end the tag early.
     """
     import json
 
+    from django.utils.html import format_html, format_html_join
     from django.utils.safestring import mark_safe
 
-    payload = json.dumps({'imports': script_imports()})
+    imports = script_imports()
+    payload = json.dumps({'imports': imports})
     payload = payload.replace('<', '\\u003C').replace('>', '\\u003E').replace('&', '\\u0026')
-    return mark_safe(f'<script type="importmap">{payload}</script>')
+    preloads = format_html_join(
+        '', '<link rel="modulepreload" href="{}">', ((imports[f'lens/{name}'],) for name in static_imports(entry))
+    )
+    return (
+        mark_safe(f'<script type="importmap">{payload}</script>')
+        + preloads
+        + format_html('<script type="module" src="{}"></script>', imports[f'lens/{entry}'])
+    )

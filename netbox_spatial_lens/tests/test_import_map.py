@@ -1,9 +1,10 @@
 """
-The import map a page hands the browser: every module of the plugin, at a URL that changes with
-the file, and every name a module imports resolved by it.
+The scripts a page hands the browser: the import map, a preload of every module its entry
+imports, and the entry.
 
 A module imported by a name the map does not carry fails to load, and one mapped to a URL that
-does not change with the file is served stale after an upgrade, mixed with fresh ones.
+does not change with the file is served stale after an upgrade, mixed with fresh ones. A module
+not preloaded is only requested once the module importing it has arrived, one round trip later.
 """
 
 import json
@@ -19,6 +20,18 @@ SCRIPTS = Path(netbox_spatial_lens.__file__).parent / 'static' / 'netbox_spatial
 # JSDoc blocks hold type imports, which only the type checker resolves.
 JSDOC = re.compile(r'/\*\*.*?\*/', re.S)
 BARE_IMPORT = re.compile(r"""(?:^import\s[^;]*?\sfrom\s*|\bimport\(\s*)'([^.'/][^']*)'""", re.M)
+STATIC_IMPORT = re.compile(r"""^import\s[^;]*?\sfrom\s*'lens/(\w+)'""", re.M)
+
+
+def reachable(entry: str) -> set[str]:
+    """Every module `entry` imports, directly or not, before it runs."""
+    found, todo = set(), [entry]
+    while todo:
+        for name in STATIC_IMPORT.findall((SCRIPTS / f'{todo.pop()}.js').read_text()):
+            if name not in found:
+                found.add(name)
+                todo.append(name)
+    return found
 
 
 class ImportMapTest(LensTestCase):
@@ -39,14 +52,15 @@ class ImportMapTest(LensTestCase):
         self.assertIsNotNone(match, f'{url} has no import map')
         return json.loads(match.group(1))['imports']
 
-    def pages(self) -> list[str]:
-        return [
-            self.floor.get_absolute_url(),
-            reverse('dcim:rack_lens', args=[self.rack.pk]),
-            reverse('plugins:netbox_spatial_lens:world'),
-            reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.floor.pk]),
-            reverse('plugins:netbox_spatial_lens:floorlayer_add'),
-        ]
+    def pages(self) -> dict[str, str]:
+        """Each page with a script, and its entry module."""
+        return {
+            self.floor.get_absolute_url(): 'floor',
+            reverse('dcim:rack_lens', args=[self.rack.pk]): 'rack',
+            reverse('plugins:netbox_spatial_lens:world'): 'world',
+            reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.floor.pk]): 'editor',
+            reverse('plugins:netbox_spatial_lens:floorlayer_add'): 'layer_upload',
+        }
 
     def test_every_page_with_a_script_maps_every_module_at_a_versioned_url(self):
         modules = {f'lens/{path.stem}' for path in SCRIPTS.glob('*.js')}
@@ -63,3 +77,16 @@ class ImportMapTest(LensTestCase):
             for name in BARE_IMPORT.findall(JSDOC.sub('', path.read_text())):
                 with self.subTest(module=path.name, name=name):
                     self.assertTrue(name in imports or any(name.startswith(p) for p in imports if p.endswith('/')))
+
+    def test_the_head_preloads_every_module_the_entry_imports_then_loads_the_entry(self):
+        for url, entry in self.pages().items():
+            with self.subTest(url=url):
+                html = self.client.get(url).content.decode()
+                head = html[: html.index('</head>')]
+                imports = self.import_map(url)
+                preloaded = re.findall(r'<link rel="modulepreload" href="([^"]+)">', head)
+                self.assertEqual(sorted(preloaded), sorted(imports[f'lens/{name}'] for name in reachable(entry)))
+                self.assertEqual(
+                    re.findall(r'<script type="module" src="([^"]+)"></script>', html), [imports[f'lens/{entry}']]
+                )
+                self.assertIn(f'<script type="module" src="{imports[f"lens/{entry}"]}">', head)

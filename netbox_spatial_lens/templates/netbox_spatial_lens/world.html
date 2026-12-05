@@ -18,7 +18,7 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <link rel="stylesheet" href="{% lens_static 'netbox_spatial_lens/lens.css' %}">
   {% include 'netbox_spatial_lens/inc/palette.html' %}
-  {% lens_import_map %}
+  {% lens_scripts 'world' %}
 {% endblock %}
 
 {% block content %}
@@ -156,5 +156,4 @@
 {% endif %}
 
 {{ map_config|json_script:"lens-map-config" }}
-<script type="module" src="{% lens_static 'netbox_spatial_lens/world.js' %}"></script>
 {% endblock %}
