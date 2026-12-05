@@ -49,6 +49,7 @@ __all__ = (
     'BrowserTestCase',
     'LensTestCase',
     'assert_matches_schema',
+    'budget_floor',
     'cable',
     'extension',
     'grant',
@@ -95,6 +96,34 @@ def make_floor(site, name='Floor', width=10, depth=8):
 
 def place(floor, rack, x=100, y=100, rotation=0):
     return RackPlacement.objects.create(floor=floor, rack=rack, x=x, y=y, rotation=rotation)
+
+
+def budget_floor(site, manufacturer, role, racks: int = 20, devices_per_rack: int = 20):
+    """
+    A floor of `racks` 42U racks in rows, each holding `devices_per_rack` 1U devices of one type.
+
+    The fixture the 3D budgets are measured on: big enough that a cost per device shows, and one
+    device type, as a hall of identical servers is.
+    """
+    floor = make_floor(site, name='Budget floor', width=30, depth=20)
+    device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Budget 1U', slug='budget-1u', u_height=1)
+    for index in range(racks):
+        rack = make_rack(site, name=f'B{index:02d}', u_height=42)
+        place(floor, rack, x=200 + (index % 10) * 70, y=300 + (index // 10) * 400, rotation=180 * (index // 10))
+        Device.objects.bulk_create(
+            Device(
+                name=f'b{index:02d}-{unit:02d}',
+                device_type=device_type,
+                role=role,
+                site=site,
+                rack=rack,
+                position=unit,
+                face='front',
+                status='active',
+            )
+            for unit in range(1, devices_per_rack + 1)
+        )
+    return floor
 
 
 def make_device(
