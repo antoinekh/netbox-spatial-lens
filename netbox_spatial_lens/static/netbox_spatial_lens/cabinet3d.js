@@ -10,6 +10,8 @@
  * drawing's own.
  */
 
+import { buildAtlas } from 'lens/atlas';
+import { groupByMaterial } from 'lens/batch';
 import { CABINET_FINISH, PICK_LAYER, textOn } from 'lens/stage3d';
 
 // The cabinet's frame, in millimetres.
@@ -93,34 +95,39 @@ export function drawCabinet(stage, parent, cabinet) {
   return { materials: [frame, rail] };
 }
 
-/* A face with no image: the colouring, and the device's name on it, drawn on a canvas at the
-   proportions of the face so the letters are not stretched. */
-function nameTexture(stage, text, colour, width, height) {
-  const canvasWidth = 1024;
-  const canvasHeight = Math.max(64, Math.round((canvasWidth * height) / width));
-  const canvas = document.createElement('canvas');
-  canvas.width = canvasWidth;
-  canvas.height = canvasHeight;
-  const context = canvas.getContext('2d');
+/* A face with no image: the colouring, and the device's name on it, painted into `place` of a
+   canvas at the proportions of a face `faceWidth` millimetres wide, so the letters are not stretched.
+   The sizes are for a face 1024 pixels wide and scale with the place. */
+function paintNameFace(stage, context, place, text, colour, faceWidth) {
+  const { x, y, width, height } = place;
+  const scale = width / 1024;
 
-  const gradient = context.createLinearGradient(0, 0, 0, canvasHeight);
+  const gradient = context.createLinearGradient(0, y, 0, y + height);
   gradient.addColorStop(0, colour);
   gradient.addColorStop(1, stage.shade(colour, -0.18));
   context.fillStyle = gradient;
-  context.fillRect(0, 0, canvasWidth, canvasHeight);
+  context.fillRect(x, y, width, height);
 
   // The ears, darker, so a colour face still reads as something bolted to rails.
-  const ear = Math.round((22 / width) * canvasWidth);
+  const ear = Math.round((22 / faceWidth) * width);
   context.fillStyle = 'rgba(0, 0, 0, .22)';
-  context.fillRect(0, 0, ear, canvasHeight);
-  context.fillRect(canvasWidth - ear, 0, ear, canvasHeight);
+  context.fillRect(x, y, ear, height);
+  context.fillRect(x + width - ear, y, ear, height);
 
-  const size = Math.min(44, canvasHeight * 0.5);
+  const size = Math.min(44 * scale, height * 0.5);
   context.font = `600 ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
   context.fillStyle = textOn(colour);
   context.textBaseline = 'middle';
-  context.fillText(text, ear + 24, canvasHeight / 2, canvasWidth - 2 * ear - 48);
+  context.fillText(text, x + ear + 24 * scale, y + height / 2, width - 2 * ear - 48 * scale);
+}
 
+/* A device's own name face, for a drawing close enough to read it: one canvas per face. */
+function nameTexture(stage, text, colour, width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = Math.max(64, Math.round((canvas.width * height) / width));
+  const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+  paintNameFace(stage, context, { x: 0, y: 0, width: canvas.width, height: canvas.height }, text, colour, width);
   return stage.finishTexture(new stage.THREE.CanvasTexture(canvas));
 }
 
@@ -143,6 +150,10 @@ function deviceBox(stage, w, h, d) {
     boxes.set(key, geometry);
   }
   return boxes.get(key);
+}
+
+function faceMaterial(stage, map = null) {
+  return new stage.THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.15, map });
 }
 
 /* The chassis material, for a drawing that shares one between many devices. */
@@ -183,10 +194,7 @@ export function drawDevice(
 ) {
   const { THREE } = stage;
   const [x, y, z, w, h, d] = device.box;
-  const faces = {
-    front: new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.15 }),
-    rear: new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.15 }),
-  };
+  const faces = { front: faceMaterial(stage), rear: faceMaterial(stage) };
   const chassis = body || chassisMaterial(stage);
   // A device mounted on the rear shows its own front at the back of the cabinet.
   const plusZ = device.facing === 'rear' ? faces.rear : faces.front;
@@ -243,4 +251,124 @@ export function drawDevice(
     hasImage: () => Boolean(images.front || images.rear),
     paint,
   };
+}
+
+// A name face in a room's atlas, in pixels: a quarter of a single rack's, as a room is seen from
+// further off. The pages are 2048 square, the largest every WebGL 2 device takes.
+const ROOM_FACE_WIDTH = 256;
+const ROOM_PAGE = 2048;
+const WHOLE = /** @type {[number, number, number, number]} */ ([0, 0, 1, 1]);
+
+/**
+ * @typedef {{ texture: any, uv: [number, number, number, number] }} DeviceFace
+ * @typedef {(device: any, side: 'front' | 'rear') => DeviceFace} FaceOf
+ */
+
+/**
+ * What each side of a room's devices wears: its device type image, and where there is none, or
+ * it did not load, the colouring and the name, from one atlas for the whole room.
+ *
+ * Resolves once every image has loaded or failed, so each device is built once, with its final
+ * faces: a face that changed texture later would have to move between batches.
+ * @param {any} stage
+ * @param {any[]} devices
+ * @returns {Promise<FaceOf>}
+ */
+export async function roomFaces(stage, devices) {
+  const urls = [...new Set(devices.flatMap((device) => [device.images.front, device.images.rear]).filter(Boolean))];
+  /** @type {Map<string, any>} */
+  const images = new Map();
+  await Promise.all(urls.map(async (url) => images.set(url, await stage.imageTexture(url))));
+  const named = devices.filter((device) => !images.get(device.images.front) || !images.get(device.images.rear));
+  const atlas = buildAtlas(
+    named.map(function (device) {
+      const [, , , width, height] = device.box;
+      return {
+        width: ROOM_FACE_WIDTH,
+        height: Math.max(16, Math.round((ROOM_FACE_WIDTH * height) / width)),
+        paint: (context, place) => paintNameFace(stage, context, place, device.label, device.colour, width),
+      };
+    }),
+    {
+      pageWidth: ROOM_PAGE,
+      pageHeight: ROOM_PAGE,
+      padding: 2,
+      texture: (canvas) => stage.finishTexture(new stage.THREE.CanvasTexture(canvas)),
+    }
+  );
+  const nameIndex = new Map(named.map((device, index) => [device, index]));
+  return function (device, side) {
+    const image = images.get(device.images[side]);
+    return image ? { texture: image, uv: WHOLE } : atlas.face(nameIndex.get(device));
+  };
+}
+
+/**
+ * A rack's devices as one mesh, for a drawing of a whole room: one draw for their chassis and one
+ * per texture their faces wear, rather than three draws a device. The materials are
+ * the rack's own, so the drawing fades a rack's devices with it. The mesh is pickable, and
+ * `deviceAt` names the device a hit triangle belongs to. The shadow is left to the cabinet.
+ * @param {any} stage
+ * @param {any} parent
+ * @param {any[]} devices
+ * @param {FaceOf} faceOf
+ * @param {{ body: any }} options
+ * @returns {{ mesh: any, materials: any[], deviceAt: (faceIndex: number) => number }}
+ */
+export function drawDeviceBatch(stage, parent, devices, faceOf, { body }) {
+  const { THREE } = stage;
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const pieces = [];
+  const faceMaterials = new Map();
+
+  function materialOf(texture) {
+    if (!faceMaterials.has(texture)) faceMaterials.set(texture, faceMaterial(stage, texture));
+    return faceMaterials.get(texture);
+  }
+
+  devices.forEach(function (device, owner) {
+    const [x, y, z, w, h, d] = device.box;
+    const box = deviceBox(stage, w, h, d);
+    // A device mounted on the rear shows its own front at the back of the cabinet.
+    const rear = device.facing === 'rear';
+    const plusZ = faceOf(device, rear ? 'rear' : 'front');
+    const minusZ = faceOf(device, rear ? 'front' : 'rear');
+    const base = positions.length / 3;
+    const { position, normal, uv } = box.attributes;
+    for (let vertex = 0; vertex < position.count; vertex++) {
+      positions.push(position.getX(vertex) + x, position.getY(vertex) + y, position.getZ(vertex) + z);
+      normals.push(normal.getX(vertex), normal.getY(vertex), normal.getZ(vertex));
+      // BoxGeometry's vertices run four a side, +x, -x, +y, -y, +z, -z.
+      let rect = WHOLE;
+      if (vertex >= 20) rect = minusZ.uv;
+      else if (vertex >= 16) rect = plusZ.uv;
+      const [u0, v0, u1, v1] = rect;
+      uvs.push(u0 + uv.getX(vertex) * (u1 - u0), v0 + uv.getY(vertex) * (v1 - v0));
+    }
+    // The box's index runs the four chassis sides, then +z, then -z.
+    const index = Array.from(box.index.array, (at) => at + base);
+    pieces.push(
+      { owner, material: body, indices: index.slice(0, 24) },
+      { owner, material: materialOf(plusZ.texture), indices: index.slice(24, 30) },
+      { owner, material: materialOf(minusZ.texture), indices: index.slice(30, 36) }
+    );
+  });
+
+  const { materials, indices, groups, owners } = groupByMaterial(pieces);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  groups.forEach(({ start, count, materialIndex }) => geometry.addGroup(start, count, materialIndex));
+
+  // A rack with no devices still has its chassis material, which the drawing fades with the rack.
+  const drawn = materials.length ? materials : [body];
+  const mesh = new THREE.Mesh(geometry, drawn);
+  mesh.receiveShadow = true;
+  mesh.layers.enable(PICK_LAYER);
+  parent.add(mesh);
+  return { mesh, materials: drawn, deviceAt: (faceIndex) => owners[faceIndex] };
 }

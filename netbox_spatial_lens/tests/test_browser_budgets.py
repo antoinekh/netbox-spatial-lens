@@ -5,17 +5,13 @@ Counted, not timed: CI draws with a software renderer, where a time says nothing
 GPU, while the number of shader programs and of draw calls a frame is the same everywhere.
 """
 
-from netbox_spatial_lens.tests.base import BrowserTestCase, budget_floor
+from netbox_spatial_lens.tests.base import DEVICES_READY, BrowserTestCase, budget_floor
 
 DRAWN_3D = "document.querySelector('[data-lens-3d-controls]')?.hidden === false"
-DEVICES_READY = (
-    "document.querySelector('[data-lens-rack-display=\"devices\"]')?.getAttribute('aria-pressed') === 'true'"
-    ' && !document.querySelector(\'[data-lens-rack-display="devices"]\').disabled'
-)
 
 # On budget_floor (20 racks of 20 devices); programs count from the page load, so Devices includes Cabinets.
-CABINETS = {'programs': 11, 'lastFrameDraws': 355}
-DEVICES = {'programs': 14, 'lastFrameDraws': 1355}
+CABINETS = {'programs': 11, 'textureTexels': 10_500_000, 'lastFrameDraws': 150}
+DEVICES = {'programs': 14, 'textureTexels': 14_000_000, 'lastFrameDraws': 300}
 
 
 class FloorBudgetTest(BrowserTestCase):

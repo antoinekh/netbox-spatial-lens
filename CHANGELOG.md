@@ -15,9 +15,13 @@
 - **CI:** the scripts are linted and format-checked with Biome and type-checked from their JSDoc types with TypeScript, through `make js-lint` and `make js-types`.
 - **CI:** the JSON the pages and the API hand the scripts is checked against JSON Schemas, in the Python tests and, through types generated from the same schemas, in the scripts.
 - **CI:** every page with a drawing is opened in Chromium, which fails on a console error; `make test-browser` runs these tests against the dev stack.
-- **CI:** browser tests also hold what a link, a colouring switch, a reload and the way back keep of the view, the layout editor down to what Save writes, and the shader programs and draw calls of a 3D floor of 400 devices.
+- **CI:** browser tests also hold what a link, a colouring switch, a reload and the way back keep of the view, the layout editor down to what Save writes, and the shader programs, texture sizes and draw calls of a 3D floor of 400 devices.
 - **Internal:** the scripts are ES modules around one shared core, with one entry per page, whose imports the page preloads, and no globals.
 - **Internal:** every object a drawing shows is a kind in one place (`kinds.js`), which gives its hover card, what the find box matches and what it joins.
+
+### Performance
+
+- **Floor 3D:** the Devices view of 80 racks and 2,237 devices is ready in 0.8 s instead of 7.3 s, with 1,247 draw calls a frame instead of 7,293; the Cabinets view draws 422 instead of 1,222.
 
 ### Fixed
 

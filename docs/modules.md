@@ -30,7 +30,9 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `floor.js` | The floor page's entry: the 3D and 2D switch, the plan's hover card, the find box and the rack table |
 | `floor3d.js` | The floor on a 3D stage: cabinets or devices, cabling, filters and the hover card |
 | `stage3d.js` | What every 3D drawing shares: loading Three.js, light and shadow, labels, the hover card and clicks, the camera and its views, and the message shown when it cannot be drawn |
-| `cabinet3d.js` | A cabinet and its devices as meshes, shared by the rack and the floor's Devices view |
+| `cabinet3d.js` | A cabinet and its devices as meshes, shared by the rack and the floor's Devices view: a mesh per device for the rack, one mesh per rack for the floor, with the names in one atlas |
+| `atlas.js` | Many small pictures packed into a few texture pages, such as the name faces of a room's devices |
+| `batch.js` | Many meshes joined into one index grouped by material, keeping the object each triangle came from for picking |
 | `rack3d.js` | The rack on a 3D stage: device images, cables and selection |
 | `rack.js` | The rack page's entry |
 | `rack_panel.js` | The column beside the rack: port allocation, cabling, reservations and the traced path |

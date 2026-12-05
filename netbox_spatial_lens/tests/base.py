@@ -296,16 +296,40 @@ def page_json(response, element_id: str) -> object:
     return json.loads(match.group(1))
 
 
-# Counts, in the page, the shader programs made and the draw calls of the last frame that drew.
+# A floor's Devices view is ready: its switch is pressed and no longer waiting for the devices.
+DEVICES_READY = (
+    "document.querySelector('[data-lens-rack-display=\"devices\"]')?.getAttribute('aria-pressed') === 'true'"
+    ' && !document.querySelector(\'[data-lens-rack-display="devices"]\').disabled'
+)
+
+
+# Counts, in the page, the shader programs made, the texels of the textures sent to the GPU, and the
+# draw calls of the last frame that drew.
 WEBGL_COUNTER = """
 (() => {
-  const counts = { programs: 0, lastFrameDraws: 0 };
+  const counts = { programs: 0, textureTexels: 0, lastFrameDraws: 0 };
   let drawn = 0;
   for (const proto of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
     const createProgram = proto.createProgram;
     proto.createProgram = function (...args) {
       counts.programs++;
       return createProgram.apply(this, args);
+    };
+    // Level 0 only: the mipmaps add a third, whatever the texture.
+    const texStorage2D = proto.texStorage2D;
+    if (texStorage2D) {
+      proto.texStorage2D = function (...args) {
+        counts.textureTexels += args[3] * args[4];
+        return texStorage2D.apply(this, args);
+      };
+    }
+    const texImage2D = proto.texImage2D;
+    proto.texImage2D = function (...args) {
+      if (args[1] === 0) {
+        const source = args[args.length - 1];
+        counts.textureTexels += args.length >= 9 ? args[3] * args[4] : (source?.width || 0) * (source?.height || 0);
+      }
+      return texImage2D.apply(this, args);
     };
     const draws = ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements'];
     for (const name of draws) {

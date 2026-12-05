@@ -15,7 +15,7 @@
  * `floor.js` owns the switch between the two views, and is told here when 3D cannot be drawn.
  */
 
-import { chassisMaterial, drawCabinet, drawDevice } from 'lens/cabinet3d';
+import { chassisMaterial, drawCabinet, drawDeviceBatch, roomFaces } from 'lens/cabinet3d';
 import { EVENTS } from 'lens/core';
 import { CABLE, cardLines, DEVICE, RACK } from 'lens/kinds';
 import { CABINET_FINISH, follow, isDark, openStage, PICK_LAYER } from 'lens/stage3d';
@@ -195,7 +195,15 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     // room reads like the plan.
     const body = new THREE.MeshStandardMaterial(CABINET_FINISH.frame);
     const roof = new THREE.MeshStandardMaterial({ color: colour, metalness: 0.1, roughness: 0.6 });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [body, body, roof, body, body, body]);
+    const box = new THREE.BoxGeometry(w, h, d);
+    // BoxGeometry's groups run +x, -x, +y, -y, +z, -z, six indices each: the roof (+y) moves last,
+    // so the cabinet is two draws rather than one a side.
+    const sides = Array.from(box.index.array);
+    box.setIndex([...sides.slice(0, 12), ...sides.slice(18), ...sides.slice(12, 18)]);
+    box.clearGroups();
+    box.addGroup(0, 30, 0);
+    box.addGroup(30, 6, 1);
+    const mesh = new THREE.Mesh(box, [body, roof]);
     mesh.position.y = h / 2;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -212,27 +220,27 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     const materials = [body, roof, empty, filled];
     const fraction = rack.fraction === null ? 1 : Math.max(0, Math.min(1, rack.fraction));
     const fillHeight = fraction * doorHeight;
+    // The front and the rear panels of each material are one mesh, one draw.
     [
-      [-d / 2 - DOOR_OFFSET, Math.PI],
-      [d / 2 + DOOR_OFFSET, 0],
-    ].forEach(function ([z, turn]) {
-      [
-        [filled, fillHeight, 100 + fillHeight / 2],
-        [empty, doorHeight - fillHeight, 100 + fillHeight + (doorHeight - fillHeight) / 2],
-      ].forEach(function ([material, height, y]) {
-        if (height <= 0) return;
-        const panel = new THREE.Mesh(new THREE.PlaneGeometry(doorWidth, height), material);
-        panel.position.set(0, y, z);
-        panel.rotation.y = turn;
-        solid.add(panel);
-      });
+      [filled, fillHeight, 100 + fillHeight / 2],
+      [empty, doorHeight - fillHeight, 100 + fillHeight + (doorHeight - fillHeight) / 2],
+    ].forEach(function ([material, height, y]) {
+      if (height <= 0) return;
+      const panels = [
+        [-d / 2 - DOOR_OFFSET, Math.PI],
+        [d / 2 + DOOR_OFFSET, 0],
+      ].map(([z, turn]) => new THREE.PlaneGeometry(doorWidth, height).rotateY(turn).translate(0, y, z));
+      solid.add(new THREE.Mesh(stage.mergeGeometries(panels), material));
+      panels.forEach((panel) => panel.dispose());
     });
 
+    // Drawn only while lit: a line at no opacity still costs its draw.
     const outline = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 8, h + 8, d + 8)),
-      new THREE.LineBasicMaterial({ transparent: true, opacity: 0 })
+      new THREE.LineBasicMaterial()
     );
     outline.position.y = h / 2;
+    outline.visible = false;
     group.add(outline);
 
     const name = stage.label(rack.gauge ? `${rack.name} · ${rack.gauge}` : rack.name, 'lens-3d__name', {
@@ -249,7 +257,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     cap.position.y = h - 13;
     detail.add(cap);
 
-    const view = { rack, mesh, materials, outline, name, solid, detail, devices: [], detailMaterials: [] };
+    const view = { rack, mesh, materials, outline, name, solid, detail, detailMaterials: [] };
     mesh.userData.rack = view;
     return view;
   }
@@ -277,20 +285,21 @@ function build(stage, config, { element, state, plan, legend, finder }) {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           return /** @type {Promise<import('contracts/floor_devices').FloorDevices>} */ (response.json());
         })
-        .then(function (data) {
-          data.racks.forEach(function (entry) {
+        .then(async function (data) {
+          const entries = data.racks.filter((entry) => byId.has(entry.id));
+          const faceOf = await roomFaces(
+            stage,
+            entries.flatMap((entry) => entry.devices)
+          );
+          entries.forEach(function (entry) {
             const view = byId.get(entry.id);
-            if (!view) return;
-            // One chassis for the rack's devices, faded with its cabinet, and the shadow left to
-            // the cabinet: a room of a thousand devices each casting its own is too many draws.
-            const body = chassisMaterial(stage);
-            view.detailMaterials.push(...drawCabinet(stage, view.detail, entry.cabinet).materials, body);
-            entry.devices.forEach(function (device) {
-              const box = drawDevice(stage, view.detail, device, { body, castShadow: false });
-              box.mesh.userData.device = { box, rack: view };
-              view.devices.push(box);
-              deviceMeshes.push(box.mesh);
-            });
+            view.detailMaterials.push(...drawCabinet(stage, view.detail, entry.cabinet).materials);
+            const batch = drawDeviceBatch(stage, view.detail, entry.devices, faceOf, { body: chassisMaterial(stage) });
+            view.detailMaterials.push(...batch.materials);
+            // One target a device, kept, because the stage tells a new hover from the same one by identity.
+            const targets = entry.devices.map((device) => ({ box: { device }, rack: view }));
+            batch.mesh.userData.targetAt = (faceIndex) => targets[batch.deviceAt(faceIndex)];
+            deviceMeshes.push(batch.mesh);
           });
         });
     }
@@ -434,12 +443,9 @@ function build(stage, config, { element, state, plan, legend, finder }) {
       if (kept) inFocus.add(view.rack.id);
       const opacity = kept ? 1 : FILTERED_OPACITY;
       view.materials.concat(view.detailMaterials).forEach((material) => stage.setOpacity(material, opacity));
-      view.devices.forEach(function (box) {
-        [box.faces.front, box.faces.rear].forEach((material) => stage.setOpacity(material, opacity));
-      });
       view.mesh.castShadow = kept;
       const lit = hoveredRack === view;
-      view.outline.material.opacity = lit ? 1 : 0;
+      view.outline.visible = lit;
       view.name.visible = kept && (showNames || lit);
       view.name.userData.priority = lit;
     });
@@ -475,7 +481,8 @@ function build(stage, config, { element, state, plan, legend, finder }) {
       const first = hits[0];
       if (!first) return null;
       const data = first.object.userData;
-      return data.device || data.rack || data.exit || data.run || null;
+      if (data.targetAt) return data.targetAt(first.faceIndex);
+      return data.rack || data.exit || data.run || null;
     },
     describe(target) {
       if (target.box) return cardLines(DEVICE.card({ ...target.box.device, rackName: target.rack.rack.name }));
