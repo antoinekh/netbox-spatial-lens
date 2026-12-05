@@ -7,7 +7,6 @@
 
 {% block head %}
   {{ block.super }}
-  {% include 'netbox_spatial_lens/inc/full_page_load.html' %}
   {% comment %}
   NetBox sends `Referrer-Policy: same-origin`, so the browser sends no Referer with a request to
   another origin, and OpenStreetMap's tile servers refuse every tile that arrives without one

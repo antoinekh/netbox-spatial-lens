@@ -140,8 +140,8 @@ def _imports_of(source: Path, mtime_ns: int) -> tuple[str, ...]:
 @register.simple_tag
 def lens_scripts(entry: str) -> str:
     """
-    A page's scripts, for its head: the import map, a preload of every module `entry` imports,
-    and `entry` itself.
+    A page's scripts, for its head: a full page load under Turbo Drive, the import map, a preload
+    of every module `entry` imports, and `entry` itself.
 
     The preloads let the browser request the whole module graph at once; without them each
     import is only found once the module holding it has arrived, a round trip per level.
@@ -152,6 +152,7 @@ def lens_scripts(entry: str) -> str:
     """
     import json
 
+    from django.template.loader import render_to_string
     from django.utils.html import format_html, format_html_join
     from django.utils.safestring import mark_safe
 
@@ -162,7 +163,8 @@ def lens_scripts(entry: str) -> str:
         '', '<link rel="modulepreload" href="{}">', ((imports[f'lens/{name}'],) for name in static_imports(entry))
     )
     return (
-        mark_safe(f'<script type="importmap">{payload}</script>')
+        mark_safe(render_to_string('netbox_spatial_lens/inc/full_page_load.html'))
+        + mark_safe(f'<script type="importmap">{payload}</script>')
         + preloads
         + format_html('<script type="module" src="{}"></script>', imports[f'lens/{entry}'])
     )
