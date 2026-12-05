@@ -103,3 +103,14 @@ test('the camera is not eased, so it stops where the pointer lets go', () => {
   const { controls } = openStage();
   assert.equal(controls.enableDamping, false);
 });
+
+test('the shadow is drawn again when the drawing changes, and not for a turn of the camera', () => {
+  const { stage, renderer, controls } = openStage();
+  stage.setBounds([0, 0, 0], [600, 2000, 1000]);
+  flush();
+  controls.send('change');
+  flush();
+  stage.requestRender();
+  flush();
+  assert.deepEqual(renderer.shadowPasses, [true, false, true]);
+});
