@@ -314,7 +314,7 @@ export async function roomFaces(stage, devices) {
 
 /**
  * A rack's devices as one mesh, for a drawing of a whole room: one draw for their chassis and one
- * per texture their faces wear, rather than three draws a device. The materials are
+ * per texture their faces wear, as a draw costs the same for one device as for forty. The materials are
  * the rack's own, so the drawing fades a rack's devices with it. The mesh is pickable, and
  * `deviceAt` names the device a hit triangle belongs to. The shadow is left to the cabinet.
  * @param {any} stage

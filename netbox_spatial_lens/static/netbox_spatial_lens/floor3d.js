@@ -197,7 +197,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     const roof = new THREE.MeshStandardMaterial({ color: colour, metalness: 0.1, roughness: 0.6 });
     const box = new THREE.BoxGeometry(w, h, d);
     // BoxGeometry's groups run +x, -x, +y, -y, +z, -z, six indices each: the roof (+y) moves last,
-    // so the cabinet is two draws rather than one a side.
+    // so the cabinet is two draws, one a material.
     const sides = Array.from(box.index.array);
     box.setIndex([...sides.slice(0, 12), ...sides.slice(18), ...sides.slice(12, 18)]);
     box.clearGroups();
