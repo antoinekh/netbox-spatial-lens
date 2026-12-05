@@ -19,22 +19,26 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `tags` | The tags in use on a floor or in a rack, for the Tags finder |
 | `field_filters` | Custom fields offered as filters, the way tags are |
 | `geometry` | Footprints, the scale, and the one type size a drawing gets |
-| `templatetags/lens` | Static URLs that change whenever the file does, the palette as CSS variables, and the 3D pages' import map |
+| `templatetags/lens` | Static URLs that change whenever the file does, the palette as CSS variables, and the import map of every page with a script |
+| `core.js` | What every script shares: the event names, escaping text for markup, reading a page's config |
 | `legend.js` | Picking bands, shared by all three levels |
 | `finder.js` | Searching and ticking a long list, shared by the map and the rack |
 | `state.js` | What a drawing is narrowed to, kept in the URL hash |
 | `export.js` | A drawing as a PNG with its title and legends, shared by the floor, the rack and the map |
 | `zoom.js` | Zooming into a floor plan and moving round it, on the floor page and in the editor |
-| `floor.js` | The floor: the 3D and 2D switch, the plan's hover card, the find box and the rack table |
+| `floor.js` | The floor page's entry: the 3D and 2D switch, the plan's hover card, the find box and the rack table |
 | `floor3d.js` | The floor on a 3D stage: cabinets or devices, cabling, filters and the hover card |
 | `stage3d.js` | What every 3D drawing shares: loading Three.js, light and shadow, labels, the hover card and clicks, the camera and its views, and the message shown when it cannot be drawn |
 | `cabinet3d.js` | A cabinet and its devices as meshes, shared by the rack and the floor's Devices view |
 | `rack3d.js` | The rack on a 3D stage: device images, cables and selection |
+| `rack.js` | The rack page's entry |
 | `rack_panel.js` | The column beside the rack: port allocation, cabling, reservations and the traced path |
-| `world.js` | The MapLibre globe, and the message shown when it cannot be drawn |
-| `editor.js` | Dragging and saving a placement |
+| `world.js` | The world page's entry: the MapLibre globe, and the message shown when it cannot be drawn |
+| `editor.js` | The layout page's entry: dragging and saving a placement |
 | `layers.js` | The background layers in the editor: show, order, fade and calibrate them |
-| `layer_upload.js` | A PDF chosen on the layer form, converted to PNG with pdf.js before it is sent |
+| `layer_upload.js` | The layer form's entry: a PDF chosen there, converted to PNG with pdf.js before it is sent |
 | `lens.css` | The styles of every page, drawn from the palette's CSS variables |
+
+The scripts are ES modules, with no build step and nothing shared through `window`. Each page loads `{% lens_import_map %}` in its head, which maps every script as `lens/<name>` at a URL that changes with the file, and one entry module. No module does anything when it is imported: the entry calls each setup in order (`startViewState()`, `setupLegends(state)`, `setupFinders(state)`, `setupExport()`, then the page's own drawing) and hands each part what it needs, and calls `legend.restore()` and `finder.restore()` last, so the bands and ticks a link carries reach every listener like a click. A page that keeps no view state, such as the layout editor, does not start one.
 
 To add a colouring from another plugin, filter by custom fields, or read a floor through the REST API, see [extending.md](extending.md).

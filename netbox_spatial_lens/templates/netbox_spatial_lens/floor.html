@@ -9,10 +9,10 @@
   <link rel="stylesheet" href="{% lens_static 'netbox_spatial_lens/lens.css' %}">
   {% include 'netbox_spatial_lens/inc/palette.html' %}
   {% comment %}
-  In the head, before any module script: a browser resolves bare specifiers such as `three`
+  In the head, before any module script: a browser resolves bare specifiers such as `lens/core`
   only through an import map it has read before the first module loads.
   {% endcomment %}
-  {% lens_import_map three_imports %}
+  {% lens_import_map %}
 {% endblock %}
 
 {% comment %}
@@ -289,14 +289,8 @@ page's title, so it is not said again here.
   </div>
 </div>
 
-<script src="{% lens_static 'netbox_spatial_lens/state.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/legend.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/finder.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/zoom.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/export.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/floor.js' %}" defer></script>
 {% if placed_racks %}
   {{ floor3d_config|json_script:"lens-floor3d-config" }}
-  <script type="module" src="{% lens_static 'netbox_spatial_lens/floor3d.js' %}"></script>
 {% endif %}
+<script type="module" src="{% lens_static 'netbox_spatial_lens/floor.js' %}"></script>
 {% endblock %}

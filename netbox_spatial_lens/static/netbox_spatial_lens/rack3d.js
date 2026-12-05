@@ -9,11 +9,19 @@
  */
 
 import { drawCabinet, drawDevice, FACE } from 'lens/cabinet3d';
+import { EVENTS } from 'lens/core';
 import { follow, isDark, openStage, PICK_LAYER } from 'lens/stage3d';
 
-const panel = window.lensRackPanel;
-const element = document.querySelector('[data-lens-3d]');
-const configNode = document.getElementById('lens-rack3d-config');
+/**
+ * What the rack page hands its 3D drawing.
+ * @typedef {object} Rack3dParts
+ * @property {Element} element The stage's container, `[data-lens-3d]`.
+ * @property {import('lens/state').ViewState} state
+ * @property {import('lens/rack_panel').RackPanel} panel
+ * @property {import('lens/legend').Legends} legend
+ * @property {import('lens/finder').Finders} finder
+ * @property {import('lens/export').Exporter} exporter
+ */
 
 // Opacity of a device or cable that is out of focus: left out by a filter, or not part of the
 // selection. A filter hides harder than a selection, which only puts the rest behind glass.
@@ -39,8 +47,9 @@ const VIEWS = {
 /**
  * @param {any} stage
  * @param {import('contracts/rack3d_config').Rack3DConfig} config
+ * @param {Rack3dParts} parts
  */
-function build(stage, config) {
+function build(stage, config, { element, state, panel, legend, finder }) {
   const { THREE, scene } = stage;
   const { rack, devices, cables, reservations, free } = config.scene;
   const colours = config.colours;
@@ -126,7 +135,7 @@ function build(stage, config) {
    * ------------------------------------------------------------------- */
 
   /** @type {typeof FACE[keyof typeof FACE]} */
-  let mode = window.lensState && window.lensState.get('mode')[0] === FACE.COLOUR ? FACE.COLOUR : FACE.IMAGES;
+  let mode = state.get('mode')[0] === FACE.COLOUR ? FACE.COLOUR : FACE.IMAGES;
 
   const highlight = new THREE.Color();
   function applyHighlightColour() {
@@ -292,12 +301,11 @@ function build(stage, config) {
   let selection = null;
 
   function legendBands(group) {
-    return new Set(window.lensLegendFilter ? window.lensLegendFilter.bands(group) : []);
+    return new Set(legend.bands(group));
   }
 
   function finderKeeps(group, ids) {
-    if (!window.lensFinder) return true;
-    const picked = window.lensFinder.picked(group);
+    const picked = finder.picked(group);
     return !picked.size || ids.some((id) => picked.has(id));
   }
 
@@ -421,8 +429,8 @@ function build(stage, config) {
   });
   panel.onSearch(apply);
   stage.onNames(apply);
-  document.addEventListener('lens:filter', apply);
-  document.addEventListener('lens:finder', apply);
+  document.addEventListener(EVENTS.FILTER, apply);
+  document.addEventListener(EVENTS.FINDER, apply);
 
   /* ----------------------------------------------------------------------
    * The pointer
@@ -506,7 +514,7 @@ function build(stage, config) {
   /* The only writer of `mode`; the devices read it at every paint. */
   function setMode(next) {
     mode = next;
-    if (window.lensState) window.lensState.set('mode', mode === FACE.COLOUR ? [FACE.COLOUR] : []);
+    state.set('mode', mode === FACE.COLOUR ? [FACE.COLOUR] : []);
     deviceViews.forEach((view) => view.paint());
     markMode();
     apply();
@@ -520,7 +528,7 @@ function build(stage, config) {
   });
 
   // A band is a colour, so picking one over the device images shows the colours it is read by.
-  document.addEventListener('lens:filter', function (event) {
+  document.addEventListener(EVENTS.FILTER, function (event) {
     if (event.detail.group === 'devices' && event.detail.bands.length && mode === FACE.IMAGES) setMode(FACE.COLOUR);
   });
 
@@ -532,15 +540,21 @@ function build(stage, config) {
   stage.controls.maxPolarAngle = Math.PI * 0.56;
 
   applyHighlightColour();
-  // A band restored from the link was picked before this drawing could hear it.
+  // A band restored from the link was picked before Three.js loaded, so this drawing never heard it.
   if (legendBands('devices').size && mode === FACE.IMAGES) setMode(FACE.COLOUR);
   markMode();
   // Starting the stage applies the names setting, which draws the first state through `apply`.
   stage.start(VIEWS, 'angle');
 }
 
-if (element && panel && configNode) {
-  /** @type {import('contracts/rack3d_config').Rack3DConfig} */
-  const config = JSON.parse(configNode.textContent);
-  openStage(element, config, 'rack', (stage) => build(stage, config));
+/**
+ * Draws the rack in 3D in `[data-lens-3d]`, beside the column the panel owns.
+ * @param {import('contracts/rack3d_config').Rack3DConfig} config
+ * @param {Omit<Rack3dParts, 'element'>} parts
+ */
+export function startRack3d(config, parts) {
+  const element = document.querySelector('[data-lens-3d]');
+  if (!element) return;
+  const { state, exporter } = parts;
+  openStage(element, config, 'rack', (stage) => build(stage, config, { ...parts, element }), { state, exporter });
 }

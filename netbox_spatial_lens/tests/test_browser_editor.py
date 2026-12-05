@@ -48,3 +48,13 @@ class EditorTest(BrowserTestCase):
         self.assertEqual(float(new.rotation), 90.0)
         self.before.refresh_from_db()
         self.assertEqual((float(self.before.x), float(self.before.y)), (200.0, 200.0))
+
+    def test_a_zoom_leaves_the_address_alone(self):
+        # The editor's hash is the layer form's request, and a written zoom would sit beside it.
+        page = self.open(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.floor.pk]))
+        self.wait_for(page, "document.querySelector('[data-lens-save]') !== null && document.readyState === 'complete'")
+        page.click('[data-lens-zoom="in"]')
+        self.wait_for(page, "document.querySelector('svg.lens-floor').classList.contains('is-zoomed')")
+        page.wait_for_timeout(600)
+        self.assertEqual(page.evaluate('window.location.hash'), '')
+        self.assertEqual(self.console_errors(page), [])

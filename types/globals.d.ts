@@ -1,14 +1,3 @@
-// The objects the classic scripts share through window, loosely typed because each one is a plain object of functions.
-interface Window {
-  lensState: any;
-  lensExport: any;
-  lensFloor: any;
-  lensFinder: any;
-  lensLegendFilter: any;
-  lensRackPanel: any;
-  lensEditor: any;
-}
-
 // Every element the scripts query is an HTML or an SVG element, and both carry data attributes.
 interface Element {
   readonly dataset: DOMStringMap;

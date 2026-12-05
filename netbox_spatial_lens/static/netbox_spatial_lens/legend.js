@@ -25,11 +25,24 @@
  * The picked bands are kept in the URL hash (see `state.js`), so a reload or a shared link keeps
  * them.
  */
-(function () {
-  'use strict';
+import { EVENTS } from 'lens/core';
 
-  const legends = document.querySelectorAll('[data-lens-filter]');
-  if (!legends.length) return;
+/**
+ * @typedef {object} Legends
+ * @property {(group: string) => string[]} bands The bands picked in `group`.
+ * @property {() => void} restore Picks the bands the view state carries; called once the page listens.
+ */
+
+/** @type {Legends} */
+const NO_LEGENDS = Object.freeze({ bands: () => [], restore() {} });
+
+/**
+ * @param {import('lens/state').ViewState | null} state
+ * @returns {Legends}
+ */
+export function setupLegends(state) {
+  const legends = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-lens-filter]'));
+  if (!legends.length) return NO_LEGENDS;
 
   // group -> Map of band -> { label, count }. Empty means all of them, never none.
   const picked = new Map();
@@ -66,14 +79,14 @@
     // knowing which element carries the message.
     document.body.classList.toggle(`lens-filtering-${group}`, bands.size > 0);
 
-    if (window.lensState) window.lensState.set(`band-${group}`, [...bands.keys()]);
+    state?.set(`band-${group}`, [...bands.keys()]);
 
     // The labels and the tally come from the legend rather than from counting what is lit: one
     // site is both a marker on the map and a row in the list beside it, so the elements wearing
     // a band are not the things the reader is counting.
     const picks = [...bands.values()];
     document.dispatchEvent(
-      new CustomEvent('lens:filter', {
+      new CustomEvent(EVENTS.FILTER, {
         detail: {
           group: group,
           bands: [...bands.keys()],
@@ -109,13 +122,12 @@
     });
   });
 
-  /* Bands carried in the URL, applied once every script on the page is listening. Deferred
-   * scripts run before DOMContentLoaded, so by then the page's own handlers for `lens:filter`
-   * are in place and a restored band reaches them like a clicked one. */
-  document.addEventListener('DOMContentLoaded', function () {
-    if (!window.lensState) return;
+  /* Bands carried in the URL. The page calls this once its own handlers for `lens:filter` are in
+   * place, so a restored band reaches them like a clicked one. */
+  function restore() {
+    if (!state) return;
     picked.forEach(function (bands, group) {
-      const wanted = new Set(window.lensState.get(`band-${group}`));
+      const wanted = new Set(state.get(`band-${group}`));
       if (!wanted.size) return;
       buttonsOf(group).forEach(function (button) {
         if (!button.disabled && wanted.has(button.dataset.lensBand)) {
@@ -124,10 +136,10 @@
       });
       apply(group);
     });
-  });
+  }
 
-  // Read by the pages that need to compose a filter of their own with this one.
-  window.lensLegendFilter = {
+  return {
     bands: (group) => [...(picked.get(group) || new Map()).keys()],
+    restore,
   };
-})();
+}

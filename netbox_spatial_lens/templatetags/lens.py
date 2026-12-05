@@ -7,10 +7,14 @@ from pathlib import Path
 from django import template
 from django.contrib.staticfiles import finders
 from django.templatetags.static import static
+from netbox.plugins import get_plugin_config
 
 from netbox_spatial_lens import __version__
 
 register = template.Library()
+
+# The plugin's modules, each mapped as `lens/<name>` in every page's import map.
+SCRIPTS = Path(__file__).resolve().parent.parent / 'static' / 'netbox_spatial_lens'
 
 
 @register.simple_tag
@@ -29,9 +33,13 @@ def lens_static(path: str) -> str:
     timestamp is right in both places, since a file changes when the plugin is upgraded too.
     """
     located = finders.find(path)
-    if located:
+    return _versioned(path, Path(located) if located else None)
+
+
+def _versioned(path: str, source: Path | None) -> str:
+    if source:
         try:
-            return f'{static(path)}?v={int(Path(located).stat().st_mtime)}'
+            return f'{static(path)}?v={int(source.stat().st_mtime)}'
         except OSError:
             pass
     # A path the finders cannot resolve, such as a collected file on remote storage. The
@@ -76,10 +84,37 @@ def json_facts(facts) -> str:
     return json.dumps([[str(label), str(value)] for label, value in (facts or ())])
 
 
-@register.simple_tag
-def lens_import_map(imports) -> str:
+def three_base() -> str:
     """
-    An import map, as the script tag the browser reads it from.
+    Where Three.js loads from, ending in a slash, or '' when the 3D drawings are turned off.
+
+    A copy of the `three` npm package, laid out as published: `three/addons/` is how Three.js's own
+    examples import their controls, so the files under it load unchanged from any copy.
+    """
+    base = get_plugin_config('netbox_spatial_lens', 'three_base') or ''
+    return f'{base}/' if base and not base.endswith('/') else base
+
+
+def script_imports() -> dict[str, str]:
+    """
+    The import map of every page: each module of the plugin at a URL that changes with the file,
+    so a browser never runs a stale module beside fresh ones, and Three.js when it is turned on.
+    """
+    # Keyed on the package's own copy, found without the static finders, which cost a page about
+    # 1.5 ms over twenty modules.
+    imports = {
+        f'lens/{source.stem}': _versioned(f'netbox_spatial_lens/{source.name}', source)
+        for source in sorted(SCRIPTS.glob('*.js'))
+    }
+    if base := three_base():
+        imports.update({'three': f'{base}build/three.module.js', 'three/addons/': f'{base}examples/jsm/'})
+    return imports
+
+
+@register.simple_tag
+def lens_import_map() -> str:
+    """
+    The page's import map, as the script tag the browser reads it from.
 
     `json_script` cannot be used: it writes `type="application/json"`, and a browser only
     resolves module specifiers from `type="importmap"`. The escaping is the same as
@@ -89,6 +124,6 @@ def lens_import_map(imports) -> str:
 
     from django.utils.safestring import mark_safe
 
-    payload = json.dumps({'imports': imports or {}})
+    payload = json.dumps({'imports': script_imports()})
     payload = payload.replace('<', '\\u003C').replace('>', '\\u003E').replace('&', '\\u0026')
     return mark_safe(f'<script type="importmap">{payload}</script>')

@@ -5,11 +5,18 @@
  * and the map in world.js. The button exports the one on show. The legends are read from the
  * page, so the image carries the counts and the picked bands the reader sees.
  *
- * Loaded before the scripts that register with it.
+ * Set up by the page before the drawings that register with it.
  */
-(function () {
-  'use strict';
 
+/**
+ * @typedef {object} Exporter
+ * @property {number} SCALE Image pixels per CSS pixel.
+ * @property {(context: CanvasRenderingContext2D, layer: Element, scale: number) => void} drawLabels
+ * @property {(element: Element, capture: () => Promise<any>) => void} register Adds a drawing the button can export.
+ */
+
+/** @returns {Exporter} */
+export function setupExport() {
   // Image pixels per CSS pixel, so text stays sharp when the image is enlarged in a report.
   const SCALE = 2;
   const PAD = 16;
@@ -327,7 +334,8 @@
     }
   }
 
-  window.lensExport = {
+  /** @type {Exporter} */
+  const exporter = {
     SCALE,
     drawLabels,
     /* `capture()` resolves to { canvas, width, height } in CSS pixels, with optional `notes`
@@ -338,9 +346,10 @@
     },
   };
 
-  if (!button) return;
+  if (!button) return exporter;
   button.addEventListener('click', download);
   document.querySelectorAll('[data-lens-plan] svg.lens-floor').forEach(function (svg) {
-    window.lensExport.register(svg, () => captureSvg(svg));
+    exporter.register(svg, () => captureSvg(svg));
   });
-})();
+  return exporter;
+}

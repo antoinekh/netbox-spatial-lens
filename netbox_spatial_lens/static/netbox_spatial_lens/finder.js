@@ -15,11 +15,25 @@
  * somewhere a class cannot reach, such as the map's own canvas layers, listen for
  * `lens:finder` instead, which carries the same decision.
  */
-(function () {
-  'use strict';
+import { EVENTS } from 'lens/core';
 
+/**
+ * @typedef {object} Finders
+ * @property {(group: string) => Set<string>} picked The ids ticked in `group`.
+ * @property {(group: string, id: string | number) => boolean} inFocus Whether `id` survives `group`'s ticks.
+ * @property {() => void} restore Ticks the rows the view state carries; called once the page listens.
+ */
+
+/** @type {Finders} */
+const NO_FINDERS = Object.freeze({ picked: () => new Set(), inFocus: () => true, restore() {} });
+
+/**
+ * @param {import('lens/state').ViewState | null} state
+ * @returns {Finders}
+ */
+export function setupFinders(state) {
   const finders = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-lens-finder]'));
-  if (!finders.length) return;
+  if (!finders.length) return NO_FINDERS;
 
   // group -> Set of picked ids, as strings. Empty means "all of them", never "none".
   const picked = new Map();
@@ -68,10 +82,10 @@
     summarise(finder);
     /** @type {HTMLElement} */ (finder.querySelector('[data-lens-finder-clear]')).hidden = !chosen.size;
 
-    if (window.lensState) window.lensState.set(`pick-${group}`, [...chosen]);
+    state?.set(`pick-${group}`, [...chosen]);
 
     document.dispatchEvent(
-      new CustomEvent('lens:finder', {
+      new CustomEvent(EVENTS.FINDER, {
         detail: { group: group, picked: [...chosen] },
       })
     );
@@ -100,7 +114,7 @@
   }
 
   // A legend band changes which rows are offered.
-  document.addEventListener('lens:filter', () => finders.forEach(summarise));
+  document.addEventListener(EVENTS.FILTER, () => finders.forEach(summarise));
 
   function filterRows(finder, term) {
     const needle = term.trim().toLowerCase();
@@ -185,26 +199,26 @@
     });
   });
 
-  /* Ticks carried in the URL, applied once every script on the page is listening, for the
-   * same reason the legend waits (see `legend.js`). Only ids that are still rows are kept. */
-  document.addEventListener('DOMContentLoaded', function () {
-    if (!window.lensState) return;
+  /* Ticks carried in the URL, for the same reason and at the same moment the legend's bands are
+   * (see `legend.js`). Only ids that are still rows are kept. */
+  function restore() {
+    if (!state) return;
     finders.forEach(function (finder) {
       const group = finder.dataset.lensFinder;
       const rows = new Set([...rowsOf(finder)].map((row) => row.dataset.lensPick));
-      const wanted = window.lensState.get(`pick-${group}`).filter((id) => rows.has(id));
+      const wanted = state.get(`pick-${group}`).filter((id) => rows.has(id));
       if (!wanted.length) return;
       wanted.forEach((id) => picked.get(group).add(id));
       apply(group);
     });
-  });
+  }
 
-  // Read by the pages that compose a narrowing of their own with this one.
-  window.lensFinder = {
+  return {
     picked: (group) => picked.get(group) || new Set(),
     inFocus: function (group, id) {
       const chosen = picked.get(group);
       return !chosen?.size || chosen.has(String(id));
     },
+    restore,
   };
-})();
+}

@@ -118,13 +118,21 @@ async function loadThree(config, noun) {
  *
  * `build(stage)` draws on the stage it is given and ends by calling `stage.start(view)`.
  * Resolves to true when the drawing is up, and to false when it could not be drawn, with the
- * reason left on the stage.
+ * reason left on the stage. The stage keeps its camera and its names in `state`, and registers
+ * with `exporter`.
+ *
+ * @param {Element} element
+ * @param {{ enabled: boolean, threeBase: string }} config
+ * @param {string} noun
+ * @param {(stage: any) => void} build
+ * @param {{ state: import('lens/state').ViewState, exporter: import('lens/export').Exporter }} page
+ * @returns {Promise<boolean>}
  */
-export async function openStage(element, config, noun, build) {
+export async function openStage(element, config, noun, build, page) {
   const message = element.querySelector('[data-lens-3d-message]');
   try {
     const lib = await loadThree(config, noun);
-    build(createStage(element, lib));
+    build(createStage(element, lib, page));
     message.hidden = true;
     return true;
   } catch (error) {
@@ -139,7 +147,7 @@ export async function openStage(element, config, noun, build) {
   }
 }
 
-function createStage(element, lib) {
+function createStage(element, lib, { state, exporter }) {
   const { THREE, OrbitControls, CSS2DRenderer, CSS2DObject, RoomEnvironment, mergeGeometries } = lib;
 
   const host = element.querySelector('[data-lens-3d-canvas]');
@@ -469,9 +477,9 @@ function createStage(element, lib) {
   let firstFrame = FIRST_FRAME.WAITING;
 
   function keepCamera() {
-    if (!window.lensState || firstFrame !== FIRST_FRAME.DONE) return;
+    if (firstFrame !== FIRST_FRAME.DONE) return;
     const kept = activeView || [...camera.position.toArray(), ...controls.target.toArray()].map(Math.round).join(',');
-    window.lensState.set(CAMERA_KEY, [kept]);
+    state.set(CAMERA_KEY, [kept]);
   }
 
   // A preset is kept as it is picked, before the camera starts to glide, so a link followed at
@@ -635,7 +643,7 @@ function createStage(element, lib) {
 
     if (event.target.closest('[data-lens-labels]')) {
       showNames = !showNames;
-      if (window.lensState) window.lensState.set('names', [showNames ? 'on' : 'off']);
+      state.set('names', [showNames ? 'on' : 'off']);
       markNames();
       return namesHandlers.forEach((handler) => handler(showNames));
     }
@@ -697,14 +705,14 @@ function createStage(element, lib) {
   function capture() {
     const width = host.clientWidth;
     const height = host.clientHeight;
-    const scale = window.lensExport.SCALE;
+    const scale = exporter.SCALE;
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
     const context = canvas.getContext('2d');
     renderer.render(scene, camera);
     context.drawImage(renderer.domElement, 0, 0, canvas.width, canvas.height);
-    window.lensExport.drawLabels(context, labelRenderer.domElement, scale);
+    exporter.drawLabels(context, labelRenderer.domElement, scale);
     return Promise.resolve({ canvas, width, height });
   }
 
@@ -743,15 +751,15 @@ function createStage(element, lib) {
        shown from the start when `names` is true, unless the URL says otherwise. */
     start(viewDirections, view, { names = false } = {}) {
       views = Object.fromEntries(Object.entries(viewDirections).map(([name, v]) => [name, new THREE.Vector3(...v)]));
-      first = cameraFromUrl(window.lensState ? window.lensState.get(CAMERA_KEY)[0] : undefined, views) || { view };
-      const kept = window.lensState ? window.lensState.get('names')[0] : undefined;
+      first = cameraFromUrl(state.get(CAMERA_KEY)[0], views) || { view };
+      const kept = state.get('names')[0];
       showNames = kept ? kept === 'on' : names;
       markNames();
       namesHandlers.forEach((handler) => handler(showNames));
       controlsBar.hidden = false;
       new ResizeObserver(resize).observe(host);
       resize();
-      if (window.lensExport) window.lensExport.register(element, capture);
+      exporter.register(element, capture);
     },
   };
 }

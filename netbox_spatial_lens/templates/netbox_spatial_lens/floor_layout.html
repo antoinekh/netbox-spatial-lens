@@ -7,6 +7,7 @@
   {% include 'netbox_spatial_lens/inc/full_page_load.html' %}
   <link rel="stylesheet" href="{% lens_static 'netbox_spatial_lens/lens.css' %}">
   {% include 'netbox_spatial_lens/inc/palette.html' %}
+  {% lens_import_map %}
 {% endblock %}
 
 {% comment %}
@@ -164,7 +165,5 @@ every write would come back 403. This renders the readable copy it reads instead
     "canDelete": {{ can_delete|yesno:"true,false" }}
   }
 </script>
-<script src="{% lens_static 'netbox_spatial_lens/zoom.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/editor.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/layers.js' %}" defer></script>
+<script type="module" src="{% lens_static 'netbox_spatial_lens/editor.js' %}"></script>
 {% endblock %}

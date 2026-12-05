@@ -8,16 +8,25 @@
  *
  * Clicking a site goes into it. Clicking a circuit highlights it and both of its ends, and
  * ticking a single site in the Sites finder highlights every circuit reaching it.
+ *
+ * The entry of the world page: the end of this file sets up what the page shares with the other
+ * levels, then the map.
  */
-(function () {
-  'use strict';
+import { EVENTS, escapeHtml, readConfig } from 'lens/core';
+import { setupExport } from 'lens/export';
+import { setupFinders } from 'lens/finder';
+import { setupLegends } from 'lens/legend';
+import { startViewState } from 'lens/state';
 
+/**
+ * @param {import('contracts/map_config').MapConfig} config
+ * @param {{ finder: import('lens/finder').Finders, exporter: import('lens/export').Exporter }} page
+ */
+function setupWorld(config, { finder, exporter }) {
   const mapEl = /** @type {HTMLElement} */ (document.querySelector('[data-lens-map]'));
   if (!mapEl) return;
 
   const message = /** @type {HTMLElement} */ (document.querySelector('[data-lens-map-message]'));
-  /** @type {import('contracts/map_config').MapConfig} */
-  const config = JSON.parse(document.getElementById('lens-map-config').textContent);
   // Handed down from palette.py, so the map, the legend and the server agree. The dark theme has
   // its own label and highlight colours, because its ground is dark.
   const palette = isDark() ? { ...config.colours, ...config.colours.dark } : config.colours;
@@ -98,7 +107,7 @@
   }
 
   function inFocus(group, id) {
-    return !window.lensFinder || window.lensFinder.inFocus(group, id);
+    return finder.inFocus(group, id);
   }
 
   /* The map's three states, written as feature state rather than as styles.
@@ -207,7 +216,7 @@
       setSelection(null);
   });
 
-  document.addEventListener('lens:filter', function (event) {
+  document.addEventListener(EVENTS.FILTER, function (event) {
     if (event.detail.group === 'circuits') {
       circuitBands = event.detail.bands;
       apply();
@@ -232,7 +241,7 @@
    * the only case where a single path exists to show. Ticking several narrows the map to them.
    * ------------------------------------------------------------------- */
 
-  document.addEventListener('lens:finder', function (event) {
+  document.addEventListener(EVENTS.FINDER, function (event) {
     const { group, picked } = event.detail;
 
     if (picked.length === 1) {
@@ -265,12 +274,6 @@
    * The map
    * --------------------------------------------------------------------- */
 
-  function esc(value) {
-    const node = document.createElement('span');
-    node.textContent = value == null ? '' : String(value);
-    return node.innerHTML;
-  }
-
   /* What hovering a node shows.
    *
    * A name and a rack count is not enough to decide whether to click: the question at this
@@ -279,17 +282,17 @@
    * so a sparse inventory shows a short card rather than a column of dashes. */
   function hoverCard(node) {
     const rows = (node.facts || [])
-      .map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`)
+      .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`)
       .join('');
-    const state = node.status ? `<span class="lens-card__status">${esc(node.status)}</span>` : '';
+    const state = node.status ? `<span class="lens-card__status">${escapeHtml(node.status)}</span>` : '';
     const links = node.links
       ? `<div class="lens-card__links">${node.links} circuit${node.links === 1 ? '' : 's'}</div>`
       : '';
     return (
-      `<div class="lens-card__head"><strong>${esc(node.label)}</strong>${state}</div>` +
+      `<div class="lens-card__head"><strong>${escapeHtml(node.label)}</strong>${state}</div>` +
       (rows ? `<table class="lens-card__facts">${rows}</table>` : '') +
       links +
-      `<div class="lens-card__action">Click to ${esc(node.action.toLowerCase())}</div>`
+      `<div class="lens-card__action">Click to ${escapeHtml(node.action.toLowerCase())}</div>`
     );
   }
 
@@ -299,15 +302,15 @@
   function circuitCard(entry, pinned) {
     const { link, a, z } = entry;
     const rows = (link.facts || [])
-      .map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`)
+      .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`)
       .join('');
-    const state = link.status ? `<span class="lens-card__status">${esc(link.status)}</span>` : '';
+    const state = link.status ? `<span class="lens-card__status">${escapeHtml(link.status)}</span>` : '';
     const action = pinned
-      ? `<a class="lens-card__action" href="${esc(link.url)}">Open the circuit</a>`
+      ? `<a class="lens-card__action" href="${escapeHtml(link.url)}">Open the circuit</a>`
       : '<div class="lens-card__action">Click to select</div>';
     return (
-      `<div class="lens-card__head"><strong>${esc(link.cid)}</strong>${state}</div>` +
-      `<div class="lens-card__links">${esc(a.label)} &rarr; ${esc(z.label)}</div>` +
+      `<div class="lens-card__head"><strong>${escapeHtml(link.cid)}</strong>${state}</div>` +
+      `<div class="lens-card__links">${escapeHtml(a.label)} &rarr; ${escapeHtml(z.label)}</div>` +
       `<table class="lens-card__facts">${rows}</table>` +
       action
     );
@@ -730,7 +733,7 @@
     });
 
     mapReady = true;
-    if (window.lensExport) window.lensExport.register(mapEl, captureMap);
+    exporter.register(mapEl, captureMap);
     fitToBands({ animate: false });
     message.hidden = true;
     apply();
@@ -743,7 +746,7 @@
       map.once('render', function () {
         const width = mapEl.clientWidth;
         const height = mapEl.clientHeight;
-        const scale = window.lensExport.SCALE;
+        const scale = exporter.SCALE;
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(width * scale);
         canvas.height = Math.round(height * scale);
@@ -771,4 +774,14 @@
     message.hidden = false;
     if (!(error instanceof ReaderError)) console.warn('netbox-spatial-lens could not draw the map:', error);
   });
-})();
+}
+
+const state = startViewState();
+const legend = setupLegends(state);
+const finder = setupFinders(state);
+const exporter = setupExport();
+const config = readConfig('lens-map-config');
+if (config) setupWorld(config, { finder, exporter });
+// Last, so the bands and ticks the link carries reach every listener above like a click.
+legend.restore();
+finder.restore();

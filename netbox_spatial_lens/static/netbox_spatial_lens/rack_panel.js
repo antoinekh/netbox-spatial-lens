@@ -11,11 +11,31 @@
  * The page already holds every state the column can be in, so a selection costs no request. The
  * one exception is a trace, which is fetched once per port and cached.
  */
-(function () {
-  'use strict';
+import { escapeHtml, readConfig } from 'lens/core';
 
-  const config = document.getElementById('lens-rack-config');
-  if (!config) return;
+/**
+ * @typedef {object} RackPanel
+ * @property {(selection: any, related?: any) => void} show
+ * @property {(termination: any) => void} showTrace
+ * @property {() => void} hideTrace
+ * @property {(target: Element) => boolean} ownsClick
+ * @property {() => boolean} prefersReducedMotion
+ * @property {(handler: (type: string, id: string, termination: any) => void) => void} onPick
+ * @property {() => string} searchTerm
+ * @property {(handler: (term: string) => void) => void} onSearch
+ * @property {() => void} clearSearch
+ * @property {(name: string, assetTag?: string) => boolean} matchesSearch
+ * @property {(shown: number) => void} reportShown
+ */
+
+/**
+ * @param {import('lens/state').ViewState} state
+ * @returns {RackPanel | null}
+ */
+export function setupRackPanel(state) {
+  /** @type {import('contracts/rack_panel_config').RackPanelConfig | null} */
+  const config = readConfig('lens-rack-config');
+  if (!config) return null;
 
   const scopeLabel = document.querySelector('[data-lens-scope]');
   const allocBlocks = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-lens-alloc]'));
@@ -26,9 +46,7 @@
   const traceCard = /** @type {HTMLElement} */ (document.querySelector('[data-lens-trace-card]'));
   const traceBody = document.querySelector('[data-lens-trace]');
   const traceSummary = document.querySelector('[data-lens-trace-summary]');
-  const traceUrlTemplate = /** @type {import('contracts/rack_panel_config').RackPanelConfig} */ (
-    JSON.parse(config.textContent)
-  ).traceUrl;
+  const traceUrlTemplate = config.traceUrl;
 
   const traceCache = new Map();
   // Only the newest request may write to the panel. Clicking along a row of ports fires
@@ -162,12 +180,6 @@
     traceCard.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }
 
-  function escapeHtml(value) {
-    const node = document.createElement('span');
-    node.textContent = value == null ? '' : String(value);
-    return node.innerHTML;
-  }
-
   /** @param {import('contracts/trace').Trace} data */
   function renderTrace(data) {
     traceCard.hidden = false;
@@ -278,12 +290,12 @@
   // The box, not the input inside it: the stylesheet draws the warning on the bordered label.
   const findBox = find ? find.closest('.lens-find') : null;
   // A term carried in the URL, from a reload or a shared link.
-  let term = (window.lensState?.get('find')[0] || '').trim().toLowerCase();
+  let term = (state.get('find')[0] || '').trim().toLowerCase();
   if (find) find.value = term;
 
   function setTerm(value) {
     term = value;
-    if (window.lensState) window.lensState.set('find', term ? [term] : []);
+    state.set('find', term ? [term] : []);
     searchHandlers.forEach((handler) => handler(term));
   }
 
@@ -291,7 +303,7 @@
     find.addEventListener('input', () => setTerm(find.value.trim().toLowerCase()));
   }
 
-  window.lensRackPanel = {
+  return {
     show: show,
     showTrace: showTrace,
     hideTrace: hideTrace,
@@ -318,4 +330,4 @@
       if (findBox) findBox.classList.toggle('is-empty', Boolean(term) && shown === 0);
     },
   };
-})();
+}

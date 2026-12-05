@@ -6,14 +6,13 @@
  * resize it, or click two points a known distance apart to set its scale. Changes join the
  * editor's own undo, redo and Save, and are written through the REST API.
  *
- * Loaded after editor.js, which it registers with.
+ * Set up by the editor, which it registers with.
  */
-(function () {
-  'use strict';
 
-  const editor = window.lensEditor;
-  const panel = document.querySelector('[data-lens-layers]');
-  if (!editor || !panel) return;
+/** @param {import('lens/editor').LayoutEditor} editor */
+export function setupLayers(editor) {
+  const panel = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-layers]'));
+  if (!panel) return;
 
   const svg = editor.svg;
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -498,4 +497,4 @@
     const newest = String(Math.max(...Array.from(images.keys()).map(Number)));
     calibrate(images.get(newest));
   }
-})();
+}

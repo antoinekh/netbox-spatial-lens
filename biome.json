@@ -20,23 +20,5 @@
         "useIterableCallbackReturn": { "level": "error", "options": { "checkForEach": false } }
       }
     }
-  },
-  "overrides": [
-    {
-      "includes": [
-        "netbox_spatial_lens/static/netbox_spatial_lens/export.js",
-        "netbox_spatial_lens/static/netbox_spatial_lens/finder.js",
-        "netbox_spatial_lens/static/netbox_spatial_lens/editor.js",
-        "netbox_spatial_lens/static/netbox_spatial_lens/floor.js",
-        "netbox_spatial_lens/static/netbox_spatial_lens/layer_upload.js",
-        "netbox_spatial_lens/static/netbox_spatial_lens/layers.js",
-        "netbox_spatial_lens/static/netbox_spatial_lens/legend.js",
-        "netbox_spatial_lens/static/netbox_spatial_lens/rack_panel.js",
-        "netbox_spatial_lens/static/netbox_spatial_lens/world.js",
-        "netbox_spatial_lens/static/netbox_spatial_lens/zoom.js",
-        "netbox_spatial_lens/static/netbox_spatial_lens/state.js"
-      ],
-      "linter": { "rules": { "suspicious": { "noRedundantUseStrict": "off" } } }
-    }
-  ]
+  }
 }

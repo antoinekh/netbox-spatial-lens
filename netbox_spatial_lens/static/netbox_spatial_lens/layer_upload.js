@@ -5,11 +5,10 @@
  * page is drawn here with pdf.js and the PNG takes the place of the file in the form. pdf.js
  * loads from the `pdfjs_base` setting, and only when a PDF is chosen.
  */
-(function () {
-  'use strict';
+import { readConfig } from 'lens/core';
 
-  /** @type {import('contracts/layer_upload_config').LayerUploadConfig} */
-  const config = JSON.parse(document.getElementById('lens-layer-upload-config').textContent);
+/** @param {import('contracts/layer_upload_config').LayerUploadConfig} config */
+function setupLayerUpload(config) {
   const input = /** @type {HTMLInputElement | null} */ (document.querySelector('input[type="file"][name="file"]'));
   if (!input) return;
 
@@ -87,4 +86,7 @@
         });
     }
   });
-})();
+}
+
+const config = readConfig('lens-layer-upload-config');
+if (config) setupLayerUpload(config);

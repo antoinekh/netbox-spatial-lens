@@ -16,10 +16,19 @@
  */
 
 import { chassisMaterial, drawCabinet, drawDevice } from 'lens/cabinet3d';
+import { EVENTS } from 'lens/core';
 import { CABINET_FINISH, follow, isDark, openStage, PICK_LAYER } from 'lens/stage3d';
 
-const element = document.querySelector('[data-lens-3d]');
-const configNode = document.getElementById('lens-floor3d-config');
+/**
+ * What the floor page hands its 3D room.
+ * @typedef {object} Floor3dParts
+ * @property {Element} element The stage's container, `[data-lens-3d]`.
+ * @property {import('lens/state').ViewState} state
+ * @property {import('lens/floor').FloorPlan} plan
+ * @property {import('lens/legend').Legends} legend
+ * @property {import('lens/finder').Finders} finder
+ * @property {import('lens/export').Exporter} exporter
+ */
 
 // Opacity of a rack left out by a filter.
 const FILTERED_OPACITY = 0.3;
@@ -43,8 +52,9 @@ const VIEWS = {
 /**
  * @param {any} stage
  * @param {import('contracts/floor3d_config').Floor3DConfig} config
+ * @param {Floor3dParts} parts
  */
-function build(stage, config) {
+function build(stage, config, { element, state, plan, legend, finder }) {
   const { THREE, scene } = stage;
   const { room, racks, runs, exits, layers } = config.scene;
   const colours = config.colours;
@@ -253,8 +263,7 @@ function build(stage, config) {
   // What each rack shows: its cabinet, or the devices inside it, which are fetched once, on
   // first use. The names are the values of the switch's buttons.
   const DISPLAY = Object.freeze({ CABINETS: 'cabinets', DEVICES: 'devices' });
-  let display =
-    window.lensState && window.lensState.get('racks')[0] === DISPLAY.DEVICES ? DISPLAY.DEVICES : DISPLAY.CABINETS;
+  let display = state.get('racks')[0] === DISPLAY.DEVICES ? DISPLAY.DEVICES : DISPLAY.CABINETS;
   let devicesLoaded = null;
   const deviceMeshes = [];
 
@@ -308,7 +317,7 @@ function build(stage, config) {
      back to the cabinets. */
   function setDisplay(next) {
     display = next;
-    if (window.lensState) window.lensState.set('racks', next === DISPLAY.DEVICES ? [DISPLAY.DEVICES] : []);
+    state.set('racks', next === DISPLAY.DEVICES ? [DISPLAY.DEVICES] : []);
     if (next === DISPLAY.CABINETS) return showRacks();
     const button = /** @type {HTMLButtonElement} */ (
       rackSwitch.querySelector(`[data-lens-rack-display="${DISPLAY.DEVICES}"]`)
@@ -393,12 +402,11 @@ function build(stage, config) {
    * ------------------------------------------------------------------- */
 
   function legendBands(group) {
-    return new Set(window.lensLegendFilter ? window.lensLegendFilter.bands(group) : []);
+    return new Set(legend.bands(group));
   }
 
   function finderKeeps(group, ids) {
-    if (!window.lensFinder) return true;
-    const picked = window.lensFinder.picked(group);
+    const picked = finder.picked(group);
     return !picked.size || ids.some((id) => picked.has(id));
   }
 
@@ -409,7 +417,7 @@ function build(stage, config) {
     const kept = Object.entries(rack.filters).every(([group, ids]) =>
       finderKeeps(group, String(ids).split(/\s+/).filter(Boolean))
     );
-    return kept && (!window.lensFloor || window.lensFloor.matchesSearch(rack.name, rack.assetTag));
+    return kept && plan.matchesSearch(rack.name, rack.assetTag);
   }
 
   function apply() {
@@ -453,9 +461,9 @@ function build(stage, config) {
     stage.requestRender();
   }
 
-  document.addEventListener('lens:filter', apply);
-  document.addEventListener('lens:finder', apply);
-  if (window.lensFloor) window.lensFloor.onSearch(apply);
+  document.addEventListener(EVENTS.FILTER, apply);
+  document.addEventListener(EVENTS.FINDER, apply);
+  plan.onSearch(apply);
   stage.onNames(apply);
 
   const pickable = [...rackViews.map((v) => v.mesh), ...[...runViews, ...exitViews].flatMap((v) => v.pickables)];
@@ -525,12 +533,19 @@ function build(stage, config) {
   else markRacks();
 }
 
-if (element && configNode) {
-  /** @type {import('contracts/floor3d_config').Floor3DConfig} */
-  const config = JSON.parse(configNode.textContent);
-  openStage(element, config, 'floor', (stage) => build(stage, config)).then(function (drawn) {
-    if (drawn || !window.lensFloor) return;
-    const message = element.querySelector('[data-lens-3d-message]');
-    window.lensFloor.unavailable(message.textContent);
-  });
+/**
+ * Draws the floor in 3D in `[data-lens-3d]`, or hands the floor to the plan when it cannot.
+ * @param {import('contracts/floor3d_config').Floor3DConfig} config
+ * @param {Omit<Floor3dParts, 'element'>} parts
+ */
+export function startFloor3d(config, parts) {
+  const element = document.querySelector('[data-lens-3d]');
+  if (!element) return;
+  const { state, exporter, plan } = parts;
+  openStage(element, config, 'floor', (stage) => build(stage, config, { ...parts, element }), { state, exporter }).then(
+    function (drawn) {
+      if (drawn) return;
+      plan.unavailable(element.querySelector('[data-lens-3d-message]').textContent);
+    }
+  );
 }

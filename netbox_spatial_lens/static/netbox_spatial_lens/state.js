@@ -7,11 +7,18 @@
  * the drawing narrowed the same way.
  *
  * One key can hold several values (`band-racks=a&band-racks=b`), so a value never has to be
- * escaped against a separator of our own. Loaded before the scripts that use it.
+ * escaped against a separator of our own. Started by the pages that keep it; the layout editor
+ * reads a hash of its own and does not.
  */
-(function () {
-  'use strict';
 
+/**
+ * @typedef {object} ViewState
+ * @property {(key: string) => string[]} get
+ * @property {(key: string, values?: string[]) => void} set
+ */
+
+/** @returns {ViewState} */
+export function startViewState() {
   // Safari refuses a page that rewrites its address more than 100 times in 30 seconds, and a
   // camera being turned asks for a write on every frame.
   const WRITE_EVERY = 500;
@@ -71,7 +78,7 @@
 
   carryState();
 
-  window.lensState = {
+  return {
     get: function (key) {
       return state.getAll(key);
     },
@@ -89,4 +96,4 @@
       else writing = setTimeout(writeAddress, wait);
     },
   };
-})();
+}

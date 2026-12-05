@@ -12,12 +12,33 @@
  * Everything the card can say is already in the markup. A rack carries its name, its colouring
  * reading and the facts behind it on its own data attributes, so hovering costs no request and
  * works the same whether the page was rendered a second ago or came back from the cache.
+ *
+ * The entry of the floor page: the end of this file sets up, in order, what the page shares with
+ * the other levels, the plan, and the 3D room.
  */
-(function () {
-  'use strict';
+import { EVENTS, escapeHtml, readConfig } from 'lens/core';
+import { setupExport } from 'lens/export';
+import { setupFinders } from 'lens/finder';
+import { startFloor3d } from 'lens/floor3d';
+import { setupLegends } from 'lens/legend';
+import { startViewState } from 'lens/state';
+import { makeZoomable } from 'lens/zoom';
 
+/**
+ * @typedef {object} FloorPlan
+ * @property {() => string} searchTerm
+ * @property {(handler: () => void) => void} onSearch
+ * @property {(name: string, assetTag?: string) => boolean} matchesSearch
+ * @property {(reason: string) => void} unavailable The 3D room could not be drawn: the plan takes its place.
+ */
+
+/**
+ * @param {import('lens/state').ViewState} state
+ * @returns {FloorPlan | null}
+ */
+function setupFloorPlan(state) {
   const svg = /** @type {SVGSVGElement | null} */ (document.querySelector('.lens-floor'));
-  if (!svg) return;
+  if (!svg) return null;
 
   const plan = document.querySelector('[data-lens-plan]');
   const hover = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-hover]'));
@@ -35,12 +56,6 @@
   let term = '';
   const searchHandlers = [];
 
-  function esc(value) {
-    const node = document.createElement('span');
-    node.textContent = value == null ? '' : String(value);
-    return node.innerHTML;
-  }
-
   /* ----------------------------------------------------------------------
    * Finding a rack
    * ------------------------------------------------------------------- */
@@ -55,7 +70,7 @@
     racks.concat(rows).forEach(function (node) {
       node.classList.toggle('is-searched-out', !matches(node.dataset.name, node.dataset.assetTag));
     });
-    if (window.lensState) window.lensState.set('find', term ? [term] : []);
+    state.set('find', term ? [term] : []);
     searchHandlers.forEach((handler) => handler(term));
     report();
   }
@@ -96,18 +111,18 @@
       applySearch();
     });
     // A term carried in the URL, from a reload or a shared link.
-    term = (window.lensState?.get('find')[0] || '').trim().toLowerCase();
+    term = (state.get('find')[0] || '').trim().toLowerCase();
     find.value = term;
   }
 
   // A band was picked or cleared, so the "nothing matches" message and the row count may have
   // changed even though the term did not.
-  document.addEventListener('lens:filter', function (event) {
+  document.addEventListener(EVENTS.FILTER, function (event) {
     if (event.detail.group === 'racks') report();
   });
 
   // Tags, or a custom field offered as a filter: any finder on this page narrows the racks.
-  document.addEventListener('lens:finder', report);
+  document.addEventListener(EVENTS.FINDER, report);
 
   document.addEventListener('keydown', function (event) {
     if (event.key !== 'Escape' || !term) return;
@@ -170,14 +185,16 @@
     } catch {
       facts = [];
     }
-    const rows = facts.map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`).join('');
+    const rows = facts
+      .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`)
+      .join('');
     const reading = rack.dataset.value
-      ? `<div class="lens-card__reading"><span class="lens-swatch" style="background: ${esc(
+      ? `<div class="lens-card__reading"><span class="lens-swatch" style="background: ${escapeHtml(
           rack.dataset.colour
-        )};"></span>${esc(rack.dataset.value)}</div>`
+        )};"></span>${escapeHtml(rack.dataset.value)}</div>`
       : '';
     return (
-      `<div class="lens-card__head"><strong>${esc(rack.dataset.name)}</strong></div>` +
+      `<div class="lens-card__head"><strong>${escapeHtml(rack.dataset.name)}</strong></div>` +
       reading +
       (rows ? `<table class="lens-card__facts">${rows}</table>` : '') +
       '<div class="lens-card__action">Click to look inside</div>'
@@ -275,7 +292,7 @@
       button.classList.toggle('active', on);
       button.setAttribute('aria-pressed', String(on));
     });
-    if (keep && window.lensState) window.lensState.set('view', name === '2d' ? ['2d'] : []);
+    if (keep) state.set('view', name === '2d' ? ['2d'] : []);
     if (hover) hide();
   }
 
@@ -283,8 +300,8 @@
     button.addEventListener('click', () => showView(button.dataset.lensFloorView));
   });
 
-  // Read by the 3D room, which draws on a canvas the classes above cannot reach.
-  window.lensFloor = {
+  /** @type {FloorPlan} */
+  const floorPlan = {
     searchTerm: () => term,
     onSearch: (handler) => searchHandlers.push(handler),
     matchesSearch: matches,
@@ -300,6 +317,21 @@
     },
   };
 
-  showView(window.lensState && window.lensState.get('view')[0] === '2d' ? '2d' : '3d');
+  showView(state.get('view')[0] === '2d' ? '2d' : '3d');
   applySearch();
-})();
+  return floorPlan;
+}
+
+const state = startViewState();
+const legend = setupLegends(state);
+const finder = setupFinders(state);
+const exporter = setupExport();
+document
+  .querySelectorAll('svg[data-lens-zoomable]')
+  .forEach((svg) => makeZoomable(/** @type {SVGSVGElement} */ (svg), { state }));
+const plan = setupFloorPlan(state);
+const config = readConfig('lens-floor3d-config');
+if (plan && config) startFloor3d(config, { state, plan, legend, finder, exporter });
+// Last, so the bands and ticks the link carries reach every listener above like a click.
+legend.restore();
+finder.restore();

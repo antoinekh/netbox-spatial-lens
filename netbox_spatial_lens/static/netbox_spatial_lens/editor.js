@@ -7,14 +7,39 @@
  *
  * Nothing is written until Save. Every change is collected and sent as one batch through the
  * ordinary REST API, so the editor has no private endpoint and no permission of its own.
+ *
+ * The entry of the layout page: the end of this file makes the plan zoomable, then sets up the
+ * editor and the background layers that register with it. The page keeps no view state: its
+ * hash is the layer form's `calibrate` request, not a view to restore.
  */
-(function () {
-  'use strict';
+import { readConfig } from 'lens/core';
+import { setupLayers } from 'lens/layers';
+import { makeZoomable } from 'lens/zoom';
 
-  /** @type {import('contracts/editor_config').EditorConfig} */
-  const config = JSON.parse(document.getElementById('lens-editor-config').textContent);
+/**
+ * What the layers panel registers with.
+ * @typedef {object} LayoutEditor
+ * @property {SVGSVGElement} svg
+ * @property {(...args: any[]) => void} showPosition
+ * @property {any} grid
+ * @property {(...args: any[]) => any} toRoom
+ * @property {(...args: any[]) => void} checkpoint
+ * @property {() => void} refreshControls
+ * @property {(...args: any[]) => Promise<any>} request
+ * @property {(...args: any[]) => void} select
+ * @property {(...args: any[]) => boolean} editable
+ * @property {Readonly<Record<string, string>>} MODE
+ * @property {(mode: string) => void} setMode
+ * @property {(part: any) => void} addPart
+ */
+
+/**
+ * @param {import('contracts/editor_config').EditorConfig} config
+ * @returns {LayoutEditor | null}
+ */
+function setupEditor(config) {
   const svg = /** @type {SVGSVGElement} */ (document.querySelector('.lens-floor'));
-  if (!svg) return;
+  if (!svg) return null;
 
   svg.classList.add('lens-floor--editing');
 
@@ -648,7 +673,8 @@
     if (changeCount()) event.preventDefault();
   });
 
-  window.lensEditor = {
+  /** @type {LayoutEditor} */
+  const editor = {
     svg: svg,
     showPosition: showPosition,
     grid: grid,
@@ -667,4 +693,10 @@
   };
 
   refreshControls();
-})();
+  return editor;
+}
+
+document.querySelectorAll('svg[data-lens-zoomable]').forEach((svg) => makeZoomable(/** @type {SVGSVGElement} */ (svg)));
+const config = readConfig('lens-editor-config');
+const editor = config && setupEditor(config);
+if (editor) setupLayers(editor);
