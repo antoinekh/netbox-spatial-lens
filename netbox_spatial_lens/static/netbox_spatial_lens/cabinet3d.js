@@ -257,6 +257,7 @@ export function drawDevice(
 // further off. The pages are 2048 square, the largest every WebGL 2 device takes.
 const ROOM_FACE_WIDTH = 256;
 const ROOM_PAGE = 2048;
+const ROOM_PADDING = 2;
 const WHOLE = /** @type {[number, number, number, number]} */ ([0, 0, 1, 1]);
 
 /**
@@ -283,16 +284,19 @@ export async function roomFaces(stage, devices) {
   const atlas = buildAtlas(
     named.map(function (device) {
       const [, , , width, height] = device.box;
+      // At the proportions of the device's front, shrunk whole when a tall, narrow one would not fit a page.
+      const tall = Math.max(16, Math.round((ROOM_FACE_WIDTH * height) / width));
+      const fit = Math.min(1, (ROOM_PAGE - 2 * ROOM_PADDING) / tall);
       return {
-        width: ROOM_FACE_WIDTH,
-        height: Math.max(16, Math.round((ROOM_FACE_WIDTH * height) / width)),
+        width: Math.floor(ROOM_FACE_WIDTH * fit),
+        height: Math.floor(tall * fit),
         paint: (context, place) => paintNameFace(stage, context, place, device.label, device.colour, width),
       };
     }),
     {
       pageWidth: ROOM_PAGE,
       pageHeight: ROOM_PAGE,
-      padding: 2,
+      padding: ROOM_PADDING,
       texture: (canvas) => stage.finishTexture(new stage.THREE.CanvasTexture(canvas)),
     }
   );
