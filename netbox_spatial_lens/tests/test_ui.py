@@ -38,9 +38,12 @@ class FloorPageTest(ViewTestCase):
         response = self._get('?colour=space')
         self.assertContains(response, 'data-lens-rack-table')
         self.assertContains(response, 'data-sort="number"')
-        # The same band and name the plan carries, so the legend and the find box reach the rows.
+        # The same kind, band and name the plan carries, so the legend and the find box reach the rows.
         for row in response.context['rack_rows']:
-            self.assertContains(response, f'<tr data-lens-filterable="racks rack-tags" data-band="{row.placed.band}"')
+            row_start = (
+                f'<tr data-lens-kind="rack" data-lens-filterable="racks rack-tags" data-band="{row.placed.band}"'
+            )
+            self.assertContains(response, row_start)
 
     def test_a_rack_is_one_tab_stop(self):
         # The link around a rack takes focus; the rack inside it used to take a second one.

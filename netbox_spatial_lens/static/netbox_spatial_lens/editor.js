@@ -13,6 +13,7 @@
  * hash is the layer form's `calibrate` request, not a view to restore.
  */
 import { readConfig } from 'lens/core';
+import { drawRack, RACK } from 'lens/kinds';
 import { setupLayers } from 'lens/layers';
 import { makeZoomable } from 'lens/zoom';
 
@@ -83,7 +84,7 @@ function setupEditor(config) {
   // Every rack drawn and every panel row made in this session, by rack id, on the page or off
   // it: undo puts back the element that was taken away, not a copy of it.
   const rackNodes = new Map();
-  svg.querySelectorAll('.lens-rack').forEach((node) => rackNodes.set(node.dataset.rackId, node));
+  svg.querySelectorAll(RACK.selector).forEach((node) => rackNodes.set(node.dataset.rackId, node));
   const panelItems = new Map();
   unplacedPanel.querySelectorAll('[data-lens-rack]').forEach((item) => panelItems.set(item.dataset.lensRack, item));
 
@@ -110,7 +111,7 @@ function setupEditor(config) {
 
   function snapshot() {
     const placed = new Map();
-    svg.querySelectorAll('.lens-rack').forEach(function (node) {
+    svg.querySelectorAll(RACK.selector).forEach(function (node) {
       placed.set(node.dataset.rackId, { x: node.dataset.x, y: node.dataset.y, rotation: node.dataset.rotation });
     });
     return { placed: placed, pending: new Map(pending), parts: parts.map((part) => part.snapshot()) };
@@ -311,7 +312,7 @@ function setupEditor(config) {
       parts.forEach((part) => part.claims(event));
       return;
     }
-    const node = /** @type {Element} */ (event.target).closest('.lens-rack');
+    const node = /** @type {Element} */ (event.target).closest(RACK.selector);
     if (!node) {
       if (mode === MODE.PLACING) placeRack(event);
       return;
@@ -384,13 +385,7 @@ function setupEditor(config) {
     // attribute that carries it whole; otherwise a rack put back on the panel keeps the
     // ellipsis, and is placed again under a name that is not its own.
     unplacedPanel.prepend(
-      panelItems.get(rackId) ||
-        unplacedItem(
-          rackId,
-          node.dataset.name || node.querySelector('.lens-rack-label').textContent,
-          node.dataset.width,
-          node.dataset.depth
-        )
+      panelItems.get(rackId) || unplacedItem(rackId, RACK.read(node).name, node.dataset.width, node.dataset.depth)
     );
     node.remove();
     select(null);
@@ -452,55 +447,7 @@ function setupEditor(config) {
   }
 
   function newRackNode(rackId, name, width, depth) {
-    const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    group.setAttribute('class', 'lens-rack');
-    group.dataset.rackId = rackId;
-    group.dataset.name = name;
-    group.dataset.width = width;
-    group.dataset.depth = depth;
-    /* Built as nodes rather than as markup, so the name goes in as text.
-     *
-     * A rack name is free text somebody types. Interpolated into `innerHTML` it is markup, and
-     * a rack named after an <img> tag would run its onerror for everyone who opens the layout
-     * editor. The same rule the trace panel and the hover cards already follow. */
-    const svgNS = 'http://www.w3.org/2000/svg';
-    const shape = (tag, attrs) => {
-      const node = document.createElementNS(svgNS, tag);
-      Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
-      return node;
-    };
-
-    group.appendChild(
-      shape('rect', {
-        class: 'lens-rack-body',
-        x: -width / 2,
-        y: -depth / 2,
-        width: width,
-        height: depth,
-        rx: 4,
-      })
-    );
-    group.appendChild(
-      shape('rect', {
-        class: 'lens-rack-front',
-        x: -width / 2,
-        y: -depth / 2,
-        width: width,
-        height: 7,
-      })
-    );
-    const label = shape('text', {
-      class: 'lens-rack-label',
-      x: 0,
-      y: 0,
-      'dominant-baseline': 'middle',
-      'text-anchor': 'middle',
-    });
-    // The size every other name on this plan is drawn at, so the new rack matches its neighbours.
-    const sibling = /** @type {SVGElement | null} */ (svg.querySelector('.lens-rack-label'));
-    if (sibling?.style.fontSize) label.style.fontSize = sibling.style.fontSize;
-    label.textContent = name;
-    group.appendChild(label);
+    const group = drawRack(svg, { id: rackId, name, width, depth });
     rackNodes.set(rackId, group);
     return group;
   }
@@ -613,7 +560,7 @@ function setupEditor(config) {
 
     // A copy, because a change that is saved leaves `pending` inside the loop.
     for (const [rackId, intent] of Array.from(pending)) {
-      const node = svg.querySelector(`.lens-rack[data-rack-id="${rackId}"]`);
+      const node = svg.querySelector(`${RACK.selector}[data-rack-id="${rackId}"]`);
       try {
         if (intent === INTENT.CREATE) {
           await request('POST', config.placementsUrl, {

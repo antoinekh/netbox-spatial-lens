@@ -17,6 +17,7 @@
 - **CI:** every page with a drawing is opened in Chromium, which fails on a console error; `make test-browser` runs these tests against the dev stack.
 - **CI:** browser tests also hold what a link, a colouring switch, a reload and the way back keep of the view, the layout editor down to what Save writes, and the shader programs and draw calls of a 3D floor of 400 devices.
 - **Internal:** the scripts are ES modules around one shared core, with one entry per page, whose imports the page preloads, and no globals.
+- **Internal:** every object a drawing shows is a kind in one place (`kinds.js`), which gives its hover card, what the find box matches and what it joins.
 
 ### Fixed
 

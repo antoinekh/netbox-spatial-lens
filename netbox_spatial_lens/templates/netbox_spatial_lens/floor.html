@@ -168,7 +168,7 @@ page's title, so it is not said again here.
             </thead>
             <tbody>
               {% for row in rack_rows %}
-                <tr data-lens-filterable="racks rack-tags{% for cell in row.placed.field_cells %} {{ cell.filter.group }}{% endfor %}" data-band="{{ row.placed.band }}" data-name="{{ row.rack.name }}"
+                <tr data-lens-kind="rack" data-lens-filterable="racks rack-tags{% for cell in row.placed.field_cells %} {{ cell.filter.group }}{% endfor %}" data-band="{{ row.placed.band }}" data-name="{{ row.rack.name }}"
                     data-asset-tag="{{ row.rack.asset_tag|default:'' }}"
                     data-tags="{% for tag in row.rack.tags.all %}{{ tag.slug }} {% endfor %}"
                     {% for cell in row.placed.field_cells %}data-{{ cell.filter.group }}="{{ cell.keys }}" {% endfor %}>

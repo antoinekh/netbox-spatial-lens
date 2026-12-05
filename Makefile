@@ -105,7 +105,7 @@ test-browser:  ## Run the browser tests in Chromium (starts the browser service,
 
 .PHONY: test-js
 test-js:  ## Run the script tests with Node's own test runner, as CI does
-	node --test 'netbox_spatial_lens/tests/js/*.test.mjs'
+	node --import ./netbox_spatial_lens/tests/js/import_map.mjs --test 'netbox_spatial_lens/tests/js/*.test.mjs'
 
 .PHONY: js-lint
 js-lint:  ## Lint the scripts and check their format with Biome, as CI does (needs `npm ci`)

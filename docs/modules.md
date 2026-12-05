@@ -21,6 +21,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `geometry` | Footprints, the scale, and the one type size a drawing gets |
 | `templatetags/lens` | Static URLs that change whenever the file does, the palette as CSS variables, and the import map of every page with a script |
 | `core.js` | What every script shares: the event names, escaping text for markup, reading a page's config |
+| `kinds.js` | The kinds of object the drawings show (rack, cable, device, site, circuit): how a page finds each, what the find box matches, what it joins, and its hover card for every drawing |
 | `legend.js` | Picking bands, shared by all three levels |
 | `finder.js` | Searching and ticking a long list, shared by the map and the rack |
 | `state.js` | What a drawing is narrowed to, kept in the URL hash |
@@ -40,5 +41,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `lens.css` | The styles of every page, drawn from the palette's CSS variables |
 
 The scripts are ES modules, with no build step and nothing shared through `window`. Each page writes `{% lens_scripts '<entry>' %}` in its head: an import map, which maps every script as `lens/<name>` at a URL that changes with the file, a `modulepreload` of every module the entry imports, so the browser requests them all at once, and the entry module. No module does anything when it is imported: the entry calls each setup in order (`startViewState()`, `setupLegends(state)`, `setupFinders(state)`, `setupExport()`, then the page's own drawing) and hands each part what it needs, and calls `legend.restore()` and `finder.restore()` last, so the bands and ticks a link carries reach every listener like a click. A page that keeps no view state, such as the layout editor, does not start one.
+
+A drawn object is a kind. The plan template marks each one with `data-lens-kind`, and the plan, the editor, the zoom and the 3D room ask its kind in `kinds.js` rather than naming a class: a new object on a floor, such as an area or a power panel, is one more kind there and an element that carries its name. Its hover card is built there too, as data that the plan and the map show as markup and a 3D stage as lines, so a card reads the same in 2D and in 3D.
 
 To add a colouring from another plugin, filter by custom fields, or read a floor through the REST API, see [extending.md](extending.md).

@@ -11,7 +11,8 @@ where it stands instead of swinging it around a corner. The shapes inside are dr
 a footprint back, which is what offset_x and offset_y are.
 
 Identity and geometry ride on data attributes. The editor reads and writes those, and never
-re-parses the page.
+re-parses the page. `data-lens-kind` names what each drawn object is, which is how the scripts
+find it (`kinds.js`); the classes are for the stylesheet.
 {% endcomment %}
 <svg class="lens-floor"
      viewBox="-{{ view.margin|num }} -{{ view.margin|num }} {{ view.view_width|num }} {{ view.view_depth|num }}"
@@ -91,7 +92,7 @@ re-parses the page.
     <g class="lens-floor-exits">
       {% for exit in exits %}
         {% if exit.url %}<a href="{{ exit.url }}">{% endif %}
-        <g class="lens-floor-exit" data-rack-id="{{ exit.rack.rack.pk }}" data-kind="{{ exit.kind }}">
+        <g class="lens-floor-exit" data-lens-kind="cable" data-rack-id="{{ exit.rack.rack.pk }}" data-kind="{{ exit.kind }}">
           <title>{{ exit.title }}</title>
           <line x1="{{ exit.rack.x|num }}" y1="{{ exit.rack.y|num }}"
                 x2="{{ exit.x|num }}" y2="{{ exit.y|num }}"
@@ -107,7 +108,7 @@ re-parses the page.
   {% if runs %}
     <g class="lens-floor-runs">
       {% for run in runs %}
-        <line class="lens-floor-run"
+        <line class="lens-floor-run" data-lens-kind="cable"
               x1="{{ run.a.x|num }}" y1="{{ run.a.y|num }}"
               x2="{{ run.b.x|num }}" y2="{{ run.b.y|num }}"
               stroke-width="{{ run.width|num }}"
@@ -127,6 +128,7 @@ re-parses the page.
       {% endcomment %}
       {% if linkify %}<a href="{% url 'dcim:rack_lens' pk=p.rack.pk %}" class="lens-rack-link">{% endif %}
       <g class="lens-rack{% if colouring and not p.has_data %} lens-rack--nodata{% endif %}{% if p.fraction != None %} lens-rack--gauged{% endif %}"
+         data-lens-kind="rack"
          data-rack-id="{{ p.rack.pk }}"
          data-name="{{ p.rack.name }}"
          data-asset-tag="{{ p.rack.asset_tag|default:'' }}"

@@ -12,9 +12,10 @@
  * The entry of the world page: the end of this file sets up what the page shares with the other
  * levels, then the map.
  */
-import { EVENTS, escapeHtml, readConfig } from 'lens/core';
+import { EVENTS, readConfig } from 'lens/core';
 import { setupExport } from 'lens/export';
 import { setupFinders } from 'lens/finder';
+import { CIRCUIT, cardHtml, SITE } from 'lens/kinds';
 import { setupLegends } from 'lens/legend';
 import { startViewState } from 'lens/state';
 
@@ -274,48 +275,6 @@ function setupWorld(config, { finder, exporter }) {
    * The map
    * --------------------------------------------------------------------- */
 
-  /* What hovering a node shows.
-   *
-   * A name and a rack count is not enough to decide whether to click: the question at this
-   * zoom is "which of these is the one I want", and that is answered by where it is, who owns
-   * it and how big it is. Facts come from the server, already filtered to what is recorded,
-   * so a sparse inventory shows a short card rather than a column of dashes. */
-  function hoverCard(node) {
-    const rows = (node.facts || [])
-      .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`)
-      .join('');
-    const state = node.status ? `<span class="lens-card__status">${escapeHtml(node.status)}</span>` : '';
-    const links = node.links
-      ? `<div class="lens-card__links">${node.links} circuit${node.links === 1 ? '' : 's'}</div>`
-      : '';
-    return (
-      `<div class="lens-card__head"><strong>${escapeHtml(node.label)}</strong>${state}</div>` +
-      (rows ? `<table class="lens-card__facts">${rows}</table>` : '') +
-      links +
-      `<div class="lens-card__action">Click to ${escapeHtml(node.action.toLowerCase())}</div>`
-    );
-  }
-
-  /* What hovering or selecting a circuit shows: the same card a site has. A selected circuit
-     keeps its card on the map, with the link that opens the circuit in NetBox. A line is too
-     thin to make a click on it leave the page, so the click selects and the card holds the way in. */
-  function circuitCard(entry, pinned) {
-    const { link, a, z } = entry;
-    const rows = (link.facts || [])
-      .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`)
-      .join('');
-    const state = link.status ? `<span class="lens-card__status">${escapeHtml(link.status)}</span>` : '';
-    const action = pinned
-      ? `<a class="lens-card__action" href="${escapeHtml(link.url)}">Open the circuit</a>`
-      : '<div class="lens-card__action">Click to select</div>';
-    return (
-      `<div class="lens-card__head"><strong>${escapeHtml(link.cid)}</strong>${state}</div>` +
-      `<div class="lens-card__links">${escapeHtml(a.label)} &rarr; ${escapeHtml(z.label)}</div>` +
-      `<table class="lens-card__facts">${rows}</table>` +
-      action
-    );
-  }
-
   // The card of the selected circuit, drawn from `selection` and never written back to it except
   // by its own close button.
   let pinned = null;
@@ -339,7 +298,7 @@ function setupWorld(config, { finder, exporter }) {
     const at = selection.at || [(entry.a.lon + entry.z.lon) / 2, (entry.a.lat + entry.z.lat) / 2];
     pinned = new maplibregl.Popup({ closeOnClick: false, className: 'lens-card lens-card--pinned', offset: 12 })
       .setLngLat(at)
-      .setHTML(circuitCard(entry, true))
+      .setHTML(cardHtml(CIRCUIT.card({ ...entry, pinned: true })))
       .addTo(map);
     pinned.on('close', closedByReader);
   }
@@ -584,7 +543,11 @@ function setupWorld(config, { finder, exporter }) {
     map.on('mousemove', 'sites', function (event) {
       map.getCanvas().style.cursor = 'pointer';
       const node = byKey[event.features[0].properties.key];
-      if (node) popup.setLngLat([node.lon, node.lat]).setHTML(hoverCard(node)).addTo(map);
+      if (node)
+        popup
+          .setLngLat([node.lon, node.lat])
+          .setHTML(cardHtml(SITE.card(node)))
+          .addTo(map);
     });
     map.on('mouseleave', 'sites', function () {
       map.getCanvas().style.cursor = '';
@@ -618,7 +581,10 @@ function setupWorld(config, { finder, exporter }) {
       const entry = lines.get(key);
       // The selected circuit already has its card on the map.
       if (!entry || (selection && selection.type === 'link' && selection.id === key)) return popup.remove();
-      popup.setLngLat(event.lngLat).setHTML(circuitCard(entry, false)).addTo(map);
+      popup
+        .setLngLat(event.lngLat)
+        .setHTML(cardHtml(CIRCUIT.card({ ...entry, pinned: false })))
+        .addTo(map);
     });
     map.on('mouseleave', 'links', function () {
       map.getCanvas().style.cursor = '';

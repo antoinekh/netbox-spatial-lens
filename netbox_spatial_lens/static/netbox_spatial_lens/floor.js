@@ -16,10 +16,11 @@
  * The entry of the floor page: the end of this file sets up, in order, what the page shares with
  * the other levels, the plan, and the 3D room.
  */
-import { EVENTS, escapeHtml, readConfig } from 'lens/core';
+import { EVENTS, readConfig } from 'lens/core';
 import { setupExport } from 'lens/export';
 import { setupFinders } from 'lens/finder';
 import { startFloor3d } from 'lens/floor3d';
+import { ANY_KIND, cardHtml, itemsIn } from 'lens/kinds';
 import { setupLegends } from 'lens/legend';
 import { startViewState } from 'lens/state';
 import { makeZoomable } from 'lens/zoom';
@@ -28,7 +29,7 @@ import { makeZoomable } from 'lens/zoom';
  * @typedef {object} FloorPlan
  * @property {() => string} searchTerm
  * @property {(handler: () => void) => void} onSearch
- * @property {(name: string, assetTag?: string) => boolean} matchesSearch
+ * @property {(texts: string[]) => boolean} matchesSearch Whether one of `texts` holds the term in the find box.
  * @property {(reason: string) => void} unavailable The 3D room could not be drawn: the plan takes its place.
  */
 
@@ -45,13 +46,17 @@ function setupFloorPlan(state) {
   const find = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-lens-find]'));
   // The box, not the input inside it: the stylesheet draws the warning on the bordered label.
   const findBox = find ? find.closest('.lens-find') : null;
-  const racks = Array.from(svg.querySelectorAll('.lens-rack'));
   const table = /** @type {HTMLTableElement | null} */ (document.querySelector('[data-lens-rack-table]'));
   const rows = table ? Array.from(table.querySelectorAll('tbody tr')) : [];
   const rowCount = document.querySelector('[data-lens-rack-count]');
-  // The cabling on the plan: a run names its two racks, an exit the one rack it leaves.
-  const cabling = Array.from(svg.querySelectorAll('.lens-floor-run, .lens-floor-exit'));
-  const rackById = new Map(racks.map((rack) => [rack.dataset.rackId, rack]));
+  // What the plan draws, and the table rows that stand for the same objects.
+  const drawn = itemsIn(svg);
+  const listed = table ? itemsIn(table) : [];
+  const drawnByElement = new Map(drawn.map((entry) => [entry.element, entry]));
+  const drawnByKey = new Map(drawn.filter((entry) => entry.key).map((entry) => [entry.key, entry]));
+  const findable = (entries) => entries.filter(({ kind, item }) => kind.findBy(item).length);
+  // What joins other objects on the plan, such as a cable run between two racks.
+  const joining = drawn.filter(({ kind, item }) => kind.ends(item).length);
 
   let term = '';
   const searchHandlers = [];
@@ -60,15 +65,14 @@ function setupFloorPlan(state) {
    * Finding a rack
    * ------------------------------------------------------------------- */
 
-  // A name or an asset tag: the label on the cabinet, or the sticker on its door.
-  function matches(name, assetTag) {
-    return !term || (name || '').toLowerCase().includes(term) || (assetTag || '').toLowerCase().includes(term);
+  function matches(texts) {
+    return !term || texts.some((text) => text.toLowerCase().includes(term));
   }
 
   function applySearch() {
     svg.classList.toggle('lens-floor--filtering', Boolean(term));
-    racks.concat(rows).forEach(function (node) {
-      node.classList.toggle('is-searched-out', !matches(node.dataset.name, node.dataset.assetTag));
+    findable([...drawn, ...listed]).forEach(function ({ element, kind, item }) {
+      element.classList.toggle('is-searched-out', !matches(kind.findBy(item)));
     });
     state.set('find', term ? [term] : []);
     searchHandlers.forEach((handler) => handler(term));
@@ -90,15 +94,15 @@ function setupFloorPlan(state) {
    * and a name typed, a search that matches only racks in another band leaves the room empty,
    * and the box has to say so or it looks like a plan that failed to load. */
   function report() {
-    // A cable recedes unless every rack it joins is on show, which is the rule the 3D room keeps.
-    cabling.forEach(function (line) {
-      const ends = [line.dataset.rackA, line.dataset.rackB, line.dataset.rackId].filter(Boolean);
-      line.classList.toggle(
+    // A cable recedes unless every object it joins is on show, which is the rule the 3D room keeps.
+    joining.forEach(function ({ element, kind, item }) {
+      element.classList.toggle(
         'is-receded',
-        ends.some((id) => !rackById.has(id) || receded(rackById.get(id)))
+        kind.ends(item).some((key) => !drawnByKey.has(key) || receded(drawnByKey.get(key).element))
       );
     });
-    if (findBox) findBox.classList.toggle('is-empty', Boolean(term) && shown(racks).length === 0);
+    const found = findable(drawn).map(({ element }) => element);
+    if (findBox) findBox.classList.toggle('is-empty', Boolean(term) && shown(found).length === 0);
     if (rowCount) {
       const visible = shown(rows).length;
       rowCount.textContent = visible === rows.length ? String(rows.length) : `${visible} of ${rows.length}`;
@@ -171,43 +175,13 @@ function setupFloorPlan(state) {
    * The hover card
    * ------------------------------------------------------------------- */
 
-  /* What hovering a rack shows.
-   *
-   * The same card the world map uses, for the same reason: at plan scale a cabinet is a box with
-   * a name in it, and "which of these is the one I want" is not answered by a name. The facts
-   * come from the server already filtered to what is recorded, so a sparse inventory shows a
-   * short card rather than a column of dashes.
-   */
-  function cardFor(rack) {
-    let facts = [];
-    try {
-      facts = /** @type {import('contracts/floor3d_config').Fact[]} */ (JSON.parse(rack.dataset.facts || '[]'));
-    } catch {
-      facts = [];
-    }
-    const rows = facts
-      .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`)
-      .join('');
-    const reading = rack.dataset.value
-      ? `<div class="lens-card__reading"><span class="lens-swatch" style="background: ${escapeHtml(
-          rack.dataset.colour
-        )};"></span>${escapeHtml(rack.dataset.value)}</div>`
-      : '';
-    return (
-      `<div class="lens-card__head"><strong>${escapeHtml(rack.dataset.name)}</strong></div>` +
-      reading +
-      (rows ? `<table class="lens-card__facts">${rows}</table>` : '') +
-      '<div class="lens-card__action">Click to look inside</div>'
-    );
-  }
-
-  /* Place the card beside the rack, inside the plan.
+  /* Place the card beside the object, inside the plan.
    *
    * Measured against the plan rather than the page, so scrolling does not leave it behind, and
    * flipped to the other side when it would run off an edge: a rack against the right-hand wall
    * is exactly the one whose card would otherwise be half off screen. */
-  function place(rack) {
-    const box = rack.getBoundingClientRect();
+  function place(element) {
+    const box = element.getBoundingClientRect();
     const frame = plan.getBoundingClientRect();
     const card = hover.getBoundingClientRect();
     const gap = 12;
@@ -223,49 +197,55 @@ function setupFloorPlan(state) {
     hover.style.top = `${top}px`;
   }
 
-  /* Light the cabling of one rack, or of none: its runs to other racks and its exits. */
-  function lightCabling(rack) {
-    const id = rack ? rack.dataset.rackId : null;
-    cabling.forEach(function (line) {
-      const ends = [line.dataset.rackA, line.dataset.rackB, line.dataset.rackId];
-      line.classList.toggle('is-lit', id !== null && ends.includes(id));
+  /* Light what joins one object, or what joins none: a rack's runs to other racks and its exits. */
+  function lightJoins(entry) {
+    const key = entry ? entry.key : null;
+    joining.forEach(function ({ element, kind, item }) {
+      element.classList.toggle('is-lit', key !== null && kind.ends(item).includes(key));
     });
   }
 
-  function show(rack) {
-    hover.innerHTML = cardFor(rack);
+  /* What hovering an object shows. The same card the world map uses, for the same reason: at plan
+   * scale a cabinet is a box with a name in it, and "which of these is the one I want" is not
+   * answered by a name. */
+  function show(entry) {
+    hover.innerHTML = cardHtml(entry.kind.card(entry.item));
     hover.hidden = false;
     // Placed after the content is in, so the measurement is of the card that will be shown
     // rather than of the one before it.
-    place(rack);
-    lightCabling(rack);
+    place(entry.element);
+    lightJoins(entry);
   }
 
   function hide() {
     hover.hidden = true;
-    lightCabling(null);
+    lightJoins(null);
   }
 
-  /* The rack an event is about. Keyboard focus lands on the link around the rack rather than on
-   * the rack itself, so a focus event is looked up inside its target as well as above it. */
-  function rackOf(target) {
-    return target.closest('.lens-rack') || (target.querySelector ? target.querySelector('.lens-rack') : null);
+  /* The object an event is about, if the plan shows a card for it. Keyboard focus lands on the
+   * link around a rack rather than on the rack itself, so a focus event is looked up inside its
+   * target as well as above it. */
+  function hoveredOf(target, { inside = false } = {}) {
+    const element =
+      target.closest(ANY_KIND) || (inside && target.querySelector ? target.querySelector(ANY_KIND) : null);
+    const entry = element ? drawnByElement.get(element) : null;
+    return entry?.kind.hovered ? entry : null;
   }
 
   if (hover && plan) {
     svg.addEventListener('pointerover', function (event) {
-      const rack = /** @type {Element} */ (event.target).closest('.lens-rack');
-      if (rack && !receded(rack) && !svg.classList.contains('is-panning')) show(rack);
+      const entry = hoveredOf(/** @type {Element} */ (event.target));
+      if (entry && !receded(entry.element) && !svg.classList.contains('is-panning')) show(entry);
     });
     svg.addEventListener('pointerout', function (event) {
-      const rack = /** @type {Element} */ (event.target).closest('.lens-rack');
-      if (rack && !rack.contains(/** @type {Node | null} */ (event.relatedTarget))) hide();
+      const entry = hoveredOf(/** @type {Element} */ (event.target));
+      if (entry && !entry.element.contains(/** @type {Node | null} */ (event.relatedTarget))) hide();
     });
     // The keyboard gets the same card: a plan whose detail is only reachable with a pointer is a
     // plan half the people using it cannot read.
     svg.addEventListener('focusin', function (event) {
-      const rack = rackOf(event.target);
-      if (rack) show(rack);
+      const entry = hoveredOf(/** @type {Element} */ (event.target), { inside: true });
+      if (entry) show(entry);
     });
     svg.addEventListener('focusout', hide);
     svg.addEventListener('pointerleave', hide);

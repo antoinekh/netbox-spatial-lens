@@ -17,6 +17,7 @@
 
 import { chassisMaterial, drawCabinet, drawDevice } from 'lens/cabinet3d';
 import { EVENTS } from 'lens/core';
+import { CABLE, cardLines, DEVICE, RACK } from 'lens/kinds';
 import { CABINET_FINISH, follow, isDark, openStage, PICK_LAYER } from 'lens/stage3d';
 
 /**
@@ -417,7 +418,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     const kept = Object.entries(rack.filters).every(([group, ids]) =>
       finderKeeps(group, String(ids).split(/\s+/).filter(Boolean))
     );
-    return kept && plan.matchesSearch(rack.name, rack.assetTag);
+    return kept && plan.matchesSearch(RACK.findBy(rack));
   }
 
   function apply() {
@@ -477,22 +478,10 @@ function build(stage, config, { element, state, plan, legend, finder }) {
       return data.device || data.rack || data.exit || data.run || null;
     },
     describe(target) {
-      if (target.box) {
-        const device = target.box.device;
-        return {
-          title: device.label,
-          lines: [`in ${target.rack.rack.name}`, ...device.facts],
-          action: 'Click to look inside its rack',
-        };
-      }
-      if (target.run) return { title: target.run.label };
-      if (target.exit) return { title: target.exit.title, action: target.exit.url ? 'Click to open' : null };
-      const rack = target.rack;
-      const lines = [];
-      if (rack.value) lines.push(rack.value);
-      rack.facts.forEach(([label, value]) => lines.push(`${label}: ${value}`));
-      if (rack.estimated) lines.push('Footprint estimated');
-      return { title: rack.name, lines, action: 'Click to look inside' };
+      if (target.box) return cardLines(DEVICE.card({ ...target.box.device, rackName: target.rack.rack.name }));
+      if (target.run) return cardLines(CABLE.card({ title: target.run.label }));
+      if (target.exit) return cardLines(CABLE.card({ title: target.exit.title, url: target.exit.url }));
+      return cardLines(RACK.card(target.rack));
     },
     hover: apply,
     // A rack leads inside it, as it does on the plan; an exit leads to what it reaches.

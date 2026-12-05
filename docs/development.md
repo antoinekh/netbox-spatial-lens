@@ -106,7 +106,7 @@ make js-contracts        # write types/contracts/ from the contract schemas
 make js-contracts-check  # fail when types/contracts/ is out of date, as CI does
 ```
 
-A rule that lives only in a script, such as what `state.js` carries on a link, is tested in `tests/js/` against a stand-in page, without a browser and without an npm dependency.
+A rule that lives only in a script, such as what `state.js` carries on a link, is tested in `tests/js/` against a stand-in page, without a browser and without an npm dependency. `make test-js` loads `tests/js/import_map.mjs` first, which resolves `lens/<name>` as a page's import map does, so a module that imports another runs in Node as it is served.
 
 The scripts are served as they are written: there is no build step, and nobody needs Node to install or change the plugin. Node is only a tool for the checks. `npm ci` installs Biome, TypeScript, the Three.js and MapLibre types and the schema tools at the versions `package-lock.json` pins; `@types/three` and `maplibre-gl` follow the versions the `three_base` and `map_js` defaults load, so change them together.
 
