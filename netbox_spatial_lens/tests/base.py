@@ -12,6 +12,7 @@ failure harder to read.
 
 import functools
 import json
+import os
 import re
 import types
 from importlib import import_module
@@ -34,14 +35,18 @@ from dcim.models import (
     Site,
 )
 from django.apps import apps
-from django.test import TestCase
+from django.conf import settings
+from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.test import TestCase, tag
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
+from utilities.testing import create_test_user
 
 from netbox_spatial_lens.colouring import Level, Reading, registry
 from netbox_spatial_lens.models import Floor, RackPlacement
 
 __all__ = (
+    'BrowserTestCase',
     'LensTestCase',
     'assert_matches_schema',
     'cable',
@@ -65,10 +70,19 @@ class LensTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.site = Site.objects.create(name='Test site', slug='test-site')
-        cls.manufacturer = Manufacturer.objects.create(name='Acme', slug='acme')
-        cls.role = DeviceRole.objects.create(name='Compute', slug='compute', color='2196f3')
-        cls.switch_role = DeviceRole.objects.create(name='Access', slug='access', color='00bcd4')
+        cls.site, cls.manufacturer, cls.role, cls.switch_role = base_inventory()
+
+
+def base_inventory() -> tuple[Site, Manufacturer, DeviceRole, DeviceRole]:
+    """
+    The site, the manufacturer and the two roles every fixture builds on.
+    """
+    return (
+        Site.objects.create(name='Test site', slug='test-site'),
+        Manufacturer.objects.create(name='Acme', slug='acme'),
+        DeviceRole.objects.create(name='Compute', slug='compute', color='2196f3'),
+        DeviceRole.objects.create(name='Access', slug='access', color='00bcd4'),
+    )
 
 
 def make_rack(site, name='R1', u_height=12, **kwargs):
@@ -251,3 +265,118 @@ def page_json(response, element_id: str) -> object:
     if match is None:
         raise AssertionError(f'the page has no <script id="{element_id}">')
     return json.loads(match.group(1))
+
+
+# Counts, in the page, the shader programs made and the draw calls of the last frame that drew.
+WEBGL_COUNTER = """
+(() => {
+  const counts = { programs: 0, lastFrameDraws: 0 };
+  let drawn = 0;
+  for (const proto of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
+    const createProgram = proto.createProgram;
+    proto.createProgram = function (...args) {
+      counts.programs++;
+      return createProgram.apply(this, args);
+    };
+    const draws = ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements'];
+    for (const name of draws) {
+      const draw = proto[name];
+      if (!draw) continue;
+      proto[name] = function (...args) {
+        drawn++;
+        return draw.apply(this, args);
+      };
+    }
+  }
+  const nextFrame = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (callback) =>
+    nextFrame((time) => {
+      drawn = 0;
+      callback(time);
+      if (drawn) counts.lastFrameDraws = drawn;
+    });
+  window.__lensWebgl = counts;
+})();
+"""
+
+
+@tag('browser')
+class BrowserTestCase(StaticLiveServerTestCase):
+    """
+    A live server and Chromium pages logged in as a superuser, for what only a running script shows.
+
+    Chromium is the dev stack's `browser` service when `LENS_BROWSER_WS` names it, and one launched
+    here otherwise, as in CI. Either way it shares this machine's network and loads the live
+    server at localhost, an origin it trusts.
+    """
+
+    # Long enough for Three.js to load from its CDN and draw on CI's software renderer.
+    TIMEOUT_MS = 30_000
+
+    @classmethod
+    def setUpClass(cls):
+        # Playwright's sync API keeps an event loop in this thread, beside which Django refuses ORM calls.
+        os.environ.setdefault('DJANGO_ALLOW_ASYNC_UNSAFE', 'true')
+        super().setUpClass()
+        from playwright.sync_api import sync_playwright
+
+        cls.playwright = sync_playwright().start()
+        endpoint = os.environ.get('LENS_BROWSER_WS')
+        cls.browser = cls.playwright.chromium.connect(endpoint) if endpoint else cls.playwright.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+        super().tearDownClass()
+
+    def setUp(self):
+        self.site, self.manufacturer, self.role, self.switch_role = base_inventory()
+        self.user = create_test_user('browser')
+        self.user.is_superuser = True
+        self.user.save()
+        self.client.force_login(self.user)
+        self.errors = {}
+
+    @property
+    def base_url(self) -> str:
+        return f'http://localhost:{self.server_thread.port}'
+
+    def open(self, path: str):
+        """
+        A new page at `path`, logged in, counting WebGL calls and keeping every console error.
+        """
+        context = self.browser.new_context(viewport={'width': 1400, 'height': 900})
+        self.addCleanup(context.close)
+        session = self.client.cookies[settings.SESSION_COOKIE_NAME].value
+        context.add_cookies([{'name': settings.SESSION_COOKIE_NAME, 'value': session, 'url': self.base_url}])
+        context.add_init_script(WEBGL_COUNTER)
+        page = context.new_page()
+        page.set_default_timeout(self.TIMEOUT_MS)
+        errors = self.errors.setdefault(page, [])
+        page.on('console', lambda message: message.type == 'error' and errors.append(message.text))
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.goto(f'{self.base_url}{path}')
+        return page
+
+    def console_errors(self, page) -> list[str]:
+        return list(self.errors.get(page, []))
+
+    def wait_for(self, page, condition: str) -> None:
+        """
+        Wait until the JavaScript expression `condition` is true in `page`.
+        """
+        from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+        try:
+            page.wait_for_function(condition, timeout=self.TIMEOUT_MS)
+        except PlaywrightTimeout:
+            self.fail(
+                f'{condition} never held on {page.url} ("{page.title()}"); console errors: {self.console_errors(page)}'
+            )
+
+    def webgl_counts(self, page) -> dict[str, int]:
+        """
+        The shader programs made so far, and the draw calls of the last frame that drew.
+        """
+        return page.evaluate('({ ...window.__lensWebgl })')

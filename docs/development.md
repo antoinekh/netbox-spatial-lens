@@ -94,7 +94,8 @@ The dev stack leaves [netbox-branching](https://github.com/netboxlabs/netbox-bra
 ## Tests
 
 ```bash
-make test        # the whole suite, inside the container
+make test        # the whole suite, inside the container, without the browser tests
+make test-browser  # the browser tests, in Chromium (make test-browser ARGS="-k floor" for some)
 make test-js     # the script tests, with Node's own test runner (Node 22 or later)
 make lint        # ruff check and format --diff, as CI does
 make format      # apply ruff fixes
@@ -113,6 +114,8 @@ The JSON the pages and the API hand the scripts is a contract written once, as J
 
 TypeScript checks the plain JavaScript through `jsconfig.json`, whose `paths` mirror the page's import map; `types/globals.d.ts` declares what the scripts share through `window` and the `lens:filter` and `lens:finder` events.
 
+A script that throws leaves a page that renders on the server and stays blank in the browser, so the tests tagged `browser` open the pages in Chromium: `BrowserTestCase` in `tests/base.py` runs Django's live server, logs a page in, keeps every console error, waits for a JavaScript condition (`wait_for`) and counts the WebGL shader programs and the draw calls of the last frame (`webgl_counts`). `make test-browser` starts the dev stack's `browser` service, a Playwright server that shares the netbox container's network so each reaches the other at `localhost`, installs the Playwright client in the container (and `libatomic1`, which its Node driver needs and the NetBox image leaves out), then runs those tests; the Playwright version is in three places to change together: `PLAYWRIGHT` in the Makefile, the `browser` service in `dev/docker-compose.yml` and the CI step. CI runs them in one more job of the test matrix, which installs Chromium on the runner.
+
 The suite reuses its database between runs. A test that changes a migration needs it dropped: `make demo-data`.
 
 Every behaviour here is meant to be covered by a test rather than by a paragraph. [Permissions](permissions.md) says which tests cover the permission rules, and the query-count tests in `tests/test_elevation.py` are the guard against a drawing quietly becoming one query per object.
@@ -128,7 +131,7 @@ Three GitHub Actions workflows live in `.github/workflows/`:
 | Workflow | Runs on | Does |
 |---|---|---|
 | `lint.yaml` | every pull request and push to `master` | `make lint`: `ruff check` and `ruff format --diff` |
-| `tests.yaml` | every pull request and push to `master` | the suite on NetBox 4.7.0 with Python 3.12, 3.13 and 3.14, and once more on 3.12 with netbox-branching, against PostgreSQL 17 and Redis 7; also fails on a missing migration; and, on Node 24, `make js-lint`, `make js-types` and `make test-js` |
+| `tests.yaml` | every pull request and push to `master` | the suite on NetBox 4.7.0 with Python 3.12, 3.13 and 3.14, once more on 3.12 with netbox-branching, and the browser tests in Chromium on 3.12, against PostgreSQL 17 and Redis 7; also fails on a missing migration; and, on Node 24, `make js-lint`, `make js-types` and `make test-js` |
 | `release.yaml` | a published GitHub release, or by hand | builds the wheel and sdist, runs `twine check`, and publishes to PyPI; a manual run only builds and checks |
 
 The tests job configures NetBox with `testing/configuration.py`. `LENS_BRANCHING=true` adds netbox-branching to it.

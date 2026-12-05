@@ -14,6 +14,7 @@
 - **CI:** the script tests run with Node's own test runner, through `make test-js`, and check that every script parses.
 - **CI:** the scripts are linted and format-checked with Biome and type-checked from their JSDoc types with TypeScript, through `make js-lint` and `make js-types`.
 - **CI:** the JSON the pages and the API hand the scripts is checked against JSON Schemas, in the Python tests and, through types generated from the same schemas, in the scripts.
+- **CI:** every page with a drawing is opened in Chromium, which fails on a console error; `make test-browser` runs these tests against the dev stack.
 
 ### Fixed
 
