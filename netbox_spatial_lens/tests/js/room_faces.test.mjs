@@ -1,4 +1,4 @@
-// What a room's devices wear in 3D, against a stand-in stage and canvas: a device of any shape gets a face.
+// What a room's devices wear in 3D, against a stand-in stage and canvas: a device of any shape gets a face, and a lost image never holds the room back.
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 
@@ -60,4 +60,15 @@ test('a device too tall for a page still gets its face, at the proportions of it
     assert.ok(canvas.width <= PAGE && canvas.height <= PAGE, `${canvas.width} × ${canvas.height}`)
   );
   assert.ok(Math.abs(aspect(faceOf(tall, 'front')) - 254 / 2100) < 0.01, String(aspect(faceOf(tall, 'front'))));
+});
+
+test('an image that never arrives gives way to the name face, and a loaded one is worn whole', async () => {
+  const loaded = { image: 'front.png' };
+  const slow = device('slow', 482.6, 44.45, { front: '/front.png', rear: '/never.png' });
+  const waiting = roomFaces(stage({ '/front.png': loaded }), [slow]);
+  await Promise.resolve();
+  mock.timers.tick(3000);
+  const faceOf = await waiting;
+  assert.deepEqual(faceOf(slow, 'front'), { texture: loaded, uv: [0, 0, 1, 1] });
+  assert.equal(faceOf(slow, 'rear').texture.image, canvases[0]);
 });

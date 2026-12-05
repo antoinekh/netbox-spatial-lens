@@ -258,6 +258,9 @@ export function drawDevice(
 const ROOM_FACE_WIDTH = 256;
 const ROOM_PAGE = 2048;
 const ROOM_PADDING = 2;
+// How long a room waits for a device image before that side wears its name, so one unanswered
+// image cannot hold back every device on the floor.
+const IMAGE_WAIT_MS = 3000;
 const WHOLE = /** @type {[number, number, number, number]} */ ([0, 0, 1, 1]);
 
 /**
@@ -269,8 +272,9 @@ const WHOLE = /** @type {[number, number, number, number]} */ ([0, 0, 1, 1]);
  * What each side of a room's devices wears: its device type image, and where there is none, or
  * it did not load, the colouring and the name, from one atlas for the whole room.
  *
- * Resolves once every image has loaded or failed, so each device is built once, with its final
- * faces: a face that changed texture later would have to move between batches.
+ * Resolves once every image has loaded, failed or kept the room waiting `IMAGE_WAIT_MS`, so each
+ * device is built once, with its final faces: a face that changed texture later would have to
+ * move between batches.
  * @param {any} stage
  * @param {any[]} devices
  * @returns {Promise<FaceOf>}
@@ -279,7 +283,8 @@ export async function roomFaces(stage, devices) {
   const urls = [...new Set(devices.flatMap((device) => [device.images.front, device.images.rear]).filter(Boolean))];
   /** @type {Map<string, any>} */
   const images = new Map();
-  await Promise.all(urls.map(async (url) => images.set(url, await stage.imageTexture(url))));
+  const late = () => new Promise((resolve) => setTimeout(() => resolve(null), IMAGE_WAIT_MS));
+  await Promise.all(urls.map(async (url) => images.set(url, await Promise.race([stage.imageTexture(url), late()]))));
   const named = devices.filter((device) => !images.get(device.images.front) || !images.get(device.images.rear));
   const atlas = buildAtlas(
     named.map(function (device) {
