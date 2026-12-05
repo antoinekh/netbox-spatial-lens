@@ -8,12 +8,16 @@ not preloaded is only requested once the module importing it has arrived, one ro
 """
 
 import json
+import os
 import re
+import tempfile
 from pathlib import Path
 
+from django.test import SimpleTestCase
 from django.urls import reverse
 
 import netbox_spatial_lens
+from netbox_spatial_lens.templatetags.lens import _imports_of
 from netbox_spatial_lens.tests.base import LensTestCase, make_floor, make_rack, place
 
 SCRIPTS = Path(netbox_spatial_lens.__file__).parent / 'static' / 'netbox_spatial_lens'
@@ -90,3 +94,14 @@ class ImportMapTest(LensTestCase):
                     re.findall(r'<script type="module" src="([^"]+)"></script>', html), [imports[f'lens/{entry}']]
                 )
                 self.assertIn(f'<script type="module" src="{imports[f"lens/{entry}"]}">', head)
+
+
+class ModuleImportsTest(SimpleTestCase):
+    def test_an_edited_module_is_read_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            module = Path(folder) / 'entry.js'
+            module.write_text("import { a } from 'lens/core';\n")
+            self.assertEqual(_imports_of(module, module.stat().st_mtime_ns), ('core',))
+            module.write_text("import { a } from 'lens/core';\nimport { b } from 'lens/state';\n")
+            os.utime(module, ns=(module.stat().st_atime_ns, module.stat().st_mtime_ns + 1_000_000_000))
+            self.assertEqual(_imports_of(module, module.stat().st_mtime_ns), ('core', 'state'))

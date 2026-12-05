@@ -2,6 +2,7 @@
 Template tags.
 """
 
+import functools
 import re
 from pathlib import Path
 
@@ -122,11 +123,18 @@ def static_imports(entry: str) -> list[str]:
     found: list[str] = []
     todo = [entry]
     while todo:
-        for name in STATIC_IMPORT.findall((SCRIPTS / f'{todo.pop()}.js').read_text()):
+        source = SCRIPTS / f'{todo.pop()}.js'
+        for name in _imports_of(source, source.stat().st_mtime_ns):
             if name not in found:
                 found.append(name)
                 todo.append(name)
     return found
+
+
+# Keyed on the modification time too, so an edited module is read again and an unchanged one is not.
+@functools.lru_cache(maxsize=128)
+def _imports_of(source: Path, mtime_ns: int) -> tuple[str, ...]:
+    return tuple(STATIC_IMPORT.findall(source.read_text()))
 
 
 @register.simple_tag
