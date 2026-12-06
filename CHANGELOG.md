@@ -29,6 +29,7 @@
 - **Floor and rack view:** another colouring, a reload or a copied link keeps the 3D camera and the zoom of the 2D plan. ([#14](https://github.com/antoinekh/netbox-spatial-lens/pull/14) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **World map:** another site or circuit colouring keeps the ticked rows and the bands of the other legend.
 - **Rack view:** Names shows the device names in Colour mode too.
+- **Layout editor:** the "Not yet placed" panel no longer says that every rack is placed while it lists a removed rack.
 
 ## v0.7.0 (2026-11-30)
 

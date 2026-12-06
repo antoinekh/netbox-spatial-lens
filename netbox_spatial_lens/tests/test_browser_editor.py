@@ -49,6 +49,24 @@ class EditorTest(BrowserTestCase):
         self.before.refresh_from_db()
         self.assertEqual((float(self.before.x), float(self.before.y)), (200.0, 200.0))
 
+    def test_the_panel_says_every_rack_is_placed_only_while_it_is_empty(self):
+        page = self.open(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.floor.pk]))
+        self.wait_for(page, "document.querySelector('[data-lens-save]') !== null && document.readyState === 'complete'")
+        note = page.get_by_text('Every rack at this site is placed.')
+        loose = f'[data-lens-unplaced] [data-lens-rack="{self.loose.pk}"]'
+        self.assertFalse(note.is_visible())
+
+        page.click(loose)
+        x, y = self.centre_of(page, 'svg.lens-floor')
+        page.mouse.click(x, y)
+        self.wait_for(page, f"document.querySelector('{loose}') === null")
+        self.assertTrue(note.is_visible())
+
+        page.click('[data-lens-undo]')
+        self.wait_for(page, f"document.querySelector('{loose}') !== null")
+        self.assertFalse(note.is_visible())
+        self.assertEqual(self.console_errors(page), [])
+
     def test_a_zoom_leaves_the_address_alone(self):
         # The editor's hash is the layer form's request, and a written zoom would sit beside it.
         page = self.open(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.floor.pk]))

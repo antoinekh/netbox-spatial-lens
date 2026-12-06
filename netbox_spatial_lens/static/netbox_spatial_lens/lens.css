@@ -965,6 +965,11 @@ a.lens-card__action:hover {
   color: var(--lens-on-accent);
 }
 
+/* The editor moves racks in and out of the panel, so the note follows what the panel holds rather than what the server rendered. */
+.lens-unplaced:has(.lens-unplaced__item) .lens-unplaced__empty {
+  display: none;
+}
+
 /* A layer being calibrated takes the pointer, and the racks stand back so the drawing under
    them can be read. */
 .lens-floor--calibrating .lens-layers image.is-calibrating {

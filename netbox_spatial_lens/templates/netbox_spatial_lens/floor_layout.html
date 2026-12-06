@@ -74,9 +74,8 @@ page's title, so it is not said again here.
             <span>{{ rack.name }}</span>
             <span class="text-muted small">{{ rack.u_height }}U</span>
           </div>
-        {% empty %}
-          <p class="text-muted mb-0">Every rack at this site is placed.</p>
         {% endfor %}
+        <p class="text-muted mb-0 lens-unplaced__empty">Every rack at this site is placed.</p>
       </div>
     </div>
 
