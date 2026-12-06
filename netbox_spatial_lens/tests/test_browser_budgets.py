@@ -5,11 +5,16 @@ Counted, not timed: CI draws with a software renderer, where a time says nothing
 GPU, while the number of shader programs and of draw calls a frame is the same everywhere.
 """
 
+import tempfile
+
+from django.test import override_settings
+
 from netbox_spatial_lens.tests.base import DEVICES_READY, BrowserTestCase, budget_floor
 
 DRAWN_3D = "document.querySelector('[data-lens-3d-controls]')?.hidden === false"
 
-# On budget_floor (20 racks of 20 devices); programs count from the page load, so Devices includes Cabinets.
+# On budget_floor (20 racks of 20 devices, half of them with images); programs count from the page load, so
+# Devices includes Cabinets.
 CABINETS = {'programs': 11, 'textureTexels': 10_500_000, 'lastFrameDraws': 150}
 DEVICES = {'programs': 14, 'textureTexels': 14_000_000, 'lastFrameDraws': 300}
 
@@ -17,6 +22,7 @@ DEVICES = {'programs': 14, 'textureTexels': 14_000_000, 'lastFrameDraws': 300}
 class FloorBudgetTest(BrowserTestCase):
     def setUp(self):
         super().setUp()
+        self.enterContext(override_settings(MEDIA_ROOT=self.enterContext(tempfile.TemporaryDirectory())))
         self.floor = budget_floor(self.site, self.manufacturer, self.role)
 
     def assert_within(self, counts: dict[str, int], budget: dict[str, int], view: str):
@@ -43,6 +49,8 @@ class FloorBudgetTest(BrowserTestCase):
         self.assert_within(self.webgl_counts(page), CABINETS, 'Cabinets')
         page.click('[data-lens-rack-display="devices"]')
         self.wait_for(page, DEVICES_READY)
+        # The devices draw before their images arrive, then again once they have.
+        page.wait_for_load_state('networkidle')
         self.redraw(page)
         self.assert_within(self.webgl_counts(page), DEVICES, 'Devices')
         self.assertEqual(self.console_errors(page), [])

@@ -21,7 +21,7 @@
 
 ### Performance
 
-- **Floor 3D:** the Devices view of 80 racks and 2,237 devices is ready in 0.8 s instead of 7.3 s, with 1,247 draw calls a frame instead of 7,293; the Cabinets view draws 422 instead of 1,222.
+- **Floor 3D:** the Devices view of 80 racks and 2,237 devices is ready in 0.8 s instead of 7.3 s, with 1,247 draw calls a frame instead of 7,293; the Cabinets view draws 422 instead of 1,222. The devices show at once, and their images as they arrive.
 
 ### Fixed
 

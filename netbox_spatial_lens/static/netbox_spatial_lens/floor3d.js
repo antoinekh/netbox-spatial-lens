@@ -32,8 +32,13 @@ import { BOX_SIDE, boxIndices, CABINET_FINISH, follow, isDark, openStage, PICK_L
  */
 
 /**
+ * A rack's devices as one mesh, kept so that it can be drawn again when their images arrive.
+ * @typedef {ReturnType<typeof drawDeviceBatch>} DeviceBatch
+ */
+
+/**
  * A rack as the room draws it: its cabinet for the Cabinets view, and its open cabinet and devices
- * for the Devices view, which `detailMaterials` fades with it.
+ * for the Devices view, which `detailMaterials` and the materials of `devices` fade with it.
  * @typedef {object} RackView
  * @property {import('contracts/floor3d_config').FloorRack} rack
  * @property {import('three').Mesh} mesh
@@ -43,6 +48,7 @@ import { BOX_SIDE, boxIndices, CABINET_FINISH, follow, isDark, openStage, PICK_L
  * @property {import('three').Group} solid
  * @property {import('three').Group} detail
  * @property {import('three').Material[]} detailMaterials
+ * @property {DeviceBatch | null} devices
  */
 
 /**
@@ -297,7 +303,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     detail.add(cap);
 
     /** @type {RackView} */
-    const view = { rack, mesh, materials, outline, name, solid, detail, detailMaterials: [] };
+    const view = { rack, mesh, materials, outline, name, solid, detail, detailMaterials: [], devices: null };
     mesh.userData.rack = view;
     return view;
   }
@@ -315,8 +321,26 @@ function build(stage, config, { element, state, plan, legend, finder }) {
   let display = state.get('racks')[0] === DISPLAY.DEVICES ? DISPLAY.DEVICES : DISPLAY.CABINETS;
   /** @type {Promise<void> | null} */
   let devicesLoaded = null;
-  /** @type {import('three').Mesh[]} */
-  const deviceMeshes = [];
+
+  /**
+   * Draw a rack's devices, in place of the batch they wore before, which goes with its own materials.
+   * @param {RackView} view
+   * @param {import('three').Object3D} parent
+   * @param {import('contracts/floor_devices').SceneDevice[]} devices
+   * @param {import('lens/cabinet3d').FaceOf} faceOf
+   * @param {import('three').Material} body
+   * @param {{ box: { device: import('contracts/floor_devices').SceneDevice }, rack: RackView }[]} targets
+   */
+  function drawDevices(view, parent, devices, faceOf, body, targets) {
+    const before = view.devices;
+    const batch = drawDeviceBatch(stage, parent, devices, faceOf, { body });
+    batch.mesh.userData.targetAt = (/** @type {number} */ faceIndex) => targets[batch.deviceAt(faceIndex)];
+    view.devices = batch;
+    if (!before) return;
+    before.mesh.removeFromParent();
+    before.mesh.geometry.dispose();
+    before.materials.filter((material) => material !== body).forEach((material) => material.dispose());
+  }
 
   /* Fetch every rack's devices, once, and build them into each rack's open cabinet. */
   function loadDevices() {
@@ -327,21 +351,36 @@ function build(stage, config, { element, state, plan, legend, finder }) {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           return /** @type {Promise<import('contracts/floor_devices').FloorDevices>} */ (response.json());
         })
-        .then(async function (data) {
+        .then(function (data) {
           const entries = data.racks.filter((entry) => byId.has(entry.id));
-          const faceOf = await roomFaces(
+          const faces = roomFaces(
             stage,
             entries.flatMap((entry) => entry.devices)
           );
-          entries.forEach(function (entry) {
+          // Every rack is built before any is shown, so a load that fails part way leaves none to draw twice on a retry.
+          const built = entries.map(function (entry) {
             const view = /** @type {RackView} */ (byId.get(entry.id));
-            view.detailMaterials.push(...drawCabinet(stage, view.detail, entry.cabinet).materials);
-            const batch = drawDeviceBatch(stage, view.detail, entry.devices, faceOf, { body: chassisMaterial(stage) });
-            view.detailMaterials.push(...batch.materials);
+            const group = new THREE.Group();
+            const body = chassisMaterial(stage);
             // One target a device, kept, because the stage tells a new hover from the same one by identity.
             const targets = entry.devices.map((device) => ({ box: { device }, rack: view }));
-            batch.mesh.userData.targetAt = (/** @type {number} */ faceIndex) => targets[batch.deviceAt(faceIndex)];
-            deviceMeshes.push(batch.mesh);
+            const cabinet = drawCabinet(stage, group, entry.cabinet);
+            drawDevices(view, group, entry.devices, faces.faceOf, body, targets);
+            return { entry, view, group, body, targets, cabinet };
+          });
+          built.forEach(function ({ view, group, cabinet }) {
+            view.detail.add(group);
+            view.detailMaterials.push(...cabinet.materials);
+          });
+          faces.onImages(function (urls) {
+            built
+              .filter(({ entry }) =>
+                entry.devices.some((device) => urls.has(device.images.front) || urls.has(device.images.rear))
+              )
+              .forEach(({ entry, view, group, body, targets }) =>
+                drawDevices(view, group, entry.devices, faces.faceOf, body, targets)
+              );
+            apply();
           });
         });
     }
@@ -502,7 +541,9 @@ function build(stage, config, { element, state, plan, legend, finder }) {
       const kept = rackInFocus(view.rack, bands);
       if (kept) inFocus.add(view.rack.id);
       const opacity = kept ? 1 : FILTERED_OPACITY;
-      view.materials.concat(view.detailMaterials).forEach((material) => stage.setOpacity(material, opacity));
+      [...view.materials, ...view.detailMaterials, ...(view.devices?.materials ?? [])].forEach((material) =>
+        stage.setOpacity(material, opacity)
+      );
       view.mesh.castShadow = kept;
       const lit = hoveredRack === view;
       view.outline.visible = lit;
@@ -536,7 +577,10 @@ function build(stage, config, { element, state, plan, legend, finder }) {
   const pickable = [...rackViews.map((v) => v.mesh), ...[...runViews, ...exitViews].flatMap((v) => v.pickables)];
 
   stage.setPicking({
-    objects: () => (display === DISPLAY.DEVICES ? pickable.concat(deviceMeshes) : pickable),
+    objects: () =>
+      display === DISPLAY.DEVICES
+        ? pickable.concat(rackViews.flatMap((view) => (view.devices ? [view.devices.mesh] : [])))
+        : pickable,
     choose(hits) {
       const first = hits[0];
       if (!first) return null;

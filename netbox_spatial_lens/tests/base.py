@@ -11,6 +11,7 @@ failure harder to read.
 """
 
 import functools
+import io
 import json
 import os
 import re
@@ -37,6 +38,7 @@ from dcim.models import (
 from django.apps import apps
 from django.conf import settings
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.core.files.base import ContentFile
 from django.test import TestCase, tag
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
@@ -98,16 +100,33 @@ def place(floor, rack, x=100, y=100, rotation=0):
     return RackPlacement.objects.create(floor=floor, rack=rack, x=x, y=y, rotation=rotation)
 
 
+def device_image(colour: str) -> ContentFile:
+    """
+    A PNG at the proportions of a 1U front, for a device type's front or rear image.
+    """
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new('RGB', (480, 44), colour).save(buffer, format='PNG')
+    return ContentFile(buffer.getvalue())
+
+
 def budget_floor(site, manufacturer, role, racks: int = 20, devices_per_rack: int = 20):
     """
     A floor of `racks` 42U racks in rows, each holding `devices_per_rack` 1U devices of one type.
 
-    The fixture the 3D budgets are measured on: big enough that a cost per device shows, and one
-    device type, as a hall of identical servers is.
+    The fixture the 3D budgets are measured on: big enough that a cost per device shows. Every
+    other rack holds a type with a front and a rear image, as a hall of identical servers beside
+    one of a type nobody drew is; the images are written under `MEDIA_ROOT`.
     """
     floor = make_floor(site, name='Budget floor', width=30, depth=20)
-    device_type = DeviceType.objects.create(manufacturer=manufacturer, model='Budget 1U', slug='budget-1u', u_height=1)
+    plain = DeviceType.objects.create(manufacturer=manufacturer, model='Budget 1U', slug='budget-1u', u_height=1)
+    imaged = DeviceType(manufacturer=manufacturer, model='Budget 1U imaged', slug='budget-1u-imaged', u_height=1)
+    imaged.front_image.save('budget-front.png', device_image('#3a6ea5'), save=False)
+    imaged.rear_image.save('budget-rear.png', device_image('#5a5a5a'), save=False)
+    imaged.save()
     for index in range(racks):
+        device_type = imaged if index % 2 else plain
         rack = make_rack(site, name=f'B{index:02d}', u_height=42)
         place(floor, rack, x=200 + (index % 10) * 70, y=300 + (index // 10) * 400, rotation=180 * (index // 10))
         Device.objects.bulk_create(

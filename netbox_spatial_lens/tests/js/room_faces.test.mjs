@@ -1,4 +1,5 @@
-// What a room's devices wear in 3D, against a stand-in stage and canvas: a device of any shape gets a face, and a lost image never holds the room back.
+// What a room's devices wear in 3D, against a stand-in stage and canvas: a device of any shape gets a face, and an image
+// never holds the room back.
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 
@@ -28,7 +29,7 @@ afterEach(() => {
   delete globalThis.document;
 });
 
-/** A stage whose images resolve as `images` says: a texture, null for a failed one, or never. */
+/** A stage whose images resolve as `images` says: a texture, null for a failed one, a promise, or never. */
 function stage(images = {}) {
   return {
     THREE: {
@@ -55,20 +56,50 @@ function aspect({ texture, uv: [u0, v0, u1, v1] }) {
 
 test('a device too tall for a page still gets its face, at the proportions of its front', async () => {
   const tall = device('tall', 254, 2100);
-  const faceOf = await roomFaces(stage(), [device('one-u', 482.6, 44.45), tall]);
+  const { faceOf } = roomFaces(stage(), [device('one-u', 482.6, 44.45), tall]);
   canvases.forEach((canvas) =>
     assert.ok(canvas.width <= PAGE && canvas.height <= PAGE, `${canvas.width} × ${canvas.height}`)
   );
   assert.ok(Math.abs(aspect(faceOf(tall, 'front')) - 254 / 2100) < 0.01, String(aspect(faceOf(tall, 'front'))));
 });
 
-test('an image that never arrives gives way to the name face, and a loaded one is worn whole', async () => {
+/** A promise of a texture, and the function that hands it over. */
+function deferred() {
+  let resolve;
+  const promise = new Promise((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/* Lets the image promises settle, then the pause that gathers images arriving together. */
+async function arrive() {
+  await new Promise((done) => setImmediate(done));
+  mock.timers.tick(100);
+}
+
+test('every side wears its name at once, and an image that arrives is announced and worn whole', async () => {
+  const front = deferred();
   const loaded = { image: 'front.png' };
   const slow = device('slow', 482.6, 44.45, { front: '/front.png', rear: '/never.png' });
-  const waiting = roomFaces(stage({ '/front.png': loaded }), [slow]);
-  await Promise.resolve();
-  mock.timers.tick(3000);
-  const faceOf = await waiting;
-  assert.deepEqual(faceOf(slow, 'front'), { texture: loaded, uv: [0, 0, 1, 1] });
-  assert.equal(faceOf(slow, 'rear').texture.image, canvases[0]);
+  const faces = roomFaces(stage({ '/front.png': front.promise }), [slow]);
+  assert.equal(faces.faceOf(slow, 'front').texture.image, canvases[0]);
+  const heard = [];
+  faces.onImages((urls) => heard.push([...urls]));
+  front.resolve(loaded);
+  await arrive();
+  assert.deepEqual(heard, [['/front.png']]);
+  assert.deepEqual(faces.faceOf(slow, 'front'), { texture: loaded, uv: [0, 0, 1, 1] });
+  assert.equal(faces.faceOf(slow, 'rear').texture.image, canvases[0]);
+});
+
+test('images that arrive together are announced once, and a failed one is not', async () => {
+  const one = device('one', 482.6, 44.45, { front: '/a.png', rear: '/b.png' });
+  const two = device('two', 482.6, 44.45, { front: '/c.png', rear: '' });
+  const faces = roomFaces(stage({ '/a.png': { image: 'a' }, '/b.png': { image: 'b' }, '/c.png': null }), [one, two]);
+  const heard = [];
+  faces.onImages((urls) => heard.push([...urls].sort()));
+  await arrive();
+  assert.deepEqual(heard, [['/a.png', '/b.png']]);
+  assert.equal(faces.faceOf(two, 'front').texture.image, canvases[0]);
 });

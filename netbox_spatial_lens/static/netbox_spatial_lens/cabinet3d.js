@@ -322,37 +322,56 @@ export function drawDevice(
 const ROOM_FACE_WIDTH = 256;
 const ROOM_PAGE = 2048;
 const ROOM_PADDING = 2;
-// How long a room waits for a device image before that side wears its name, so one unanswered
-// image cannot hold back every device on the floor.
-const IMAGE_WAIT_MS = 3000;
+// Images that arrive this close together, in milliseconds, redraw their racks once.
+const IMAGE_GATHER_MS = 100;
 const WHOLE = /** @type {[number, number, number, number]} */ ([0, 0, 1, 1]);
 
 /**
  * @typedef {{ texture: import('three').Texture, uv: [number, number, number, number] }} DeviceFace
  * @typedef {(device: SceneDevice, side: Side) => DeviceFace} FaceOf
+ * @typedef {{ faceOf: FaceOf, onImages: (listener: (urls: Set<string>) => void) => void }} RoomFaces
  */
 
 /**
- * What each side of a room's devices wears: its device type image, and where there is none, or
- * it did not load, the colouring and the name, from one atlas for the whole room.
+ * What each side of a room's devices wears: its device type image once it has arrived, and until
+ * then, or when there is none or it fails, the colouring and the name, from one atlas for the
+ * whole room.
  *
- * Resolves once every image has loaded, failed or kept the room waiting `IMAGE_WAIT_MS`, so each
- * device is built once, with its final faces: a face that changed texture later would have to
- * move between batches.
+ * Every device has a name face from the start, so the room draws at once and no image holds it
+ * back; `onImages` hears the images that arrived since it last spoke, to redraw what wears them.
  * @param {Stage} stage
  * @param {SceneDevice[]} devices
- * @returns {Promise<FaceOf>}
+ * @returns {RoomFaces}
  */
-export async function roomFaces(stage, devices) {
-  const urls = [...new Set(devices.flatMap((device) => [device.images.front, device.images.rear]).filter(Boolean))];
-  /** @type {Map<string, import('three').Texture | null>} */
+export function roomFaces(stage, devices) {
+  /** @type {Map<string, import('three').Texture>} */
   const images = new Map();
-  /** @returns {Promise<null>} */
-  const late = () => new Promise((resolve) => setTimeout(() => resolve(null), IMAGE_WAIT_MS));
-  await Promise.all(urls.map(async (url) => images.set(url, await Promise.race([stage.imageTexture(url), late()]))));
-  const named = devices.filter((device) => !images.get(device.images.front) || !images.get(device.images.rear));
+  /** @type {Set<string>} */
+  const arrived = new Set();
+  /** @type {((urls: Set<string>) => void)[]} */
+  const listeners = [];
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let gathering = null;
+
+  function announce() {
+    gathering = null;
+    const urls = new Set(arrived);
+    arrived.clear();
+    listeners.forEach((listener) => listener(urls));
+  }
+
+  const urls = new Set(devices.flatMap((device) => [device.images.front, device.images.rear]).filter(Boolean));
+  urls.forEach(function (url) {
+    stage.imageTexture(url).then(function (texture) {
+      if (!texture) return;
+      images.set(url, texture);
+      arrived.add(url);
+      if (!gathering) gathering = setTimeout(announce, IMAGE_GATHER_MS);
+    });
+  });
+
   const atlas = buildAtlas(
-    named.map(function (device) {
+    devices.map(function (device) {
       const [, , , width, height] = device.box;
       // At the proportions of the device's front, shrunk whole when a tall, narrow one would not fit a page.
       const tall = Math.max(16, Math.round((ROOM_FACE_WIDTH * height) / width));
@@ -370,10 +389,13 @@ export async function roomFaces(stage, devices) {
       texture: (canvas) => stage.finishTexture(new stage.THREE.CanvasTexture(canvas)),
     }
   );
-  const nameIndex = new Map(named.map((device, index) => [device, index]));
-  return function (device, side) {
-    const image = images.get(device.images[side]);
-    return image ? { texture: image, uv: WHOLE } : atlas.face(nameIndex.get(device));
+  const nameIndex = new Map(devices.map((device, index) => [device, index]));
+  return {
+    faceOf(device, side) {
+      const image = images.get(device.images[side]);
+      return image ? { texture: image, uv: WHOLE } : atlas.face(/** @type {number} */ (nameIndex.get(device)));
+    },
+    onImages: (listener) => listeners.push(listener),
   };
 }
 
