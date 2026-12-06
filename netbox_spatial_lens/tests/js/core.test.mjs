@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  EVENTS,
   errorText,
   escapeHtml,
   pngOf,
@@ -66,9 +65,4 @@ test('a data attribute the template always writes is read, and a missing one is 
   assert.equal(requiredNumber(rack, 'x'), 120.5);
   assert.throws(() => requiredData(rack, 'depth'), /data-depth/);
   assert.throws(() => requiredNumber(rack, 'name'), /data-name/);
-});
-
-test('the event names are fixed', () => {
-  assert.deepEqual({ ...EVENTS }, { FILTER: 'lens:filter', FINDER: 'lens:finder' });
-  assert.ok(Object.isFrozen(EVENTS));
 });

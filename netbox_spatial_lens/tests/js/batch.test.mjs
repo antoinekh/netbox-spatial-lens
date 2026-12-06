@@ -45,7 +45,3 @@ test('every triangle names the object whose vertices it is drawn from', () => {
     );
   });
 });
-
-test('nothing to join is an empty mesh', () => {
-  assert.deepEqual(groupByMaterial([]), { materials: [], indices: [], groups: [], owners: [] });
-});

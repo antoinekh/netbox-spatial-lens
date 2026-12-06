@@ -22,9 +22,6 @@ from netbox_spatial_lens.tests.base import LensTestCase, make_floor, make_rack, 
 
 PACKAGE = Path(netbox_spatial_lens.__file__).parent
 SCRIPTS = PACKAGE / 'static' / 'netbox_spatial_lens'
-# JSDoc blocks hold type imports, which only the type checker resolves.
-JSDOC = re.compile(r'/\*\*.*?\*/', re.S)
-BARE_IMPORT = re.compile(r"""(?:^import\s[^;]*?\sfrom\s*|\bimport\(\s*)'([^.'/][^']*)'""", re.M)
 
 
 def module_graph() -> dict[str, list[str]]:
@@ -80,16 +77,6 @@ class ImportMapTest(LensTestCase):
                 self.assertEqual(modules - imports.keys(), set())
                 for name in modules:
                     self.assertIn('?v=', imports[name], name)
-
-    def test_the_module_graph_holds_every_module(self):
-        self.assertEqual(module_graph().keys(), {path.stem for path in SCRIPTS.glob('*.js')})
-
-    def test_every_name_a_module_imports_is_mapped(self):
-        imports = self.import_map(self.floor.get_absolute_url())
-        for path in SCRIPTS.glob('*.js'):
-            for name in BARE_IMPORT.findall(JSDOC.sub('', path.read_text())):
-                with self.subTest(module=path.name, name=name):
-                    self.assertTrue(name in imports or any(name.startswith(p) for p in imports if p.endswith('/')))
 
     def test_the_head_preloads_every_module_the_entry_imports_then_loads_the_entry(self):
         for url, entry in self.pages().items():

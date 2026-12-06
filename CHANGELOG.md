@@ -11,7 +11,7 @@
 - **Extending:** the support example reads today's date in NetBox's time zone (`timezone.localdate()`).
 - **CI:** lints with ruff 0.17.6 through `make lint`, which also checks `dev/`, `testing/` and `.github/scripts/`.
 - **CI:** ruff checks more rules: Django, timezone-aware datetimes and logging.
-- **CI:** the script tests run with Node's own test runner, through `make test-js`, and check that every script parses.
+- **CI:** the script tests run with Node's own test runner, through `make test-js`, and check that every module imports without a page.
 - **CI:** the scripts are linted and format-checked with Biome and type-checked from their JSDoc types with TypeScript, which refuses a value with no type and a value that may be null used without a check, through `make js-lint` and `make js-types`.
 - **CI:** the JSON the pages and the API hand the scripts is checked against JSON Schemas, in the Python tests and, through types generated from the same schemas, in the scripts.
 - **CI:** every page with a drawing is opened in Chromium, which fails on a console error; `make test-browser` runs these tests against the dev stack.

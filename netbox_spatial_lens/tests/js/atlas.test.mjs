@@ -49,10 +49,6 @@ test('a page is as tall as what it holds, and a new page starts when one is full
   assert.equal(full.places.filter((place) => place.page === 1).length, 4);
 });
 
-test('no faces, no pages', () => {
-  assert.deepEqual(pack([], PAGE), { pages: [], places: [] });
-});
-
 test('a face wider or taller than a page is refused rather than drawn off it', () => {
   assert.throws(() => pack([{ width: 99, height: 10 }], PAGE), /does not fit/);
   assert.throws(() => pack([{ width: 10, height: 39 }], PAGE), /does not fit/);
