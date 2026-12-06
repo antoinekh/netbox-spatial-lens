@@ -1,6 +1,6 @@
 /*
  * What the scripts of every page share: the names of the events they talk through, escaping text
- * for markup, and reading the config a page hands them.
+ * for markup, reading the config a page hands them, and wording a failure.
  */
 
 // What a legend and a finder tell the rest of the page; `types/globals.d.ts` gives their details.
@@ -16,6 +16,15 @@ const ENTITIES = Object.freeze({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&
  */
 export function escapeHtml(value) {
   return value == null ? '' : String(value).replace(/[&<>"']/g, (character) => ENTITIES[character]);
+}
+
+/**
+ * What a failure says, for a status line or the console: a script can throw anything, not only an Error.
+ * @param {unknown} error
+ * @returns {string}
+ */
+export function errorText(error) {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**

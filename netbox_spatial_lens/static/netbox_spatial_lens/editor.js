@@ -12,7 +12,7 @@
  * editor and the background layers that register with it. The page keeps no view state: its
  * hash is the layer form's `calibrate` request, not a view to restore.
  */
-import { readConfig } from 'lens/core';
+import { errorText, readConfig } from 'lens/core';
 import { drawRack, RACK } from 'lens/kinds';
 import { setupLayers } from 'lens/layers';
 import { makeZoomable } from 'lens/zoom';
@@ -662,7 +662,7 @@ function setupEditor(config) {
         record(rackId, EDIT.SAVED);
         if (node) node.classList.remove('is-dirty');
       } catch (error) {
-        failures.push(`${rackId}: ${error.message}`);
+        failures.push(`${rackId}: ${errorText(error)}`);
       }
     }
 

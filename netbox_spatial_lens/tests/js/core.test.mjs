@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { EVENTS, escapeHtml, readConfig } from '../../static/netbox_spatial_lens/core.js';
+import { EVENTS, errorText, escapeHtml, readConfig } from '../../static/netbox_spatial_lens/core.js';
 
 test('escaping makes text safe in an element and in a quoted attribute', () => {
   assert.equal(
@@ -27,6 +27,13 @@ test('a config is read from the script element that holds it, and is null when t
   } finally {
     delete globalThis.document;
   }
+});
+
+test('a failure reads as its message, and anything else thrown as its text', () => {
+  assert.equal(errorText(new Error('POST /api/ returned 403')), 'POST /api/ returned 403');
+  assert.equal(errorText(new TypeError('Failed to fetch')), 'Failed to fetch');
+  assert.equal(errorText('timed out'), 'timed out');
+  assert.equal(errorText(undefined), 'undefined');
 });
 
 test('the event names are fixed', () => {

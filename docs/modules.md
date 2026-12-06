@@ -20,7 +20,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `field_filters` | Custom fields offered as filters, the way tags are |
 | `geometry` | Footprints, the scale, and the one type size a drawing gets |
 | `templatetags/lens` | Static URLs that change whenever the file does, the palette as CSS variables, and the import map of every page with a script |
-| `core.js` | What every script shares: the event names, escaping text for markup, reading a page's config |
+| `core.js` | What every script shares: the event names, escaping text for markup, reading a page's config, wording a failure |
 | `kinds.js` | The kinds of object the drawings show (rack, cable, device, site, circuit): how a page finds each, what the find box matches, what it joins, and its hover card for every drawing |
 | `legend.js` | Picking bands, shared by all three levels |
 | `finder.js` | Searching and ticking a long list, shared by the map and the rack |

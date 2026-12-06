@@ -9,6 +9,8 @@
  * Set up by the editor, which it registers with.
  */
 
+import { errorText } from 'lens/core';
+
 /** @typedef {{ x: number, y: number }} Point */
 /** @typedef {{ layers: Map<string, Record<string, string>>, dirty: Set<string> }} LayersSnapshot */
 
@@ -559,7 +561,7 @@ export function setupLayers(editor) {
           dirty.delete(id);
           rows.get(id).classList.remove('is-dirty');
         } catch (error) {
-          failures.push(`layer ${image.dataset.name}: ${error.message}`);
+          failures.push(`layer ${image.dataset.name}: ${errorText(error)}`);
         }
       }
     },

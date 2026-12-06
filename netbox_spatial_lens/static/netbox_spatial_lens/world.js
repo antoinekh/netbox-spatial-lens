@@ -12,7 +12,7 @@
  * The entry of the world page: the end of this file sets up what the page shares with the other
  * levels, then the map.
  */
-import { EVENTS, readConfig } from 'lens/core';
+import { EVENTS, errorText, readConfig } from 'lens/core';
 import { setupExport } from 'lens/export';
 import { setupFinders } from 'lens/finder';
 import { CIRCUIT, cardHtml, SITE } from 'lens/kinds';
@@ -672,7 +672,7 @@ function setupWorld(config, { finder, exporter }) {
       await loadAsset('link', config.mapCss, { rel: 'stylesheet' });
       await loadAsset('script', config.mapJs, {});
     } catch (error) {
-      console.warn('netbox-spatial-lens:', error.message);
+      console.warn('netbox-spatial-lens:', errorText(error));
     }
     if (!window.maplibregl) {
       throw new ReaderError(
