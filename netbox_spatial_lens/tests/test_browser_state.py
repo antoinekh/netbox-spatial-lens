@@ -56,13 +56,13 @@ class RackStateTest(BrowserTestCase):
         return page
 
     def test_a_link_opens_the_rack_as_it_says(self):
-        # Three devices face the front: their names show from the front and the 3/4 view, in Images only.
+        # Three devices face the front: their names show from the front and the 3/4 view, on either face.
         for mode in ('images', 'colour'):
             for names in ('on', 'off'):
                 for view in ('front', 'rear', 'side', 'angle'):
                     with self.subTest(mode=mode, names=names, view=view):
                         page = self.open_rack(hash_=f'#mode={mode}&names={names}&camera={view}')
-                        shown = 3 if mode == 'images' and names == 'on' and view in ('front', 'angle') else 0
+                        shown = 3 if names == 'on' and view in ('front', 'angle') else 0
                         self.wait_for(page, f'{DEVICE_NAMES} === {shown}')
                         state = page.evaluate(READ_RACK)
                         self.assertEqual(

@@ -393,9 +393,9 @@ function build(stage, config, { element, state, panel, legend, finder }) {
       outline.opacity = primary ? 1 : hovered === view ? 0.6 : 0;
       outline.depthTest = !primary;
 
-      // On a colour face the name is already painted on, so the label is only added for the
-      // device under the pointer or the one selected.
-      view.name.userData.wanted = inFocus && ((showNames && mode === FACE.IMAGES) || primary || hovered === view);
+      // The name painted on a colour face is too small to read from the opening camera, so Names
+      // adds the labels on either face.
+      view.name.userData.wanted = inFocus && (showNames || primary || hovered === view);
     });
 
     cableViews.forEach(function (view) {
