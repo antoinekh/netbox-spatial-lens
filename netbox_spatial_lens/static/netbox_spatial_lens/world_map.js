@@ -54,6 +54,8 @@ function setupWorld(mapEl, config, { finder, exporter }) {
     if (a && z) lines.set(String(link.id), { link, a, z });
   });
 
+  // The globe once the estate is on it, and null until then or after a failure: painting a source that has
+  // not finished loading leaves it stuck.
   /** @type {import('maplibre-gl').Map | null} */
   let map = null;
 
@@ -83,13 +85,11 @@ function setupWorld(mapEl, config, { finder, exporter }) {
   const totalSites = config.nodes.filter((node) => node.kind === 'site').length;
   const PROVIDER_BAND = 'lens:provider';
 
-  let mapReady = false;
-
   /* Move the camera to the points the picked bands leave on the map, or to the whole estate when
      no band is picked, so narrowing to four sites shows the four and not the ocean between them. */
   /** @param {{ animate: boolean }} options */
   function fitToBands({ animate }) {
-    if (!mapReady || !map) return;
+    if (!map) return;
     const kept = config.nodes.filter(inBand);
     const nodes = kept.length ? kept : config.nodes;
     const box = nodes.reduce(
@@ -705,7 +705,21 @@ function setupWorld(mapEl, config, { finder, exporter }) {
       zoom: 2,
       attributionControl: config.tileUrl ? { compact: true } : false,
     });
+    try {
+      await drawEstate(globe);
+    } catch (error) {
+      globe.remove();
+      throw error;
+    }
     map = globe;
+    exporter.register(mapEl, () => captureMap(globe));
+    fitToBands({ animate: false });
+    message.hidden = true;
+    apply();
+  }
+
+  /** @param {import('maplibre-gl').Map} globe */
+  async function drawEstate(globe) {
     globe.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
 
     // A tile that 404s is not fatal, so errors are reported rather than thrown.
@@ -753,12 +767,6 @@ function setupWorld(mapEl, config, { finder, exporter }) {
       globe.on('idle', settle);
       settle();
     });
-
-    mapReady = true;
-    exporter.register(mapEl, () => captureMap(globe));
-    fitToBands({ animate: false });
-    message.hidden = true;
-    apply();
   }
 
   /* The map as a canvas. Read inside the frame that draws it: the map keeps no copy of a frame
