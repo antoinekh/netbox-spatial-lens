@@ -1,6 +1,7 @@
 {
   "name": "netbox-spatial-lens-dev",
   "private": true,
+  "type": "module",
   "description": "Development checks for the plugin's scripts. Nothing here ships: the scripts are served as they are.",
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
