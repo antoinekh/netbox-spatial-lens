@@ -1,10 +1,5 @@
-/*
- * Many small pictures drawn into a few textures, an atlas.
- *
- * A room of devices has hundreds of name faces. A texture each is hundreds of megabytes for the
- * GPU, and the first frame waits seconds for them; side by side in a page they are one upload,
- * and a face is a rectangle of that page.
- */
+// Many small pictures drawn side by side in a few textures, because a texture for each name face of a
+// room costs the GPU hundreds of megabytes and the first frame seconds.
 
 /**
  * A place in an atlas, in pixels from the top left of its page.

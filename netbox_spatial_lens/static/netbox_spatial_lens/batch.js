@@ -1,10 +1,5 @@
-/*
- * Many meshes drawn as one.
- *
- * A draw call costs the same for twelve triangles as for twelve thousand, so a room of small
- * objects is drawn fastest as one index with a group per material. Picking still needs the object
- * a hit triangle came from, which this keeps beside the index.
- */
+// Many meshes drawn as one index with a group per material, because a draw call costs the same for
+// twelve triangles as for twelve thousand.
 
 /**
  * Joins pieces of index into one, grouped by material in the order the materials first come.
