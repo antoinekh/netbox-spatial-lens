@@ -27,6 +27,7 @@
 
 - **Rack view and floor:** another colouring picked from the toolbar keeps the Colour face, the 2D view, the names, the find box, the ticked rows and the picked cable bands, in a new tab too. ([#10](https://github.com/antoinekh/netbox-spatial-lens/pull/10) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Floor and rack view:** another colouring, a reload or a copied link keeps the 3D camera and the zoom of the 2D plan. ([#14](https://github.com/antoinekh/netbox-spatial-lens/pull/14) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **World map:** another site or circuit colouring keeps the ticked rows and the bands of the other legend.
 
 ## v0.7.0 (2026-11-30)
 

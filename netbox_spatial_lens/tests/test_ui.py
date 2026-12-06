@@ -4,7 +4,7 @@ The floor's rack table and zoom, the list filters, and the pages carrying less t
 
 import re
 
-from dcim.models import Location
+from dcim.models import Location, Site
 from django.urls import reverse
 
 from netbox_spatial_lens.colouring import Level, registry
@@ -244,3 +244,27 @@ class ColouringSwitchKeepsStateTest(ViewTestCase):
         self.assertNotIn('data-lens-drop-bands', others[0])
         for link in links:
             self.assertIn('data-lens-keep-state', link)
+
+    def test_a_world_colouring_drops_only_the_bands_of_the_legend_it_recolours(self):
+        from circuits.models import Circuit, CircuitTermination, CircuitType, Provider
+
+        self.site.latitude, self.site.longitude = 51.5, -0.1
+        self.site.save()
+        other = Site.objects.create(name='Far', slug='far', latitude=48.9, longitude=2.3)
+        circuit = Circuit.objects.create(
+            cid='CID-1',
+            provider=Provider.objects.create(name='Level 3', slug='level-3'),
+            type=CircuitType.objects.create(name='Transit', slug='transit'),
+            status='active',
+        )
+        CircuitTermination.objects.create(circuit=circuit, term_side='A', termination=self.site)
+        CircuitTermination.objects.create(circuit=circuit, term_side='Z', termination=other)
+        html = self.client.get(reverse('plugins:netbox_spatial_lens:world')).content.decode()
+        for legend in ('sites', 'circuits'):
+            with self.subTest(legend=legend):
+                group = re.search(rf'aria-labelledby="lens-colour-{legend}">(.*?)</div>', html, re.S)
+                links = re.findall(r'<a [^>]*>', group.group(1))
+                self.assertTrue(links)
+                for link in links:
+                    self.assertIn('data-lens-keep-state', link)
+                    self.assertIn(f'data-lens-drop-bands="{legend}"', link)
