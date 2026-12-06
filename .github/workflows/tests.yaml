@@ -149,9 +149,9 @@ jobs:
 
       - name: Install Playwright and Chromium
         if: matrix.browser
-        # The same version as PLAYWRIGHT in the Makefile and the dev stack's browser service.
+        # The version the Makefile pins for the dev stack's browser too.
         run: |
-          uv pip install --system playwright==1.65.2
+          uv pip install --system "playwright==$(make -s -C netbox-spatial-lens playwright-version)"
           playwright install --with-deps chromium
 
       - name: Configure NetBox

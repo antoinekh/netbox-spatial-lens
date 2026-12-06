@@ -62,12 +62,11 @@ services:
     # browser over Playwright's protocol, so the netbox image needs no browser of its own. It
     # shares the netbox container's network, so each reaches the other at localhost: an origin
     # Chromium trusts and that no proxy given to the containers intercepts. The profile keeps it
-    # out of `make up`; the image and the server must be the same Playwright version as the
-    # Python client the Makefile installs.
-    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    # out of `make up`; the image and the server are the Playwright version the Makefile pins.
+    image: mcr.microsoft.com/playwright:v${PLAYWRIGHT:?run the stack through make}-noble
     profiles: [browser]
     network_mode: service:netbox
     init: true
     user: pwuser
     working_dir: /home/pwuser
-    command: ["npx", "-y", "playwright@1.65.2", "run-server", "--port", "3000", "--host", "0.0.0.0"]
+    command: ["npx", "-y", "playwright@${PLAYWRIGHT:?run the stack through make}", "run-server", "--port", "3000", "--host", "0.0.0.0"]

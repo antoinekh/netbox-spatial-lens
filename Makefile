@@ -10,14 +10,14 @@ DEMO_SQL        := ../netbox-demo-data/sql/netbox-demo-v4.7.sql
 BRANCHING       ?= false
 # Start the stack with the colourings from docs/extending.md registered: `make up EXAMPLES=true`.
 EXAMPLES        ?= false
-RUN := cd $(NETBOX_DOCKER) && NETBOX_BRANCHING=$(BRANCHING) LENS_EXAMPLES=$(EXAMPLES) docker compose -p $(COMPOSE_PROJECT) -f docker-compose.yml -f ../netbox-spatial-lens/dev/docker-compose.yml
+# The one place of the Playwright version: the Python client, the `browser` service's server and CI read it here.
+PLAYWRIGHT := 1.65.2
+RUN := cd $(NETBOX_DOCKER) && NETBOX_BRANCHING=$(BRANCHING) LENS_EXAMPLES=$(EXAMPLES) PLAYWRIGHT=$(PLAYWRIGHT) docker compose -p $(COMPOSE_PROJECT) -f docker-compose.yml -f ../netbox-spatial-lens/dev/docker-compose.yml
 EXEC := $(RUN) exec -T netbox /opt/netbox/venv/bin/python /opt/netbox/netbox/manage.py
 # Pinned so a new release cannot fail an unrelated pull request; CI runs `make lint`. Override
 # with RUFF=ruff if you have it installed.
 RUFF    ?= uvx ruff@0.17.6
 # The checks for the scripts are development tools only: `npm ci` installs them, pinned by the lockfile.
-# The Python Playwright client for the browser tests: the same version as the `browser` service's server.
-PLAYWRIGHT := 1.65.2
 NODE_BIN := node_modules/.bin
 # The schemas of the JSON the pages hand the scripts; common.json only holds shapes the others share.
 CONTRACTS := netbox_spatial_lens/contracts
@@ -91,6 +91,10 @@ examples:  ## Fill in the custom fields the extending examples colour by (needs 
 .PHONY: test
 test:  ## Run the plugin test suite inside the container, without the browser tests
 	$(EXEC) test netbox_spatial_lens --keepdb -v 2 --exclude-tag browser
+
+.PHONY: playwright-version
+playwright-version:  ## Print the Playwright version the browser tests use
+	@echo $(PLAYWRIGHT)
 
 .PHONY: test-browser
 test-browser:  ## Run the browser tests in Chromium (starts the browser service, installs the Playwright client)
