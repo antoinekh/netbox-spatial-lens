@@ -12,7 +12,7 @@
 
 import { buildAtlas } from 'lens/atlas';
 import { groupByMaterial } from 'lens/batch';
-import { CABINET_FINISH, PICK_LAYER, textOn } from 'lens/stage3d';
+import { BOX_SIDE, boxIndices, boxSideOf, CABINET_FINISH, PICK_LAYER, textOn } from 'lens/stage3d';
 
 /** @typedef {import('lens/stage3d').Stage} Stage */
 /** @typedef {import('contracts/floor_devices').SceneDevice} SceneDevice */
@@ -173,6 +173,9 @@ function nameTexture(stage, text, colour, width, height) {
   return stage.finishTexture(new stage.THREE.CanvasTexture(canvas));
 }
 
+// The four sides of a device's chassis, one material, and its front and its back, which wear its faces.
+const CHASSIS_SIDES = [BOX_SIDE.PLUS_X, BOX_SIDE.MINUS_X, BOX_SIDE.PLUS_Y, BOX_SIDE.MINUS_Y];
+
 /* A device's box, shared by every device of the same size on a stage. Three groups rather than
    BoxGeometry's six: the four sides of the chassis are one material, and six groups made each
    device six draw calls, twelve with its shadow. */
@@ -191,8 +194,9 @@ function deviceBox(stage, w, h, d) {
   const boxes = /** @type {Map<string, import('three').BoxGeometry>} */ (deviceBoxes.get(stage));
   const key = `${w} ${h} ${d}`;
   if (!boxes.has(key)) {
-    // BoxGeometry's groups run +x, -x, +y, -y, +z, -z, six indices each.
     const geometry = new stage.THREE.BoxGeometry(w, h, d);
+    const index = /** @type {import('three').BufferAttribute} */ (geometry.index).array;
+    geometry.setIndex([...boxIndices(index, CHASSIS_SIDES), ...boxIndices(index, [BOX_SIDE.PLUS_Z, BOX_SIDE.MINUS_Z])]);
     geometry.clearGroups();
     geometry.addGroup(0, 24, 0);
     geometry.addGroup(24, 6, 1);
@@ -416,14 +420,12 @@ export function drawDeviceBatch(stage, parent, devices, faceOf, { body }) {
     for (let vertex = 0; vertex < position.count; vertex++) {
       positions.push(position.getX(vertex) + x, position.getY(vertex) + y, position.getZ(vertex) + z);
       normals.push(normal.getX(vertex), normal.getY(vertex), normal.getZ(vertex));
-      // BoxGeometry's vertices run four a side, +x, -x, +y, -y, +z, -z.
       let rect = WHOLE;
-      if (vertex >= 20) rect = minusZ.uv;
-      else if (vertex >= 16) rect = plusZ.uv;
+      if (boxSideOf(vertex) === BOX_SIDE.MINUS_Z) rect = minusZ.uv;
+      else if (boxSideOf(vertex) === BOX_SIDE.PLUS_Z) rect = plusZ.uv;
       const [u0, v0, u1, v1] = rect;
       uvs.push(u0 + uv.getX(vertex) * (u1 - u0), v0 + uv.getY(vertex) * (v1 - v0));
     }
-    // The box's index runs the four chassis sides, then +z, then -z.
     const index = Array.from(box.index.array, (at) => at + base);
     pieces.push(
       { owner, material: body, indices: index.slice(0, 24) },

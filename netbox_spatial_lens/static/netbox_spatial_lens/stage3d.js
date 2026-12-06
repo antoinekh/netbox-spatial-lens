@@ -84,6 +84,31 @@ const CLICK_TOLERANCE = 5;
 // not draw it, so a drawing can add fat invisible meshes to make thin things easy to hit.
 export const PICK_LAYER = 1;
 
+// The sides of a Three.js BoxGeometry in the order it lays out its vertices, four a side, and its index, six a
+// side; `tests/js/box.test.mjs` holds the release the plugin loads to it.
+export const BOX_SIDE = Object.freeze({ PLUS_X: 0, MINUS_X: 1, PLUS_Y: 2, MINUS_Y: 3, PLUS_Z: 4, MINUS_Z: 5 });
+/** @typedef {typeof BOX_SIDE[keyof typeof BOX_SIDE]} BoxSide */
+const BOX_VERTICES_A_SIDE = 4;
+const BOX_INDICES_A_SIDE = 6;
+
+/**
+ * The index of the box `sides`, in the order given.
+ * @param {ArrayLike<number>} index A BoxGeometry's own index.
+ * @param {BoxSide[]} sides
+ * @returns {number[]}
+ */
+export function boxIndices(index, sides) {
+  return sides.flatMap((side) => Array.from(index).slice(side * BOX_INDICES_A_SIDE, (side + 1) * BOX_INDICES_A_SIDE));
+}
+
+/**
+ * @param {number} vertex A vertex of a BoxGeometry.
+ * @returns {BoxSide}
+ */
+export function boxSideOf(vertex) {
+  return /** @type {BoxSide} */ (Math.floor(vertex / BOX_VERTICES_A_SIDE));
+}
+
 /* The finish of a cabinet, shared by every drawing of one so a rack looks the same in the room as
  * it does when you look inside it. A mid graphite, and only half metallic: the environment the
  * stage lights with is dim, and a fully metallic surface reflects that dimness back as black

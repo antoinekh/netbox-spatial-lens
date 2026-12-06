@@ -18,7 +18,7 @@
 import { chassisMaterial, drawCabinet, drawDeviceBatch, roomFaces } from 'lens/cabinet3d';
 import { EVENTS } from 'lens/core';
 import { CABLE, cardLines, DEVICE, RACK } from 'lens/kinds';
-import { CABINET_FINISH, follow, isDark, openStage, PICK_LAYER } from 'lens/stage3d';
+import { BOX_SIDE, boxIndices, CABINET_FINISH, follow, isDark, openStage, PICK_LAYER } from 'lens/stage3d';
 
 /**
  * What the floor page hands its 3D room.
@@ -227,10 +227,18 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     const body = new THREE.MeshStandardMaterial(CABINET_FINISH.frame);
     const roof = new THREE.MeshStandardMaterial({ color: colour, metalness: 0.1, roughness: 0.6 });
     const box = new THREE.BoxGeometry(w, h, d);
-    // BoxGeometry's groups run +x, -x, +y, -y, +z, -z, six indices each: the roof (+y) moves last,
-    // so the cabinet is two draws, one a material.
-    const sides = Array.from(/** @type {import('three').BufferAttribute} */ (box.index).array);
-    box.setIndex([...sides.slice(0, 12), ...sides.slice(18), ...sides.slice(12, 18)]);
+    // The roof last, so the cabinet is two draws, one a material.
+    const index = /** @type {import('three').BufferAttribute} */ (box.index).array;
+    box.setIndex(
+      boxIndices(index, [
+        BOX_SIDE.PLUS_X,
+        BOX_SIDE.MINUS_X,
+        BOX_SIDE.MINUS_Y,
+        BOX_SIDE.PLUS_Z,
+        BOX_SIDE.MINUS_Z,
+        BOX_SIDE.PLUS_Y,
+      ])
+    );
     box.clearGroups();
     box.addGroup(0, 30, 0);
     box.addGroup(30, 6, 1);
