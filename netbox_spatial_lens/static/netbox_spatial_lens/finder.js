@@ -16,6 +16,10 @@
  * `lens:finder` instead, which carries the same decision.
  */
 import { EVENTS } from 'lens/core';
+import { FILTERED } from 'lens/legend';
+
+// The class on what a finder leaves out; this module is its only writer, and others import it to read it.
+export const UNFOCUSED = 'is-unfocused';
 
 /**
  * @typedef {object} Finders
@@ -59,7 +63,7 @@ export function setupFinders(state) {
     }
     if (excluded) groups.add(group);
     else groups.delete(group);
-    node.classList.toggle('is-unfocused', groups.size > 0);
+    node.classList.toggle(UNFOCUSED, groups.size > 0);
   }
 
   /** @param {Element} finder */
@@ -106,7 +110,7 @@ export function setupFinders(state) {
     const chosen = picked.get(finder.dataset.lensFinder);
     const rows = [...rowsOf(finder)];
     const total = rows.length;
-    const offered = rows.filter((row) => !row.classList.contains('is-filtered')).length;
+    const offered = rows.filter((row) => !row.classList.contains(FILTERED)).length;
     // The button says how far the drawing is narrowed while its panel is shut: "2/28" once two
     // rows are ticked, and the plain total when none is.
     const count = finder.querySelector('[data-lens-finder-count]');

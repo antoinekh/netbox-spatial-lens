@@ -15,7 +15,8 @@
   ],
   "export": [],
   "finder": [
-    "core"
+    "core",
+    "legend"
   ],
   "floor": [
     "page",
@@ -56,8 +57,10 @@
   "plan": [
     "cards",
     "core",
+    "finder",
     "floor3d",
     "kinds",
+    "legend",
     "zoom"
   ],
   "rack": [

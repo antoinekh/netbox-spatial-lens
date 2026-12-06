@@ -27,6 +27,9 @@
  */
 import { EVENTS } from 'lens/core';
 
+// The class on what a band left unpicked recedes; this module is its only writer, and others import it to read it.
+export const FILTERED = 'is-filtered';
+
 /**
  * @typedef {object} Legends
  * @property {(group: string) => string[]} bands The bands picked in `group`.
@@ -69,7 +72,7 @@ export function setupLegends(state) {
     // `~=`: an element can belong to several groups, such as a rack in the legend's `racks` and
     // in the Tags finder's `rack-tags`.
     document.querySelectorAll(`[data-lens-filterable~="${group}"]`).forEach(function (node) {
-      node.classList.toggle('is-filtered', bands.size > 0 && !bands.has(node.dataset.band));
+      node.classList.toggle(FILTERED, bands.size > 0 && !bands.has(node.dataset.band));
     });
 
     buttonsOf(group).forEach(function (button) {

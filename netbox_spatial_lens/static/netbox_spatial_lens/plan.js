@@ -16,9 +16,14 @@
 
 import { cardHtml } from 'lens/cards';
 import { EVENTS, readConfig } from 'lens/core';
+import { UNFOCUSED } from 'lens/finder';
 import { startFloor3d } from 'lens/floor3d';
 import { ANY_KIND, itemsIn } from 'lens/kinds';
+import { FILTERED } from 'lens/legend';
 import { makePlansZoomable } from 'lens/zoom';
+
+// The class on what the find box leaves out; the plan is its only writer.
+const SEARCHED_OUT = 'is-searched-out';
 
 /**
  * @typedef {object} FloorPlan
@@ -70,7 +75,7 @@ function setupFloorPlan(state) {
   function applySearch() {
     svg.classList.toggle('lens-floor--filtering', Boolean(term));
     findable([...drawn, ...listed]).forEach(function ({ element, findBy }) {
-      element.classList.toggle('is-searched-out', !matches(findBy));
+      element.classList.toggle(SEARCHED_OUT, !matches(findBy));
     });
     state.set('find', term ? [term] : []);
     searchHandlers.forEach((handler) => handler(term));
@@ -80,7 +85,7 @@ function setupFloorPlan(state) {
   // What survives all three narrowings: the legend band, the find box and the Tags finder.
   /** @param {Element} node */
   function receded(node) {
-    return ['is-filtered', 'is-searched-out', 'is-unfocused'].some((name) => node.classList.contains(name));
+    return [FILTERED, SEARCHED_OUT, UNFOCUSED].some((name) => node.classList.contains(name));
   }
 
   /** @param {Element[]} nodes */
