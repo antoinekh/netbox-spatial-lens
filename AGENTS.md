@@ -28,7 +28,7 @@ netbox-spatial-lens is a NetBox plugin that draws the estate at three focal leng
 - A value that may be null or undefined is checked, never cast to its type: an element or a data attribute the template always writes is read with `requiredElement`, `requiredData` or `requiredNumber` from `core.js`, which throw an error that names what is missing, and a part that a page may lack is found by its caller and passed in.
 - Modules talk through what the entry hands on (a part's methods, such as `plan.onSearch`), the typed `lens:filter` and `lens:finder` events (`types/globals.d.ts`), and classes. A class that one module writes and another reads is a named constant its one writer exports (`FILTERED` in `legend.js`, `UNFOCUSED` in `finder.js`); never spell it twice.
 - A drawn object is a kind in `kinds.js`: the template marks its element with `data-lens-kind`, and the plan, the editor, the zoom and the 3D room find it, match it and build its hover card through its kind. A kind has one typed item: the plan reads it from the element, a 3D drawing makes it with the kind's adapter from its scene, and a card is never built from anything else.
-- In 3D, many small objects are one mesh grouped by material (`batch.js`) and many small pictures one texture (`atlas.js`). `test_browser_budgets.py` holds the shader programs, the texels and the draw calls; a change that needs more raises the budget in the same pull request and says why.
+- In 3D, many small objects are one mesh grouped by material (`batch.js`) and many small pictures one texture (`atlas.js`). A side of a box is named with `BOX_SIDE` (`stage3d.js`), never by its index, and `tests/js/box.test.mjs` holds those names to Three.js's `BoxGeometry`. `test_browser_budgets.py` holds the shader programs, the texels and the draw calls; a change that needs more raises the budget in the same pull request and says why.
 
 ## Explicit state
 
@@ -44,6 +44,8 @@ Every field, flag or variable that moves through states is a state machine, in P
 ## Tests
 
 Write the test first and see it fail: a test earns its place by going red without the change. `make test` runs the suite in the dev stack, and `make lint` runs ruff as CI does. Check a visual change in a browser too, and say in the pull request what you looked at.
+
+A change to the scripts passes, as CI does: `make js-lint`, `make js-types`, `make js-contracts-check`, `make js-modules-check`, `make test-js` and `make test-browser`. Run `npm ci` first: the browser tests serve Three.js and MapLibre from `node_modules`, at the releases the default `three_base`, `map_js` and `map_css` load, and `tests/test_pins.py` fails when the two differ, so a change of one of those defaults changes `package.json` in the same pull request.
 
 ## Pull requests
 
