@@ -10,7 +10,7 @@ from django.urls import reverse
 from netbox_spatial_lens.colouring import Level, registry
 from netbox_spatial_lens.filtersets import FloorFilterSet, RackPlacementFilterSet
 from netbox_spatial_lens.layout import build_layout, rack_rows
-from netbox_spatial_lens.models import Floor, RackPlacement
+from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement
 from netbox_spatial_lens.tables import FloorTable
 from netbox_spatial_lens.tests.base import make_device, make_floor, make_rack, place
 from netbox_spatial_lens.tests.test_views import ViewTestCase
@@ -268,3 +268,30 @@ class ColouringSwitchKeepsStateTest(ViewTestCase):
                 for link in links:
                     self.assertIn('data-lens-keep-state', link)
                     self.assertIn(f'data-lens-drop-bands="{legend}"', link)
+
+
+class FieldNameTest(ViewTestCase):
+    """
+    A field with neither an id nor a name cannot be autofilled, and Chrome reports it in the console.
+    """
+
+    FIELD = re.compile(r'<(?:input|select|textarea)\b[^>]*>')
+
+    def test_every_field_of_a_drawing_has_an_id_or_a_name(self):
+        floor = make_floor(self.site)
+        rack = make_rack(self.site)
+        place(floor, rack)
+        FloorLayer.objects.create(
+            floor=floor, name='Plan', external_url='https://example.invalid/plan.png', width=1000, height=800
+        )
+        pages = (
+            floor.get_absolute_url(),
+            reverse('plugins:netbox_spatial_lens:floor_layout', args=[floor.pk]),
+            reverse('dcim:rack_lens', args=[rack.pk]),
+            reverse('plugins:netbox_spatial_lens:world'),
+        )
+        fields = [(url, field) for url in pages for field in self.FIELD.findall(self.client.get(url).content.decode())]
+        self.assertTrue(any('data-lens-finder-search' in field for _, field in fields))
+        self.assertTrue(any('data-lens-layer-opacity' in field for _, field in fields))
+        unnamed = [(url, field) for url, field in fields if not re.search(r'\s(?:id|name)="', field)]
+        self.assertEqual(unnamed, [])

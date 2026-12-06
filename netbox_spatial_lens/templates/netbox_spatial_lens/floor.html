@@ -70,7 +70,7 @@ page's title, so it is not said again here.
             {% include 'netbox_spatial_lens/inc/field_finders.html' %}
             <label class="lens-find">
               <i class="mdi mdi-magnify" aria-hidden="true"></i>
-              <input type="search" data-lens-find placeholder="Name or asset tag" aria-label="Find a rack or asset tag"
+              <input type="search" name="find" data-lens-find placeholder="Name or asset tag" aria-label="Find a rack or asset tag"
                      autocomplete="off" spellcheck="false">
             </label>
             {% include 'netbox_spatial_lens/inc/export.html' with site=object.effective_site name=object.name colouring=colouring.label %}
