@@ -1,5 +1,6 @@
 /*
- * The column beside the rack drawing, and the find box above it.
+ * The column beside the rack drawing, and the find box above it. `startRack` starts the rack page:
+ * this column first, then the drawing, which loads Three.js only once it draws.
  *
  * The drawing (`rack3d.js`) owns the scene and the selection; this owns what a selection shows
  * beside it: the port allocation narrowed to one device, that device's cabling, the reservation
