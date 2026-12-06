@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FloorDevices",
+  "description": "The answer of the API floors/<id>/devices/, read by the floor's Devices view; built in floor_scene.build_floor_devices.",
+  "type": "object",
+  "properties": {
+    "racks": {
+      "type": "array",
+      "items": {
+        "title": "FloorDevicesRack",
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "cabinet": { "$ref": "common.json#/$defs/cabinetFrame" },
+          "devices": { "type": "array", "items": { "$ref": "common.json#/$defs/sceneDevice" } }
+        },
+        "required": ["id", "cabinet", "devices"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["racks"],
+  "additionalProperties": false
+}

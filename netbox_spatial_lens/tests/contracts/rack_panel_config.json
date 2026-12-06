@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RackPanelConfig",
+  "description": "What the rack page gives the panel beside the rack (#lens-rack-config), written in rack.html.",
+  "type": "object",
+  "properties": {
+    "traceUrl": {
+      "description": "The trace URL for termination type APP.MODEL and id 0; the panel substitutes both.",
+      "type": "string"
+    }
+  },
+  "required": ["traceUrl"],
+  "additionalProperties": false
+}

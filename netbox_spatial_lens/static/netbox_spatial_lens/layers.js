@@ -6,14 +6,18 @@
  * resize it, or click two points a known distance apart to set its scale. Changes join the
  * editor's own undo, redo and Save, and are written through the REST API.
  *
- * Loaded after editor.js, which it registers with.
+ * Set up by the editor, which it registers with.
  */
-(function () {
-  'use strict';
 
-  const editor = window.lensEditor;
-  const panel = document.querySelector('[data-lens-layers]');
-  if (!editor || !panel) return;
+import { errorText } from 'lens/core';
+
+/** @typedef {{ x: number, y: number }} Point */
+/** @typedef {{ layers: Map<string, Record<string, string>>, dirty: Set<string> }} LayersSnapshot */
+
+/** @param {import('lens/editor').LayoutEditor} editor */
+export function setupLayers(editor) {
+  const panel = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-layers]'));
+  if (!panel) return;
 
   const svg = editor.svg;
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -23,18 +27,28 @@
   // Presses closer together than this, in milliseconds, are one step to undo.
   const RUN = 800;
   const unitCm = parseFloat(panel.dataset.unitCm);
-  const unit = panel.dataset.unit;
 
+  /** @type {Map<string, SVGImageElement>} */
   const images = new Map();
-  svg.querySelectorAll('.lens-layers image[data-layer-id]').forEach((image) => images.set(image.dataset.layerId, image));
+  svg
+    .querySelectorAll('.lens-layers image[data-layer-id]')
+    .forEach((image) => images.set(image.dataset.layerId, /** @type {SVGImageElement} */ (image)));
+  /** @type {Map<string, HTMLElement>} */
   const rows = new Map();
-  panel.querySelectorAll('[data-lens-layer]').forEach((row) => rows.set(row.dataset.lensLayer, row));
+  panel
+    .querySelectorAll('[data-lens-layer]')
+    .forEach((row) => rows.set(row.dataset.lensLayer, /** @type {HTMLElement} */ (row)));
 
+  /** @type {Set<string>} */
   const dirty = new Set();
   // Width over height of each image file, once it is known.
+  /** @type {Map<string, number>} */
   const ratios = new Map();
   // The layer being calibrated, while the editor is in its calibrating mode.
+  /** @type {SVGImageElement | null} */
   let calibrating = null;
+  // A corner pulled about the `anchor` opposite it, or the whole layer moved by its offset from the pointer.
+  /** @type {{ anchor?: Point, sx?: number, sy?: number, offsetX?: number, offsetY?: number, moved: boolean } | null} */
   let drag = null;
   // Setting a scale: click two points a known distance apart, then type the distance.
   const SCALE = Object.freeze({ OFF: 'off', FIRST: 'first', SECOND: 'second', DISTANCE: 'distance' });
@@ -44,18 +58,39 @@
     [SCALE.SECOND]: 'Click the second point',
     [SCALE.DISTANCE]: '',
   });
+  /** @type {typeof SCALE[keyof typeof SCALE]} */
   let scaleStep = SCALE.OFF;
+  /** @type {Point[]} */
   let scalePoints = [];
+  /** @type {{ key: string | null, at: number }} */
   let lastRun = { key: null, at: 0 };
 
+  /**
+   * @param {number} value
+   * @param {number} places
+   */
   const round = (value, places) => Math.round(value * 10 ** places) / 10 ** places;
+  /**
+   * @param {Element} image
+   * @param {string} field
+   */
   const number = (image, field) => parseFloat(image.dataset[field]);
 
+  /**
+   * @param {Element} image
+   * @returns {Point}
+   */
   function centre(image) {
     return { x: number(image, 'x') + number(image, 'width') / 2, y: number(image, 'y') + number(image, 'height') / 2 };
   }
 
   /* Turn a vector by the rotation of a layer, or back with `sign` -1. */
+  /**
+   * @param {Point} vector
+   * @param {number} degrees
+   * @param {1 | -1} sign
+   * @returns {Point}
+   */
   function turn(vector, degrees, sign) {
     const angle = (sign * degrees * Math.PI) / 180;
     return {
@@ -81,14 +116,15 @@
   ].map(function ([sx, sy]) {
     const handle = document.createElementNS(SVG_NS, 'circle');
     handle.setAttribute('class', 'lens-calibration__handle');
-    handle.dataset.sx = sx;
-    handle.dataset.sy = sy;
+    handle.dataset.sx = String(sx);
+    handle.dataset.sy = String(sy);
     frame.appendChild(handle);
     return handle;
   });
   const measure = document.createElementNS(SVG_NS, 'g');
   measure.setAttribute('class', 'lens-calibration__measure');
 
+  /** @param {SVGImageElement} image */
   function apply(image) {
     const data = image.dataset;
     ['x', 'y', 'width', 'height', 'opacity'].forEach((field) => image.setAttribute(field, data[field]));
@@ -100,17 +136,25 @@
     if (data.enabled === 'true') image.removeAttribute('display');
     else image.setAttribute('display', 'none');
 
-    const row = rows.get(data.layerId);
+    const row = /** @type {HTMLElement} */ (rows.get(data.layerId));
     row.classList.toggle('is-dirty', dirty.has(data.layerId));
-    row.querySelector('[data-lens-layer-enabled]').checked = data.enabled === 'true';
-    row.querySelector('[data-lens-layer-opacity]').value = data.opacity;
-    const rotationInput = row.querySelector('[data-lens-layer-rotation]');
-    if (document.activeElement !== rotationInput) rotationInput.value = round(rotation, 1);
+    inputOf(row, '[data-lens-layer-enabled]').checked = data.enabled === 'true';
+    inputOf(row, '[data-lens-layer-opacity]').value = data.opacity;
+    const rotationInput = inputOf(row, '[data-lens-layer-rotation]');
+    if (document.activeElement !== rotationInput) rotationInput.value = String(round(rotation, 1));
     if (image === calibrating) drawFrame();
   }
 
   /* The frame is sized in room centimetres, so its lines and handles are scaled to stay the same
      size on screen at any zoom. */
+  /**
+   * @param {Element} row
+   * @param {string} selector
+   */
+  function inputOf(row, selector) {
+    return /** @type {HTMLInputElement} */ (row.querySelector(selector));
+  }
+
   function drawFrame() {
     if (!calibrating) return frame.remove();
     const perPixel = 1 / svg.getScreenCTM().a;
@@ -118,33 +162,33 @@
     const height = number(calibrating, 'height');
     const at = centre(calibrating);
     frame.setAttribute('transform', `translate(${at.x} ${at.y}) rotate(${number(calibrating, 'rotation')})`);
-    outline.setAttribute('x', -width / 2);
-    outline.setAttribute('y', -height / 2);
-    outline.setAttribute('width', width);
-    outline.setAttribute('height', height);
-    outline.style.strokeWidth = 1.5 * perPixel;
+    outline.setAttribute('x', String(-width / 2));
+    outline.setAttribute('y', String(-height / 2));
+    outline.setAttribute('width', String(width));
+    outline.setAttribute('height', String(height));
+    outline.style.strokeWidth = String(1.5 * perPixel);
     handles.forEach(function (handle) {
-      handle.setAttribute('cx', (handle.dataset.sx * width) / 2);
-      handle.setAttribute('cy', (handle.dataset.sy * height) / 2);
-      handle.setAttribute('r', 6 * perPixel);
-      handle.style.strokeWidth = 1.5 * perPixel;
+      handle.setAttribute('cx', String((Number(handle.dataset.sx) * width) / 2));
+      handle.setAttribute('cy', String((Number(handle.dataset.sy) * height) / 2));
+      handle.setAttribute('r', String(6 * perPixel));
+      handle.style.strokeWidth = String(1.5 * perPixel);
     });
 
     measure.replaceChildren();
     scalePoints.forEach(function (point) {
       const dot = document.createElementNS(SVG_NS, 'circle');
-      dot.setAttribute('cx', point.x);
-      dot.setAttribute('cy', point.y);
-      dot.setAttribute('r', 4 * perPixel);
+      dot.setAttribute('cx', String(point.x));
+      dot.setAttribute('cy', String(point.y));
+      dot.setAttribute('r', String(4 * perPixel));
       measure.appendChild(dot);
     });
     if (scalePoints.length === 2) {
       const line = document.createElementNS(SVG_NS, 'line');
-      line.setAttribute('x1', scalePoints[0].x);
-      line.setAttribute('y1', scalePoints[0].y);
-      line.setAttribute('x2', scalePoints[1].x);
-      line.setAttribute('y2', scalePoints[1].y);
-      line.style.strokeWidth = 2 * perPixel;
+      line.setAttribute('x1', String(scalePoints[0].x));
+      line.setAttribute('y1', String(scalePoints[0].y));
+      line.setAttribute('x2', String(scalePoints[1].x));
+      line.setAttribute('y2', String(scalePoints[1].y));
+      line.style.strokeWidth = String(2 * perPixel);
       measure.appendChild(line);
     }
     if (!frame.isConnected) svg.append(frame, measure);
@@ -158,12 +202,14 @@
 
   /* Called before a change. `run` names a change made in small steps, such as a slider being
      pulled or an arrow key held, so the whole run is one step to undo. */
+  /** @param {string} [run] */
   function begin(run) {
     const now = Date.now();
     if (!run || lastRun.key !== run || now - lastRun.at > RUN) editor.checkpoint();
     lastRun = { key: run || null, at: now };
   }
 
+  /** @param {SVGImageElement} image */
   function changed(image) {
     dirty.add(image.dataset.layerId);
     apply(image);
@@ -173,18 +219,25 @@
   /* Resize about `anchor`, a room point that stays where it is, to `width` at the image's own
      proportions. `offset` is where the centre sits from the anchor, in the layer's own axes and
      in units of the new size. */
+  /**
+   * @param {SVGImageElement} image
+   * @param {Point} anchor
+   * @param {number} width
+   * @param {Point} offset
+   */
   function resize(image, anchor, width, offset) {
     const ratio = ratios.get(image.dataset.layerId) || number(image, 'width') / number(image, 'height');
     const height = width / ratio;
     const toCentre = turn({ x: offset.x * width, y: offset.y * height }, number(image, 'rotation'), 1);
-    image.dataset.width = round(width, 1);
-    image.dataset.height = round(height, 1);
-    image.dataset.x = round(anchor.x + toCentre.x - width / 2, 1);
-    image.dataset.y = round(anchor.y + toCentre.y - height / 2, 1);
+    image.dataset.width = String(round(width, 1));
+    image.dataset.height = String(round(height, 1));
+    image.dataset.x = String(round(anchor.x + toCentre.x - width / 2, 1));
+    image.dataset.y = String(round(anchor.y + toCentre.y - height / 2, 1));
   }
 
   /* The proportions of the file itself: a layer created by typing a width and a height is
      seldom at them, and a drawing stretched one way cannot be put to scale. */
+  /** @param {SVGImageElement} image */
   function loadRatio(image) {
     const id = image.dataset.layerId;
     if (ratios.has(id)) return;
@@ -192,7 +245,7 @@
     probe.onload = function () {
       if (probe.naturalWidth && probe.naturalHeight) ratios.set(id, probe.naturalWidth / probe.naturalHeight);
     };
-    probe.src = image.getAttribute('href');
+    probe.src = /** @type {string} */ (image.getAttribute('href'));
   }
 
   /* ----------------------------------------------------------------------
@@ -201,12 +254,14 @@
 
   /* Ask the editor for its calibrating mode, or to leave it; the editor calls `show(null)` back
      through the part's `leave()`. */
+  /** @param {SVGImageElement | null} image */
   function calibrate(image) {
     if (!image) return editor.setMode(editor.MODE.IDLE);
     editor.setMode(editor.MODE.CALIBRATING);
     show(image);
   }
 
+  /** @param {SVGImageElement | null} image */
   function show(image) {
     setScaleStep(SCALE.OFF);
     calibrating = image;
@@ -215,8 +270,8 @@
     rows.forEach(function (row, id) {
       const on = Boolean(image) && id === image.dataset.layerId;
       row.classList.toggle('is-calibrating', on);
-      row.querySelector('[data-lens-layer-tools]').hidden = !on;
-      row.querySelector('[data-lens-layer-scale-form]').hidden = true;
+      /** @type {HTMLElement} */ (row.querySelector('[data-lens-layer-tools]')).hidden = !on;
+      /** @type {HTMLElement} */ (row.querySelector('[data-lens-layer-scale-form]')).hidden = true;
       const button = row.querySelector('[data-lens-layer-calibrate]');
       button.classList.toggle('active', on);
       button.setAttribute('aria-pressed', String(on));
@@ -227,45 +282,49 @@
   }
 
   function scaleForm() {
-    return rows.get(calibrating.dataset.layerId).querySelector('[data-lens-layer-scale-form]');
+    const row = /** @type {HTMLElement} */ (rows.get(/** @type {SVGImageElement} */ (calibrating).dataset.layerId));
+    return /** @type {HTMLFormElement} */ (row.querySelector('[data-lens-layer-scale-form]'));
   }
 
   /* The only writer of `scaleStep`. */
+  /** @param {typeof SCALE[keyof typeof SCALE]} next */
   function setScaleStep(next) {
     scaleStep = next;
     if (next === SCALE.OFF || next === SCALE.FIRST) scalePoints = [];
     if (calibrating) {
       const form = scaleForm();
       form.hidden = next !== SCALE.DISTANCE;
-      if (next === SCALE.DISTANCE) form.querySelector('input').focus();
+      if (next === SCALE.DISTANCE) /** @type {HTMLInputElement} */ (form.querySelector('input')).focus();
     }
     drawFrame();
     editor.refreshControls();
   }
 
+  /** @param {Point} point */
   function addScalePoint(point) {
     scalePoints.push({ x: point.x, y: point.y });
     setScaleStep(scalePoints.length === 1 ? SCALE.SECOND : SCALE.DISTANCE);
   }
 
+  /** @param {number} distance */
   function applyScale(distance) {
     if (scaleStep !== SCALE.DISTANCE) return;
     const [first, second] = scalePoints;
     const drawn = Math.hypot(second.x - first.x, second.y - first.y);
     if (!(distance > 0) || !drawn) return;
     const factor = (distance * unitCm) / drawn;
-    const image = calibrating;
+    const image = /** @type {SVGImageElement} */ (calibrating);
     begin();
     // The first point stays where it is on the room, and the drawing grows or shrinks about it.
     const at = centre(image);
     const width = number(image, 'width') * factor;
     const height = ratios.has(image.dataset.layerId)
-      ? width / ratios.get(image.dataset.layerId)
+      ? width / /** @type {number} */ (ratios.get(image.dataset.layerId))
       : number(image, 'height') * factor;
-    image.dataset.width = round(width, 1);
-    image.dataset.height = round(height, 1);
-    image.dataset.x = round(first.x + (at.x - first.x) * factor - width / 2, 1);
-    image.dataset.y = round(first.y + (at.y - first.y) * factor - height / 2, 1);
+    image.dataset.width = String(round(width, 1));
+    image.dataset.height = String(round(height, 1));
+    image.dataset.x = String(round(first.x + (at.x - first.x) * factor - width / 2, 1));
+    image.dataset.y = String(round(first.y + (at.y - first.y) * factor - height / 2, 1));
     setScaleStep(SCALE.OFF);
     changed(image);
   }
@@ -274,6 +333,7 @@
    * The pointer and the keyboard, while a layer is calibrated
    * ------------------------------------------------------------------- */
 
+  /** @param {PointerEvent} event */
   function claims(event) {
     if (!calibrating || event.button !== 0) return false;
     const point = editor.toRoom(event);
@@ -282,7 +342,7 @@
       addScalePoint(point);
       return true;
     }
-    const handle = event.target.closest('.lens-calibration__handle');
+    const handle = /** @type {Element} */ (event.target).closest('.lens-calibration__handle');
     if (!handle && event.target !== calibrating) return true;
     event.preventDefault();
     const at = centre(calibrating);
@@ -309,19 +369,24 @@
     if (!drag.moved) begin();
     drag.moved = true;
     if (drag.anchor) {
-      const pulled = turn({ x: point.x - drag.anchor.x, y: point.y - drag.anchor.y }, number(calibrating, 'rotation'), -1);
+      const pulled = turn(
+        { x: point.x - drag.anchor.x, y: point.y - drag.anchor.y },
+        number(calibrating, 'rotation'),
+        -1
+      );
       const ratio = number(calibrating, 'width') / number(calibrating, 'height');
       const width = Math.max(Math.abs(pulled.x), Math.abs(pulled.y) * ratio, SMALLEST);
       resize(calibrating, drag.anchor, width, { x: drag.sx / 2, y: drag.sy / 2 });
     } else {
-      calibrating.dataset.x = round(point.x - drag.offsetX, 1);
-      calibrating.dataset.y = round(point.y - drag.offsetY, 1);
+      calibrating.dataset.x = String(round(point.x - drag.offsetX, 1));
+      calibrating.dataset.y = String(round(point.y - drag.offsetY, 1));
     }
     dirty.add(calibrating.dataset.layerId);
     apply(calibrating);
     editor.showPosition();
   });
 
+  /** @param {PointerEvent} event */
   function endDrag(event) {
     if (!drag) return;
     if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
@@ -333,11 +398,13 @@
   svg.addEventListener('pointerup', endDrag);
   svg.addEventListener('pointercancel', endDrag);
 
+  /** @type {Record<string, [number, number]>} */
   const NUDGES = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
   document.addEventListener('keydown', function (event) {
     if (!calibrating) return;
-    const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]');
+    const typing =
+      event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]');
     if (event.key === 'Escape') {
       if (scaleStep !== SCALE.OFF) return setScaleStep(SCALE.OFF);
       return calibrate(null);
@@ -347,8 +414,8 @@
     event.preventDefault();
     begin(`nudge-${calibrating.dataset.layerId}`);
     const step = event.shiftKey ? 1 : editor.grid || 10;
-    calibrating.dataset.x = round(number(calibrating, 'x') + direction[0] * step, 1);
-    calibrating.dataset.y = round(number(calibrating, 'y') + direction[1] * step, 1);
+    calibrating.dataset.x = String(round(number(calibrating, 'x') + direction[0] * step, 1));
+    calibrating.dataset.y = String(round(number(calibrating, 'y') + direction[1] * step, 1));
     changed(calibrating);
   });
 
@@ -357,6 +424,10 @@
    * ------------------------------------------------------------------- */
 
   /* The rows in the order the layers are drawn, and the weights that keep them in it. */
+  /**
+   * @param {Element} row
+   * @param {number} by
+   */
   function reorder(row, by) {
     const order = Array.from(panel.querySelectorAll('[data-lens-layer]'));
     const from = order.indexOf(row);
@@ -377,44 +448,53 @@
   }
 
   function placeInOrder() {
-    const byWeight = (a, b) => number(images.get(a), 'weight') - number(images.get(b), 'weight');
+    /** @param {string} id */
+    const imageOf = (id) => /** @type {SVGImageElement} */ (images.get(id));
+    /**
+     * @param {string} a
+     * @param {string} b
+     */
+    const byWeight = (a, b) => number(imageOf(a), 'weight') - number(imageOf(b), 'weight');
     const ids = Array.from(images.keys()).sort(byWeight);
-    const list = panel.querySelector('[data-lens-layer-list]');
+    const list = /** @type {Element} */ (panel.querySelector('[data-lens-layer-list]'));
     ids.forEach(function (id) {
-      list.appendChild(rows.get(id));
-      images.get(id).parentNode.appendChild(images.get(id));
-      apply(images.get(id));
+      list.appendChild(/** @type {HTMLElement} */ (rows.get(id)));
+      const image = imageOf(id);
+      /** @type {ParentNode} */ (image.parentNode).appendChild(image);
+      apply(image);
     });
   }
 
   panel.addEventListener('click', function (event) {
-    const row = event.target.closest('[data-lens-layer]');
+    const target = /** @type {Element} */ (event.target);
+    const row = target.closest('[data-lens-layer]');
     if (!row || !editor.editable()) return;
     const image = images.get(row.dataset.lensLayer);
-    if (event.target.closest('[data-lens-layer-calibrate]')) return calibrate(image === calibrating ? null : image);
-    if (event.target.closest('[data-lens-layer-up]')) return reorder(row, -1);
-    if (event.target.closest('[data-lens-layer-down]')) return reorder(row, 1);
-    if (event.target.closest('[data-lens-layer-scale]')) return setScaleStep(SCALE.FIRST);
+    if (target.closest('[data-lens-layer-calibrate]')) return calibrate(image === calibrating ? null : image);
+    if (target.closest('[data-lens-layer-up]')) return reorder(row, -1);
+    if (target.closest('[data-lens-layer-down]')) return reorder(row, 1);
+    if (target.closest('[data-lens-layer-scale]')) return setScaleStep(SCALE.FIRST);
   });
 
   panel.addEventListener('input', function (event) {
-    const row = event.target.closest('[data-lens-layer]');
+    const control = /** @type {HTMLInputElement} */ (event.target);
+    const row = control.closest('[data-lens-layer]');
     if (!row) return;
     const image = images.get(row.dataset.lensLayer);
     // While the layout is written, the control goes back to the value the layer holds.
     if (!editor.editable()) return apply(image);
-    if (event.target.matches('[data-lens-layer-enabled]')) {
+    if (control.matches('[data-lens-layer-enabled]')) {
       begin();
-      image.dataset.enabled = String(event.target.checked);
-    } else if (event.target.matches('[data-lens-layer-opacity]')) {
+      image.dataset.enabled = String(control.checked);
+    } else if (control.matches('[data-lens-layer-opacity]')) {
       begin(`opacity-${row.dataset.lensLayer}`);
-      image.dataset.opacity = event.target.value;
-    } else if (event.target.matches('[data-lens-layer-rotation]')) {
-      const degrees = parseFloat(event.target.value);
+      image.dataset.opacity = control.value;
+    } else if (control.matches('[data-lens-layer-rotation]')) {
+      const degrees = parseFloat(control.value);
       if (Number.isNaN(degrees)) return;
       begin(`rotation-${row.dataset.lensLayer}`);
       // Kept in [0, 360) because the model validates that range.
-      image.dataset.rotation = round(((degrees % 360) + 360) % 360, 1) % 360;
+      image.dataset.rotation = String(round(((degrees % 360) + 360) % 360, 1) % 360);
     } else {
       return;
     }
@@ -422,11 +502,11 @@
   });
 
   panel.addEventListener('submit', function (event) {
-    const form = event.target.closest('[data-lens-layer-scale-form]');
+    const form = /** @type {Element} */ (event.target).closest('[data-lens-layer-scale-form]');
     if (!form) return;
     event.preventDefault();
     if (!editor.editable()) return;
-    applyScale(parseFloat(form.querySelector('input').value));
+    applyScale(parseFloat(/** @type {HTMLInputElement} */ (form.querySelector('input')).value));
   });
 
   /* ----------------------------------------------------------------------
@@ -434,7 +514,9 @@
    * ------------------------------------------------------------------- */
 
   editor.addPart({
+    /** @returns {LayersSnapshot} */
     snapshot: function () {
+      /** @type {LayersSnapshot['layers']} */
       const state = new Map();
       images.forEach(function (image, id) {
         state.set(id, Object.fromEntries(FIELDS.map((field) => [field, image.dataset[field]])));
@@ -442,6 +524,7 @@
       return { layers: state, dirty: new Set(dirty) };
     },
 
+    /** @param {LayersSnapshot} state */
     restore: function (state) {
       dirty.clear();
       state.dirty.forEach((id) => dirty.add(id));
@@ -478,7 +561,7 @@
           dirty.delete(id);
           rows.get(id).classList.remove('is-dirty');
         } catch (error) {
-          failures.push(`layer ${image.dataset.name}: ${error.message}`);
+          failures.push(`layer ${image.dataset.name}: ${errorText(error)}`);
         }
       }
     },
@@ -489,4 +572,4 @@
     const newest = String(Math.max(...Array.from(images.keys()).map(Number)));
     calibrate(images.get(newest));
   }
-})();
+}

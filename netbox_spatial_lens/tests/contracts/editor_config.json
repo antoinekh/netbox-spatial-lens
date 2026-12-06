@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EditorConfig",
+  "description": "What the layout editor page gives the editor (#lens-editor-config), written in floor_layout.html.",
+  "type": "object",
+  "properties": {
+    "floorId": { "type": "integer" },
+    "placementsUrl": { "type": "string" },
+    "gridSize": { "type": "number" },
+    "canAdd": { "type": "boolean" },
+    "canDelete": { "type": "boolean" }
+  },
+  "required": ["floorId", "placementsUrl", "gridSize", "canAdd", "canDelete"],
+  "additionalProperties": false
+}

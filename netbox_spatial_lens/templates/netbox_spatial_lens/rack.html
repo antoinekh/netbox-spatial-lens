@@ -3,14 +3,12 @@
 
 {% block head %}
   {{ block.super }}
-  {% include 'netbox_spatial_lens/inc/full_page_load.html' %}
   <link rel="stylesheet" href="{% lens_static 'netbox_spatial_lens/lens.css' %}">
   {% include 'netbox_spatial_lens/inc/palette.html' %}
   {% comment %}
-  In the head, before any module script: a browser resolves bare specifiers such as `three`
-  only through an import map it has read before the first module loads.
+  In the head, so the modules download while the rest of the page does; they run once it is parsed.
   {% endcomment %}
-  {% lens_import_map three_imports %}
+  {% lens_scripts 'rack' %}
 {% endblock %}
 
 {% block content %}
@@ -282,10 +280,4 @@
   {"traceUrl": "{% url 'plugins:netbox_spatial_lens:trace' termination_type='APP.MODEL' termination_id=0 %}"}
 </script>
 {{ rack3d_config|json_script:"lens-rack3d-config" }}
-<script src="{% lens_static 'netbox_spatial_lens/state.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/legend.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/finder.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/export.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/rack_panel.js' %}" defer></script>
-<script type="module" src="{% lens_static 'netbox_spatial_lens/rack3d.js' %}"></script>
 {% endblock %}

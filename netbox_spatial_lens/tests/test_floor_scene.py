@@ -193,7 +193,7 @@ class FloorPageTest(ViewTestCase):
         empty = make_floor(self.site, name='Empty')
         response = self.client.get(empty.get_absolute_url())
         self.assertNotContains(response, 'data-lens-3d')
-        self.assertNotContains(response, 'floor3d.js')
+        self.assertNotContains(response, 'lens-floor3d-config')
 
 
 class FloorSceneVisibilityTest(ViewTestCase):

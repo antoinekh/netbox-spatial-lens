@@ -15,6 +15,14 @@ EXEC := $(RUN) exec -T netbox /opt/netbox/venv/bin/python /opt/netbox/netbox/man
 # Pinned so a new release cannot fail an unrelated pull request; CI runs `make lint`. Override
 # with RUFF=ruff if you have it installed.
 RUFF    ?= uvx ruff@0.17.6
+# The checks for the scripts are development tools only: `npm ci` installs them, pinned by the lockfile.
+# The Python Playwright client for the browser tests: the same version as the `browser` service's server.
+PLAYWRIGHT := 1.65.2
+NODE_BIN := node_modules/.bin
+# The schemas of the JSON the pages hand the scripts; common.json only holds shapes the others share.
+CONTRACTS := netbox_spatial_lens/tests/contracts
+SCHEMAS = $(filter-out %/common.json,$(wildcard $(CONTRACTS)/*.json))
+JSON2TS = $(NODE_BIN)/json2ts --cwd $(CONTRACTS) --bannerComment '/* Written by make js-contracts from $(CONTRACTS)/: change the schema, then run it. */'
 SOURCES := netbox_spatial_lens dev/lens_examples dev/configuration testing .github/scripts
 
 .DEFAULT_GOAL := help
@@ -79,12 +87,54 @@ examples:  ## Fill in the custom fields the extending examples colour by (needs 
 	$(EXEC) lens_examples_data
 
 .PHONY: test
-test:  ## Run the plugin test suite inside the container
-	$(EXEC) test netbox_spatial_lens --keepdb -v 2
+test:  ## Run the plugin test suite inside the container, without the browser tests
+	$(EXEC) test netbox_spatial_lens --keepdb -v 2 --exclude-tag browser
+
+.PHONY: test-browser
+test-browser:  ## Run the browser tests in Chromium (starts the browser service, installs the Playwright client)
+	@# Recreated on every run: it lives in the netbox container's network, which goes with that container.
+	$(RUN) --profile browser up -d --force-recreate browser
+	@# The client's own Node driver needs libatomic, which the NetBox image leaves out; both go
+	@# when the container is recreated, so they are checked on every run.
+	$(RUN) exec -T -u root netbox sh -c 'ldconfig -p | grep -q libatomic.so.1 \
+	  || (apt-get update -qq && apt-get install -y -qq --no-install-recommends libatomic1 >/dev/null)'
+	$(RUN) exec -T -u root netbox sh -c '/opt/netbox/venv/bin/python -c "import playwright" 2>/dev/null \
+	  || uv pip install --quiet --python /opt/netbox/venv/bin/python playwright==$(PLAYWRIGHT)'
+	$(RUN) exec -T -e LENS_BROWSER_WS=ws://localhost:3000/ netbox \
+	  /opt/netbox/venv/bin/python /opt/netbox/netbox/manage.py test netbox_spatial_lens --keepdb -v 2 --tag browser $(ARGS)
 
 .PHONY: test-js
 test-js:  ## Run the script tests with Node's own test runner, as CI does
-	node --test 'netbox_spatial_lens/tests/js/*.test.mjs'
+	node --import ./netbox_spatial_lens/tests/js/import_map.mjs --test --test-timeout=30000 'netbox_spatial_lens/tests/js/*.test.mjs'
+
+.PHONY: js-lint
+js-lint:  ## Lint the scripts and check their format with Biome, as CI does (needs `npm ci`)
+	$(NODE_BIN)/biome ci .
+
+.PHONY: js-format
+js-format:  ## Format the scripts and apply Biome's safe fixes
+	$(NODE_BIN)/biome check --write .
+
+.PHONY: js-types
+js-types:  ## Type-check the scripts with tsc, as CI does (needs `npm ci`)
+	$(NODE_BIN)/tsc -p jsconfig.json
+
+.PHONY: js-contracts
+js-contracts:  ## Write types/contracts/ from the schemas of what the pages hand the scripts
+	mkdir -p types/contracts
+	for schema in $(SCHEMAS); do \
+	  $(JSON2TS) -i $$schema -o types/contracts/$$(basename $$schema .json).d.ts || exit 1; \
+	done
+
+.PHONY: js-contracts-check
+js-contracts-check:  ## Fail when types/contracts/ is not what the schemas make, as CI does
+	@for schema in $(SCHEMAS); do \
+	  $(JSON2TS) -i $$schema | diff -q - types/contracts/$$(basename $$schema .json).d.ts >/dev/null \
+	    || { echo "types/contracts/ is out of date for $$schema: run make js-contracts"; exit 1; }; \
+	done
+	@for types in types/contracts/*.d.ts; do \
+	  test -f $(CONTRACTS)/$$(basename $$types .d.ts).json || { echo "$$types has no schema: delete it"; exit 1; }; \
+	done
 
 .PHONY: shell
 shell:  ## Django shell

@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Floor3dConfig",
+  "description": "What the floor page gives the 3D floor (#lens-floor3d-config), built in views.FloorView and floor_scene.",
+  "type": "object",
+  "properties": {
+    "enabled": { "type": "boolean" },
+    "threeBase": { "type": "string" },
+    "scene": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "type": "object",
+          "properties": { "width": { "type": "number" }, "depth": { "type": "number" }, "step": { "type": "number" } },
+          "required": ["width", "depth", "step"],
+          "additionalProperties": false
+        },
+        "racks": {
+          "type": "array",
+          "items": {
+            "title": "FloorRack",
+            "type": "object",
+            "properties": {
+              "id": { "type": "integer" },
+              "name": { "type": "string" },
+              "assetTag": { "type": "string" },
+              "url": { "type": "string" },
+              "x": { "type": "number" },
+              "z": { "type": "number" },
+              "rotation": { "type": "number" },
+              "width": { "type": "number" },
+              "depth": { "type": "number" },
+              "height": { "type": "number" },
+              "colour": { "type": "string" },
+              "band": { "type": "string" },
+              "hasData": { "type": "boolean" },
+              "value": { "type": "string" },
+              "fraction": { "type": ["number", "null"] },
+              "gauge": { "type": "string" },
+              "estimated": { "type": "boolean" },
+              "facts": { "type": "array", "items": { "$ref": "common.json#/$defs/fact" } },
+              "filters": { "$ref": "common.json#/$defs/filters" }
+            },
+            "required": ["id", "name", "assetTag", "url", "x", "z", "rotation", "width", "depth", "height", "colour", "band", "hasData", "value", "fraction", "gauge", "estimated", "facts", "filters"],
+            "additionalProperties": false
+          }
+        },
+        "runs": {
+          "type": "array",
+          "items": {
+            "title": "FloorRun",
+            "type": "object",
+            "properties": {
+              "label": { "type": "string" },
+              "colour": { "type": "string" },
+              "rackIds": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+              "points": { "type": "array", "items": { "$ref": "common.json#/$defs/point" } },
+              "radius": { "type": "number" }
+            },
+            "required": ["label", "colour", "rackIds", "points", "radius"],
+            "additionalProperties": false
+          }
+        },
+        "exits": {
+          "type": "array",
+          "items": {
+            "title": "FloorExit",
+            "type": "object",
+            "properties": {
+              "label": { "type": "string" },
+              "title": { "type": "string" },
+              "url": { "type": "string" },
+              "kind": { "type": "string" },
+              "colour": { "type": "string" },
+              "rackId": { "type": "integer" },
+              "points": { "type": "array", "items": { "$ref": "common.json#/$defs/point" } },
+              "radius": { "type": "number" },
+              "marker": { "type": "number" }
+            },
+            "required": ["label", "title", "url", "kind", "colour", "rackId", "points", "radius", "marker"],
+            "additionalProperties": false
+          }
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "title": "FloorLayer",
+            "type": "object",
+            "properties": {
+              "source": { "type": "string" },
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "width": { "type": "number" },
+              "height": { "type": "number" },
+              "rotation": { "type": "number" },
+              "opacity": { "type": "number" }
+            },
+            "required": ["source", "x", "y", "width", "height", "rotation", "opacity"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["room", "racks", "runs", "exits", "layers"],
+      "additionalProperties": false
+    },
+    "devicesUrl": { "type": "string" },
+    "colours": {
+      "type": "object",
+      "properties": { "highlight": { "type": "string" }, "highlightDark": { "type": "string" } },
+      "required": ["highlight", "highlightDark"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["enabled", "threeBase", "scene", "devicesUrl", "colours"],
+  "additionalProperties": false
+}

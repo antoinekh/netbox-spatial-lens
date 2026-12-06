@@ -43,7 +43,7 @@ Issues = "https://github.com/antoinekh/netbox-spatial-lens/issues"
 include = ["netbox_spatial_lens*"]
 
 [tool.setuptools.package-data]
-netbox_spatial_lens = ["templates/**/*.html", "static/**/*"]
+netbox_spatial_lens = ["templates/**/*.html", "static/**/*", "tests/contracts/*.json"]
 
 [tool.ruff]
 line-length = 120

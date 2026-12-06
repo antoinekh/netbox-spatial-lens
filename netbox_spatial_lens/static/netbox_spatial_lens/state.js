@@ -7,11 +7,18 @@
  * the drawing narrowed the same way.
  *
  * One key can hold several values (`band-racks=a&band-racks=b`), so a value never has to be
- * escaped against a separator of our own. Loaded before the scripts that use it.
+ * escaped against a separator of our own. Started by the pages that keep it; the layout editor
+ * reads a hash of its own and does not.
  */
-(function () {
-  'use strict';
 
+/**
+ * @typedef {object} ViewState
+ * @property {(key: string) => string[]} get
+ * @property {(key: string, values?: string[]) => void} set
+ */
+
+/** @returns {ViewState} */
+export function startViewState() {
   // Safari refuses a page that rewrites its address more than 100 times in 30 seconds, and a
   // camera being turned asks for a write on every frame.
   const WRITE_EVERY = 500;
@@ -19,6 +26,7 @@
   // The only copy every reader sees. The address follows it at once, then at most once every
   // WRITE_EVERY while it keeps changing, so a reload right after a click still finds the click.
   const state = new URLSearchParams(window.location.hash.slice(1));
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let writing = null;
   let written = -Infinity;
 
@@ -44,10 +52,16 @@
    * legend it recolours, whose picked bands are read off the old colouring and mean nothing in the
    * new one. The links are rewritten on every write, not on a click, because a middle click or
    * "Open link in new tab" follows the link without one. */
-  const links = document.querySelectorAll('a[data-lens-keep-state]');
+  const links = /** @type {NodeListOf<HTMLAnchorElement>} */ (document.querySelectorAll('a[data-lens-keep-state]'));
 
+  /** @param {string} dropBands */
   function keptWithout(dropBands) {
-    const dropped = new Set(dropBands.split(' ').filter(Boolean).map((group) => `band-${group}`));
+    const dropped = new Set(
+      dropBands
+        .split(' ')
+        .filter(Boolean)
+        .map((group) => `band-${group}`)
+    );
     const kept = new URLSearchParams();
     state.forEach(function (value, key) {
       if (!dropped.has(key)) kept.append(key, value);
@@ -66,7 +80,7 @@
 
   carryState();
 
-  window.lensState = {
+  return {
     get: function (key) {
       return state.getAll(key);
     },
@@ -84,4 +98,4 @@
       else writing = setTimeout(writeAddress, wait);
     },
   };
-})();
+}

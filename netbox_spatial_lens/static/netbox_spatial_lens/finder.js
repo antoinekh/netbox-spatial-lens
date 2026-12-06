@@ -15,11 +15,25 @@
  * somewhere a class cannot reach, such as the map's own canvas layers, listen for
  * `lens:finder` instead, which carries the same decision.
  */
-(function () {
-  'use strict';
+import { EVENTS } from 'lens/core';
 
-  const finders = document.querySelectorAll('[data-lens-finder]');
-  if (!finders.length) return;
+/**
+ * @typedef {object} Finders
+ * @property {(group: string) => Set<string>} picked The ids ticked in `group`.
+ * @property {(group: string, id: string | number) => boolean} inFocus Whether `id` survives `group`'s ticks.
+ * @property {() => void} restore Ticks the rows the view state carries; called once the page listens.
+ */
+
+/** @type {Finders} */
+const NO_FINDERS = Object.freeze({ picked: () => new Set(), inFocus: () => true, restore() {} });
+
+/**
+ * @param {import('lens/state').ViewState | null} state
+ * @returns {Finders}
+ */
+export function setupFinders(state) {
+  const finders = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-lens-finder]'));
+  if (!finders.length) return NO_FINDERS;
 
   // group -> Set of picked ids, as strings. Empty means "all of them", never "none".
   const picked = new Map();
@@ -29,8 +43,14 @@
    * A rack can be narrowed by several finders at once: by Tags and by a custom field. It is out
    * of focus while any one of them excludes it, so each finder records its own verdict here
    * rather than setting the shared class, which the next finder would overwrite. */
+  /** @type {WeakMap<Element, Set<string>>} */
   const excludedBy = new WeakMap();
 
+  /**
+   * @param {Element} node
+   * @param {string} group
+   * @param {boolean} excluded
+   */
   function setExcluded(node, group, excluded) {
     let groups = excludedBy.get(node);
     if (!groups) {
@@ -42,10 +62,12 @@
     node.classList.toggle('is-unfocused', groups.size > 0);
   }
 
+  /** @param {Element} finder */
   function rowsOf(finder) {
     return finder.querySelectorAll('[data-lens-pick]');
   }
 
+  /** @param {string} group */
   function apply(group) {
     const finder = document.querySelector(`[data-lens-finder="${group}"]`);
     const chosen = picked.get(group);
@@ -66,12 +88,12 @@
     finder.classList.toggle('is-picking', Boolean(chosen.size));
 
     summarise(finder);
-    finder.querySelector('[data-lens-finder-clear]').hidden = !chosen.size;
+    /** @type {HTMLElement} */ (finder.querySelector('[data-lens-finder-clear]')).hidden = !chosen.size;
 
-    if (window.lensState) window.lensState.set(`pick-${group}`, [...chosen]);
+    state?.set(`pick-${group}`, [...chosen]);
 
     document.dispatchEvent(
-      new CustomEvent('lens:finder', {
+      new CustomEvent(EVENTS.FINDER, {
         detail: { group: group, picked: [...chosen] },
       })
     );
@@ -79,6 +101,7 @@
 
   /* What the button and the foot of the panel say: how many rows are ticked, or how many the
      legend has left to tick. */
+  /** @param {Element} finder */
   function summarise(finder) {
     const chosen = picked.get(finder.dataset.lensFinder);
     const rows = [...rowsOf(finder)];
@@ -100,8 +123,12 @@
   }
 
   // A legend band changes which rows are offered.
-  document.addEventListener('lens:filter', () => finders.forEach(summarise));
+  document.addEventListener(EVENTS.FILTER, () => finders.forEach(summarise));
 
+  /**
+   * @param {Element} finder
+   * @param {string} term
+   */
   function filterRows(finder, term) {
     const needle = term.trim().toLowerCase();
     let shown = 0;
@@ -110,13 +137,14 @@
       row.classList.toggle('is-hidden', !hit);
       if (hit) shown += 1;
     });
-    finder.querySelector('[data-lens-finder-empty]').hidden = shown > 0;
+    /** @type {HTMLElement} */ (finder.querySelector('[data-lens-finder-empty]')).hidden = shown > 0;
   }
 
+  /** @param {Element | null} except */
   function closeFinders(except) {
     finders.forEach(function (finder) {
       if (finder === except) return;
-      finder.querySelector('[data-lens-finder-panel]').hidden = true;
+      /** @type {HTMLElement} */ (finder.querySelector('[data-lens-finder-panel]')).hidden = true;
       finder.querySelector('[data-lens-finder-toggle]').setAttribute('aria-expanded', 'false');
     });
   }
@@ -124,8 +152,8 @@
   finders.forEach(function (finder) {
     const group = finder.dataset.lensFinder;
     const toggle = finder.querySelector('[data-lens-finder-toggle]');
-    const panel = finder.querySelector('[data-lens-finder-panel]');
-    const search = finder.querySelector('[data-lens-finder-search]');
+    const panel = /** @type {HTMLElement} */ (finder.querySelector('[data-lens-finder-panel]'));
+    const search = /** @type {HTMLInputElement} */ (finder.querySelector('[data-lens-finder-search]'));
     picked.set(group, new Set());
 
     toggle.addEventListener('click', function () {
@@ -143,8 +171,9 @@
     search.addEventListener('input', () => filterRows(finder, search.value));
 
     finder.addEventListener('click', function (event) {
-      if (event.target.closest('.lens-cable__open')) return; // a real link; let it navigate
-      const row = event.target.closest('[data-lens-pick]');
+      const target = /** @type {Element} */ (event.target);
+      if (target.closest('.lens-cable__open')) return; // a real link; let it navigate
+      const row = target.closest('[data-lens-pick]');
       if (!row) return;
       const id = row.dataset.lensPick;
       const chosen = picked.get(group);
@@ -155,7 +184,7 @@
 
     finder.addEventListener('keydown', function (event) {
       if (event.key !== 'Enter' && event.key !== ' ') return;
-      const row = event.target.closest('[data-lens-pick]');
+      const row = /** @type {HTMLElement | null} */ (/** @type {Element} */ (event.target).closest('[data-lens-pick]'));
       if (!row) return;
       event.preventDefault();
       row.click();
@@ -169,7 +198,7 @@
 
   // Clicking away puts the lists back. They are a way to reach the drawing, not a place to stay.
   document.addEventListener('click', function (event) {
-    if (!event.target.closest('[data-lens-finder]')) closeFinders(null);
+    if (!(/** @type {Element} */ (event.target).closest('[data-lens-finder]'))) closeFinders(null);
   });
 
   // Escape clears here as it does everywhere else in the lens: the lists close and every tick
@@ -184,26 +213,26 @@
     });
   });
 
-  /* Ticks carried in the URL, applied once every script on the page is listening, for the
-   * same reason the legend waits (see `legend.js`). Only ids that are still rows are kept. */
-  document.addEventListener('DOMContentLoaded', function () {
-    if (!window.lensState) return;
+  /* Ticks carried in the URL, for the same reason and at the same moment the legend's bands are
+   * (see `legend.js`). Only ids that are still rows are kept. */
+  function restore() {
+    if (!state) return;
     finders.forEach(function (finder) {
       const group = finder.dataset.lensFinder;
       const rows = new Set([...rowsOf(finder)].map((row) => row.dataset.lensPick));
-      const wanted = window.lensState.get(`pick-${group}`).filter((id) => rows.has(id));
+      const wanted = state.get(`pick-${group}`).filter((id) => rows.has(id));
       if (!wanted.length) return;
       wanted.forEach((id) => picked.get(group).add(id));
       apply(group);
     });
-  });
+  }
 
-  // Read by the pages that compose a narrowing of their own with this one.
-  window.lensFinder = {
+  return {
     picked: (group) => picked.get(group) || new Set(),
     inFocus: function (group, id) {
       const chosen = picked.get(group);
-      return !chosen || !chosen.size || chosen.has(String(id));
+      return !chosen?.size || chosen.has(String(id));
     },
+    restore,
   };
-})();
+}

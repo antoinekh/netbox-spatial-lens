@@ -1,0 +1,114 @@
+"""
+The scripts a page hands the browser: the import map, a preload of every module its entry
+imports, and the entry.
+
+A module imported by a name the map does not carry fails to load, and one mapped to a URL that
+does not change with the file is served stale after an upgrade, mixed with fresh ones. A module
+not preloaded is only requested once the module importing it has arrived, one round trip later.
+"""
+
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+
+from django.test import SimpleTestCase
+from django.urls import reverse
+
+import netbox_spatial_lens
+from netbox_spatial_lens.templatetags.lens import _imports_of
+from netbox_spatial_lens.tests.base import LensTestCase, make_floor, make_rack, place
+
+SCRIPTS = Path(netbox_spatial_lens.__file__).parent / 'static' / 'netbox_spatial_lens'
+# JSDoc blocks hold type imports, which only the type checker resolves.
+JSDOC = re.compile(r'/\*\*.*?\*/', re.S)
+BARE_IMPORT = re.compile(r"""(?:^import\s[^;]*?\sfrom\s*|\bimport\(\s*)'([^.'/][^']*)'""", re.M)
+STATIC_IMPORT = re.compile(r"""^import\s[^;]*?\sfrom\s*'lens/(\w+)'""", re.M)
+
+
+def reachable(entry: str) -> set[str]:
+    """Every module `entry` imports, directly or not, before it runs."""
+    found, todo = set(), [entry]
+    while todo:
+        for name in STATIC_IMPORT.findall((SCRIPTS / f'{todo.pop()}.js').read_text()):
+            if name not in found:
+                found.add(name)
+                todo.append(name)
+    return found
+
+
+class ImportMapTest(LensTestCase):
+    def setUp(self):
+        from utilities.testing import create_test_user
+
+        user = create_test_user()
+        user.is_superuser = True
+        user.save()
+        self.client.force_login(user)
+        self.floor = make_floor(self.site)
+        self.rack = make_rack(self.site)
+        place(self.floor, self.rack)
+
+    def import_map(self, url: str) -> dict[str, str]:
+        html = self.client.get(url).content.decode()
+        match = re.search(r'<script type="importmap">(.*?)</script>', html, re.S)
+        self.assertIsNotNone(match, f'{url} has no import map')
+        return json.loads(match.group(1))['imports']
+
+    def pages(self) -> dict[str, str]:
+        """Each page with a script, and its entry module."""
+        return {
+            self.floor.get_absolute_url(): 'floor',
+            reverse('dcim:rack_lens', args=[self.rack.pk]): 'rack',
+            reverse('plugins:netbox_spatial_lens:world'): 'world',
+            reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.floor.pk]): 'editor',
+            reverse('plugins:netbox_spatial_lens:floorlayer_add'): 'layer_upload',
+        }
+
+    def test_every_page_with_a_script_maps_every_module_at_a_versioned_url(self):
+        modules = {f'lens/{path.stem}' for path in SCRIPTS.glob('*.js')}
+        for url in self.pages():
+            with self.subTest(url=url):
+                imports = self.import_map(url)
+                self.assertEqual(modules - imports.keys(), set())
+                for name in modules:
+                    self.assertIn('?v=', imports[name], name)
+
+    def test_every_name_a_module_imports_is_mapped(self):
+        imports = self.import_map(self.floor.get_absolute_url())
+        for path in SCRIPTS.glob('*.js'):
+            for name in BARE_IMPORT.findall(JSDOC.sub('', path.read_text())):
+                with self.subTest(module=path.name, name=name):
+                    self.assertTrue(name in imports or any(name.startswith(p) for p in imports if p.endswith('/')))
+
+    def test_the_head_preloads_every_module_the_entry_imports_then_loads_the_entry(self):
+        for url, entry in self.pages().items():
+            with self.subTest(url=url):
+                html = self.client.get(url).content.decode()
+                head = html[: html.index('</head>')]
+                imports = self.import_map(url)
+                preloaded = re.findall(r'<link rel="modulepreload" href="([^"]+)">', head)
+                self.assertEqual(sorted(preloaded), sorted(imports[f'lens/{name}'] for name in reachable(entry)))
+                self.assertEqual(
+                    re.findall(r'<script type="module" src="([^"]+)"></script>', html), [imports[f'lens/{entry}']]
+                )
+                self.assertIn(f'<script type="module" src="{imports[f"lens/{entry}"]}">', head)
+
+    def test_every_page_with_a_script_asks_turbo_for_a_full_page_load(self):
+        # A module runs once per document, so a page Turbo swaps in would never start its entry again.
+        for url in self.pages():
+            with self.subTest(url=url):
+                html = self.client.get(url).content.decode()
+                self.assertIn('<meta name="turbo-visit-control" content="reload">', html[: html.index('</head>')])
+
+
+class ModuleImportsTest(SimpleTestCase):
+    def test_an_edited_module_is_read_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            module = Path(folder) / 'entry.js'
+            module.write_text("import { a } from 'lens/core';\n")
+            self.assertEqual(_imports_of(module, module.stat().st_mtime_ns), ('core',))
+            module.write_text("import { a } from 'lens/core';\nimport { b } from 'lens/state';\n")
+            os.utime(module, ns=(module.stat().st_atime_ns, module.stat().st_mtime_ns + 1_000_000_000))
+            self.assertEqual(_imports_of(module, module.stat().st_mtime_ns), ('core', 'state'))

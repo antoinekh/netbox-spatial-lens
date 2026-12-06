@@ -8,25 +8,52 @@
  *
  * Clicking a site goes into it. Clicking a circuit highlights it and both of its ends, and
  * ticking a single site in the Sites finder highlights every circuit reaching it.
+ *
+ * The entry of the world page: the end of this file sets up what the page shares with the other
+ * levels, then the map.
  */
-(function () {
-  'use strict';
+import { EVENTS, errorText, readConfig } from 'lens/core';
+import { setupExport } from 'lens/export';
+import { setupFinders } from 'lens/finder';
+import { CIRCUIT, cardHtml, SITE } from 'lens/kinds';
+import { setupLegends } from 'lens/legend';
+import { startViewState } from 'lens/state';
 
-  const mapEl = document.querySelector('[data-lens-map]');
+/** @typedef {import('contracts/map_config').MapNode} MapNode */
+/** @typedef {import('contracts/map_config').MapLink} MapLink */
+
+/**
+ * A circuit with both of its ends on the map.
+ * @typedef {{ link: MapLink, a: MapNode, z: MapNode }} Line
+ */
+
+/**
+ * What the reader has selected on the map: a site or a circuit, by its key, and where on the map
+ * they clicked, if they did.
+ * @typedef {{ type: 'node' | 'link', id: string, at?: import('maplibre-gl').LngLatLike }} WorldSelection
+ */
+
+/**
+ * @param {import('contracts/map_config').MapConfig} config
+ * @param {{ finder: import('lens/finder').Finders, exporter: import('lens/export').Exporter }} page
+ */
+function setupWorld(config, { finder, exporter }) {
+  const mapEl = /** @type {HTMLElement} */ (document.querySelector('[data-lens-map]'));
   if (!mapEl) return;
 
-  const message = document.querySelector('[data-lens-map-message]');
-  const config = JSON.parse(document.getElementById('lens-map-config').textContent);
+  const message = /** @type {HTMLElement} */ (document.querySelector('[data-lens-map-message]'));
   // Handed down from palette.py, so the map, the legend and the server agree. The dark theme has
   // its own label and highlight colours, because its ground is dark.
   const palette = isDark() ? { ...config.colours, ...config.colours.dark } : config.colours;
 
   // The estate, indexed once: node key -> node, and circuit id -> { link, a, z } for every
   // circuit with both ends on the map.
+  /** @type {Record<string, MapNode>} */
   const byKey = {};
   config.nodes.forEach((node) => {
     byKey[node.key] = node;
   });
+  /** @type {Map<string, Line>} */
   const lines = new Map();
   config.links.forEach((link) => {
     const a = byKey[link.a];
@@ -34,20 +61,24 @@
     if (a && z) lines.set(String(link.id), { link, a, z });
   });
 
+  /** @type {import('maplibre-gl').Map | null} */
   let map = null;
 
   // How long to wait for MapLibre, its style or the estate before saying the map failed.
   const ASSET_TIMEOUT = 8000;
 
   const status = document.querySelector('[data-lens-world-status]');
+  /** @type {WorldSelection | null} */
   let selection = null;
   // The site bands picked out, empty for all of them. Kept here rather than read back off the DOM
   // because a map feature has no DOM node of its own to carry the answer.
+  /** @type {string[]} */
   let bands = [];
 
   // The picked provider bands, empty for all of them. A second, independent narrowing: the site
   // legend answers "which of these places" and this one "whose circuits", and a reader wanting
   // "which of my branches does Level 3 reach" needs both to hold at once.
+  /** @type {string[]} */
   let circuitBands = [];
 
   // What the picked site bands leave on the map, or '' for nothing; one half of the status line.
@@ -63,6 +94,7 @@
 
   /* Move the camera to the points the picked bands leave on the map, or to the whole estate when
      no band is picked, so narrowing to four sites shows the four and not the ocean between them. */
+  /** @param {{ animate: boolean }} options */
   function fitToBands({ animate }) {
     if (!mapReady) return;
     const kept = config.nodes.filter(inBand);
@@ -72,7 +104,7 @@
       new window.maplibregl.LngLatBounds([nodes[0].lon, nodes[0].lat], [nodes[0].lon, nodes[0].lat])
     );
     // The legends float over the right of the map, so the points are fitted to what is left of it.
-    const legends = document.querySelector('[data-lens-legends]');
+    const legends = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-legends]'));
     const covered = legends && mapEl.clientWidth > legends.offsetWidth * 3 ? legends.offsetWidth + 24 : 0;
     map.fitBounds(box, {
       padding: { top: 60, bottom: 60, left: 60, right: 60 + covered },
@@ -86,18 +118,24 @@
    * Two filters act on this map and they compose rather than replace: picking a group narrows
    * the map to it, and selecting a site or a circuit then lights the paths inside that group.
    * A node failing the band is receded whatever the selection says about it. */
+  /** @param {MapNode} node */
   function inBand(node) {
     return !bands.length || bands.includes(node.band);
   }
 
   /* Whether a circuit survives the provider filter. The provider legend keys its bands on the
    * provider names. */
+  /** @param {MapLink} link */
   function inCircuitBand(link) {
     return !circuitBands.length || circuitBands.includes(link.band);
   }
 
+  /**
+   * @param {string} group
+   * @param {string} id
+   */
   function inFocus(group, id) {
-    return !window.lensFinder || window.lensFinder.inFocus(group, id);
+    return finder.inFocus(group, id);
   }
 
   /* The map's three states, written as feature state rather than as styles.
@@ -106,8 +144,13 @@
    * paint properties are expressions written once at layer creation and each feature carries
    * `dim` and `lit` for them to read. Setting a flag on a feature is also far cheaper than
    * rebuilding a source, which is what a naive filter would do on every click. */
+  /**
+   * @param {'sites' | 'links'} kind
+   * @param {string} key
+   * @param {Record<string, boolean>} state
+   */
   function paint(kind, key, state) {
-    if (!map || !map.getSource('estate')) return;
+    if (!map?.getSource('estate')) return;
     const id = (kind === 'sites' ? siteIds : linkIds).get(key);
     if (id === undefined) return;
     map.setFeatureState({ source: 'estate', id: id }, state);
@@ -134,6 +177,7 @@
 
   /* The only writer of the status line, which says what the bands leave and what the selection
      reaches, so neither message can wipe the other. */
+  /** @param {string} selectionText */
   function writeStatus(selectionText) {
     status.textContent = [bandStatus, selectionText].filter(Boolean).join(' · ');
   }
@@ -184,12 +228,18 @@
 
   /* The only writer of `selection`: null, or the site or circuit picked, with `at`, where on the
      map the reader clicked, if they did, so the card of a selected circuit opens there. */
+  /** @param {WorldSelection | null} next */
   function setSelection(next) {
     selection = next;
     apply();
   }
 
   // A target state, so a second click on the selected site or circuit keeps it and its card.
+  /**
+   * @param {WorldSelection['type']} type
+   * @param {string} id
+   * @param {WorldSelection['at']} [at]
+   */
   function select(type, id, at) {
     if (selection && selection.type === type && selection.id === id) return;
     setSelection({ type, id, at });
@@ -202,10 +252,11 @@
    * they had just done: a band lost the status line it had written, and ticking a single site in a
    * finder selected it and then cleared the selection in the same click, so it never traced. */
   document.addEventListener('click', function (event) {
-    if (!event.target.closest('.lens-map, .lens-legend, [data-lens-finder]')) setSelection(null);
+    if (!(/** @type {Element} */ (event.target).closest('.lens-map, .lens-legend, [data-lens-finder]')))
+      setSelection(null);
   });
 
-  document.addEventListener('lens:filter', function (event) {
+  document.addEventListener(EVENTS.FILTER, function (event) {
     if (event.detail.group === 'circuits') {
       circuitBands = event.detail.bands;
       apply();
@@ -230,7 +281,7 @@
    * the only case where a single path exists to show. Ticking several narrows the map to them.
    * ------------------------------------------------------------------- */
 
-  document.addEventListener('lens:finder', function (event) {
+  document.addEventListener(EVENTS.FINDER, function (event) {
     const { group, picked } = event.detail;
 
     if (picked.length === 1) {
@@ -245,8 +296,8 @@
     }
   });
 
-  const legends = document.querySelector('[data-lens-legends]');
-  const legendsToggle = document.querySelector('[data-lens-legends-toggle]');
+  const legends = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-legends]'));
+  const legendsToggle = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-legends-toggle]'));
   if (legends && legendsToggle) {
     legendsToggle.addEventListener('click', function () {
       const collapsed = legends.classList.toggle('is-collapsed');
@@ -263,56 +314,9 @@
    * The map
    * --------------------------------------------------------------------- */
 
-  function esc(value) {
-    const node = document.createElement('span');
-    node.textContent = value == null ? '' : String(value);
-    return node.innerHTML;
-  }
-
-  /* What hovering a node shows.
-   *
-   * A name and a rack count is not enough to decide whether to click: the question at this
-   * zoom is "which of these is the one I want", and that is answered by where it is, who owns
-   * it and how big it is. Facts come from the server, already filtered to what is recorded,
-   * so a sparse inventory shows a short card rather than a column of dashes. */
-  function hoverCard(node) {
-    const rows = (node.facts || [])
-      .map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`)
-      .join('');
-    const state = node.status ? `<span class="lens-card__status">${esc(node.status)}</span>` : '';
-    const links = node.links
-      ? `<div class="lens-card__links">${node.links} circuit${node.links === 1 ? '' : 's'}</div>`
-      : '';
-    return (
-      `<div class="lens-card__head"><strong>${esc(node.label)}</strong>${state}</div>` +
-      (rows ? `<table class="lens-card__facts">${rows}</table>` : '') +
-      links +
-      `<div class="lens-card__action">Click to ${esc(node.action.toLowerCase())}</div>`
-    );
-  }
-
-  /* What hovering or selecting a circuit shows: the same card a site has. A selected circuit
-     keeps its card on the map, with the link that opens the circuit in NetBox. A line is too
-     thin to make a click on it leave the page, so the click selects and the card holds the way in. */
-  function circuitCard(entry, pinned) {
-    const { link, a, z } = entry;
-    const rows = (link.facts || [])
-      .map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`)
-      .join('');
-    const state = link.status ? `<span class="lens-card__status">${esc(link.status)}</span>` : '';
-    const action = pinned
-      ? `<a class="lens-card__action" href="${esc(link.url)}">Open the circuit</a>`
-      : '<div class="lens-card__action">Click to select</div>';
-    return (
-      `<div class="lens-card__head"><strong>${esc(link.cid)}</strong>${state}</div>` +
-      `<div class="lens-card__links">${esc(a.label)} &rarr; ${esc(z.label)}</div>` +
-      `<table class="lens-card__facts">${rows}</table>` +
-      action
-    );
-  }
-
   // The card of the selected circuit, drawn from `selection` and never written back to it except
   // by its own close button.
+  /** @type {import('maplibre-gl').Popup | null} */
   let pinned = null;
 
   function closedByReader() {
@@ -334,7 +338,7 @@
     const at = selection.at || [(entry.a.lon + entry.z.lon) / 2, (entry.a.lat + entry.z.lat) / 2];
     pinned = new maplibregl.Popup({ closeOnClick: false, className: 'lens-card lens-card--pinned', offset: 12 })
       .setLngLat(at)
-      .setHTML(circuitCard(entry, true))
+      .setHTML(cardHtml(CIRCUIT.card({ ...entry, pinned: true })))
       .addTo(map);
     pinned.on('close', closedByReader);
   }
@@ -345,6 +349,12 @@
    * that finishes first: the promise then never settles and the page waits for a map that has
    * already arrived. The timeout covers the other end, a host that accepts the connection and
    * never answers, so a slow network ends in a message instead of a page that waits for ever. */
+  /**
+   * @param {'link' | 'script'} tag
+   * @param {string} url
+   * @param {Record<string, string>} attrs
+   * @returns {Promise<void>}
+   */
   function loadAsset(tag, url, attrs) {
     return new Promise(function (resolve, reject) {
       const el = document.createElement(tag);
@@ -357,7 +367,8 @@
       el.addEventListener('error', settle);
       document.head.appendChild(el);
       // Last, so nothing can complete before the listeners above are in place.
-      el[tag === 'link' ? 'href' : 'src'] = url;
+      if (el instanceof HTMLLinkElement) el.href = url;
+      else el.src = url;
     });
   }
 
@@ -369,10 +380,7 @@
   }
 
   function isDark() {
-    return (
-      document.documentElement.dataset.bsTheme === 'dark' ||
-      document.documentElement.classList.contains('dark')
-    );
+    return document.documentElement.dataset.bsTheme === 'dark' || document.documentElement.classList.contains('dark');
   }
 
   /* Whether this browser can draw the map at all, asked before anything is downloaded. */
@@ -380,7 +388,7 @@
     try {
       const canvas = document.createElement('canvas');
       return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
-    } catch (error) {
+    } catch {
       return false;
     }
   }
@@ -393,6 +401,7 @@
    * tile URL the basemap layer is left out and the globe is the plain ground alone. */
   function mapStyle() {
     const dark = isDark();
+    /** @type {import('maplibre-gl').StyleSpecification} */
     const style = {
       version: 8,
       projection: { type: 'globe' },
@@ -449,6 +458,7 @@
   const linkIds = new Map();
   let nextFeatureId = 0;
 
+  /** @returns {import('geojson').Feature[]} */
   function siteFeatures() {
     return config.nodes.map((node) => {
       const index = nextFeatureId++;
@@ -462,6 +472,7 @@
     });
   }
 
+  /** @returns {import('geojson').Feature[]} */
   function linkFeatures() {
     return [...lines].map(([key, { link, a, z }]) => {
       const index = nextFeatureId++;
@@ -485,6 +496,12 @@
 
   /* Read as: dimmed by a filter, lit by a selection, or the ordinary state. Written as an
      expression because MapLibre evaluates paint on the GPU, per feature, per frame. */
+  /**
+   * @param {import('maplibre-gl').ExpressionInputType | import('maplibre-gl').ExpressionSpecification} dim
+   * @param {import('maplibre-gl').ExpressionInputType | import('maplibre-gl').ExpressionSpecification} lit
+   * @param {import('maplibre-gl').ExpressionInputType | import('maplibre-gl').ExpressionSpecification} ordinary
+   * @returns {import('maplibre-gl').ExpressionSpecification}
+   */
   function byState(dim, lit, ordinary) {
     return [
       'case',
@@ -578,7 +595,11 @@
     map.on('mousemove', 'sites', function (event) {
       map.getCanvas().style.cursor = 'pointer';
       const node = byKey[event.features[0].properties.key];
-      if (node) popup.setLngLat([node.lon, node.lat]).setHTML(hoverCard(node)).addTo(map);
+      if (node)
+        popup
+          .setLngLat([node.lon, node.lat])
+          .setHTML(cardHtml(SITE.card(node)))
+          .addTo(map);
     });
     map.on('mouseleave', 'sites', function () {
       map.getCanvas().style.cursor = '';
@@ -603,6 +624,7 @@
     });
 
     // A circuit ends under its site's marker, and there the pointer is on the site.
+    /** @param {import('maplibre-gl').MapMouseEvent} event */
     const onSite = (event) => map.queryRenderedFeatures(event.point, { layers: ['sites'] }).length > 0;
 
     map.on('mousemove', 'links', function (event) {
@@ -612,7 +634,10 @@
       const entry = lines.get(key);
       // The selected circuit already has its card on the map.
       if (!entry || (selection && selection.type === 'link' && selection.id === key)) return popup.remove();
-      popup.setLngLat(event.lngLat).setHTML(circuitCard(entry, false)).addTo(map);
+      popup
+        .setLngLat(event.lngLat)
+        .setHTML(cardHtml(CIRCUIT.card({ ...entry, pinned: false })))
+        .addTo(map);
     });
     map.on('mouseleave', 'links', function () {
       map.getCanvas().style.cursor = '';
@@ -631,35 +656,36 @@
 
   /* A failure the reader can act on, with the words to show them. Anything else thrown on the
    * way is a failure of the map itself, and gets the generic message. */
-  function readerError(text) {
-    const error = new Error(text);
-    error.forReader = true;
-    return error;
-  }
+  class ReaderError extends Error {}
 
   async function buildMap() {
     if (!config.mapJs) {
-      throw readerError('The world map is turned off: the map_js setting is empty.');
+      throw new ReaderError('The world map is turned off: the map_js setting is empty.');
     }
     if (!hasWebGL()) {
-      throw readerError('The world map needs WebGL, and this browser has none. Turn on hardware acceleration, or use another browser.');
+      throw new ReaderError(
+        'The world map needs WebGL, and this browser has none. Turn on hardware acceleration, or use another browser.'
+      );
     }
 
     try {
       await loadAsset('link', config.mapCss, { rel: 'stylesheet' });
       await loadAsset('script', config.mapJs, {});
     } catch (error) {
-      console.warn('netbox-spatial-lens:', error.message);
+      console.warn('netbox-spatial-lens:', errorText(error));
     }
     if (!window.maplibregl) {
-      throw readerError(
+      throw new ReaderError(
         `The world map could not load MapLibre from ${config.mapJs}. Point the map_js and map_css settings at a copy this browser can reach.`
       );
     }
 
     const bounds = config.nodes.reduce(
       (box, node) => box.extend([node.lon, node.lat]),
-      new maplibregl.LngLatBounds([config.nodes[0].lon, config.nodes[0].lat], [config.nodes[0].lon, config.nodes[0].lat])
+      new maplibregl.LngLatBounds(
+        [config.nodes[0].lon, config.nodes[0].lat],
+        [config.nodes[0].lon, config.nodes[0].lat]
+      )
     );
 
     /* The camera is framed after the estate is on the map, never in the constructor.
@@ -681,7 +707,7 @@
 
     // A tile that 404s is not fatal, so errors are reported rather than thrown.
     map.on('error', function (event) {
-      console.warn('netbox-spatial-lens map:', (event && event.error && event.error.message) || event);
+      console.warn('netbox-spatial-lens map:', event?.error?.message || event);
     });
 
     /* The layers go on inside the `style.load` handler, not after awaiting it.
@@ -697,7 +723,7 @@
         clearTimeout(timer);
         addLayers();
         bindMapEvents();
-        resolve();
+        resolve(undefined);
       });
     });
 
@@ -718,7 +744,7 @@
         clearTimeout(timer);
         map.off('sourcedata', settle);
         map.off('idle', settle);
-        resolve();
+        resolve(undefined);
       };
       map.on('sourcedata', settle);
       map.on('idle', settle);
@@ -726,7 +752,7 @@
     });
 
     mapReady = true;
-    if (window.lensExport) window.lensExport.register(mapEl, captureMap);
+    exporter.register(mapEl, captureMap);
     fitToBands({ animate: false });
     message.hidden = true;
     apply();
@@ -734,16 +760,18 @@
 
   /* The map as a canvas. Read inside the frame that draws it: the map keeps no copy of a frame
      once the browser has shown it. */
+  /** @returns {Promise<import('lens/export').Capture>} */
   function captureMap() {
     return new Promise(function (resolve) {
       map.once('render', function () {
         const width = mapEl.clientWidth;
         const height = mapEl.clientHeight;
-        const scale = window.lensExport.SCALE;
+        const scale = exporter.SCALE;
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(width * scale);
         canvas.height = Math.round(height * scale);
-        canvas.getContext('2d').drawImage(map.getCanvas(), 0, 0, canvas.width, canvas.height);
+        const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+        context.drawImage(map.getCanvas(), 0, 0, canvas.width, canvas.height);
         const credit = document.createElement('span');
         credit.innerHTML = config.tileUrl ? config.attribution || '' : '';
         resolve({ canvas, width, height, credit: credit.textContent.trim() });
@@ -759,11 +787,22 @@
     // rest of this file as "the map is up" and called straight into.
     if (map) map.remove();
     map = null;
-    message.textContent = error.forReader
-      ? error.message
-      : 'The world map could not draw the estate. The browser console has the detail.';
+    message.textContent =
+      error instanceof ReaderError
+        ? error.message
+        : 'The world map could not draw the estate. The browser console has the detail.';
     message.classList.add('is-error');
     message.hidden = false;
-    if (!error.forReader) console.warn('netbox-spatial-lens could not draw the map:', error);
+    if (!(error instanceof ReaderError)) console.warn('netbox-spatial-lens could not draw the map:', error);
   });
-})();
+}
+
+const state = startViewState();
+const legend = setupLegends(state);
+const finder = setupFinders(state);
+const exporter = setupExport();
+const config = readConfig('lens-map-config');
+if (config) setupWorld(config, { finder, exporter });
+// Last, so the bands and ticks the link carries reach every listener above like a click.
+legend.restore();
+finder.restore();

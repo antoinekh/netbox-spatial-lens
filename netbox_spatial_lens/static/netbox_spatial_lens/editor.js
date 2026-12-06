@@ -7,21 +7,67 @@
  *
  * Nothing is written until Save. Every change is collected and sent as one batch through the
  * ordinary REST API, so the editor has no private endpoint and no permission of its own.
+ *
+ * The entry of the layout page: the end of this file makes the plan zoomable, then sets up the
+ * editor and the background layers that register with it. The page keeps no view state: its
+ * hash is the layer form's `calibrate` request, not a view to restore.
  */
-(function () {
-  'use strict';
+import { errorText, readConfig } from 'lens/core';
+import { drawRack, RACK } from 'lens/kinds';
+import { setupLayers } from 'lens/layers';
+import { makeZoomable } from 'lens/zoom';
 
-  const config = JSON.parse(document.getElementById('lens-editor-config').textContent);
-  const svg = document.querySelector('.lens-floor');
-  if (!svg) return;
+// What a press on the plan does: select and drag a rack, put down the rack picked from the
+// panel, or work on the background layer being calibrated.
+const MODE = Object.freeze({ IDLE: 'idle', PLACING: 'placing', CALIBRATING: 'calibrating' });
+/** @typedef {typeof MODE[keyof typeof MODE]} Mode */
+
+/**
+ * Something else on the floor that is edited here and saved with the racks, such as the
+ * background layers. The editor keeps a part's snapshot for undo without reading it.
+ * @typedef {object} EditorPart
+ * @property {() => any} snapshot
+ * @property {(state: any) => void} restore
+ * @property {() => number} pending The number of its unsaved changes.
+ * @property {(event: PointerEvent) => boolean} claims Takes a press on the plan while calibrating.
+ * @property {() => void} leave Calibrating has ended.
+ * @property {() => string} position The text for what it has selected.
+ * @property {() => string} prompt What it asks the reader to do next, or ''.
+ * @property {(failures: string[]) => Promise<void>} save
+ */
+
+/**
+ * What the layers panel registers with.
+ * @typedef {object} LayoutEditor
+ * @property {SVGSVGElement} svg
+ * @property {() => void} showPosition
+ * @property {number} grid
+ * @property {(event: MouseEvent) => DOMPoint} toRoom
+ * @property {() => void} checkpoint
+ * @property {() => void} refreshControls
+ * @property {(method: string, url: string, body?: object) => Promise<any>} request
+ * @property {(node: Element | null) => void} select
+ * @property {() => boolean} editable
+ * @property {typeof MODE} MODE
+ * @property {(mode: Mode) => void} setMode
+ * @property {(part: EditorPart) => void} addPart
+ */
+
+/**
+ * @param {import('contracts/editor_config').EditorConfig} config
+ * @returns {LayoutEditor | null}
+ */
+function setupEditor(config) {
+  const svg = /** @type {SVGSVGElement} */ (document.querySelector('.lens-floor'));
+  if (!svg) return null;
 
   svg.classList.add('lens-floor--editing');
 
-  const status = document.querySelector('[data-lens-status]');
-  const saveButton = document.querySelector('[data-lens-save]');
-  const removeButton = document.querySelector('[data-lens-remove]');
-  const rotateButtons = document.querySelectorAll('[data-lens-rotate]');
-  const unplacedPanel = document.querySelector('[data-lens-unplaced]');
+  const status = /** @type {HTMLElement} */ (document.querySelector('[data-lens-status]'));
+  const saveButton = /** @type {HTMLButtonElement} */ (document.querySelector('[data-lens-save]'));
+  const removeButton = /** @type {HTMLButtonElement} */ (document.querySelector('[data-lens-remove]'));
+  const rotateButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-lens-rotate]'));
+  const unplacedPanel = /** @type {HTMLElement} */ (document.querySelector('[data-lens-unplaced]'));
 
   const floorWidth = parseFloat(svg.dataset.width);
   const floorDepth = parseFloat(svg.dataset.depth);
@@ -30,33 +76,38 @@
   // What waits to be written for each rack, by rack id; a rack with no entry is unchanged.
   // Tracked per rack rather than as a list of edits, because a rack placed and then taken off
   // before saving cancels out.
-  const pending = new Map();
   const INTENT = Object.freeze({ CREATE: 'create', UPDATE: 'update', DELETE: 'delete' });
+  /** @typedef {typeof INTENT[keyof typeof INTENT]} Intent */
+  /** @type {Map<string, Intent>} */
+  const pending = new Map();
   const EDIT = Object.freeze({ MOVE: 'move', REMOVE: 'remove', PLACE: 'place', SAVED: 'saved' });
+  /** @type {Element | null} */
   let selected = null;
-  // What a press on the plan does: select and drag a rack, put down the rack picked from the
-  // panel, or work on the background layer being calibrated.
-  const MODE = Object.freeze({ IDLE: 'idle', PLACING: 'placing', CALIBRATING: 'calibrating' });
+  /** @type {Mode} */
   let mode = MODE.IDLE;
+  /** @type {{ id: string, name: string, node: HTMLElement } | null} */
   let pendingRack = null; // the rack picked from the panel, while placing
 
   // Editing waits while the layout is written, so no change lands between a request and the
   // moment its rack is marked saved.
   const SAVE = Object.freeze({ IDLE: 'idle', SAVING: 'saving' });
+  /** @type {typeof SAVE[keyof typeof SAVE]} */
   let saveState = SAVE.IDLE;
-  // What the last save or refusal said, { text, danger }, kept on the status line until the
-  // next edit.
+  // What the last save or refusal said, kept on the status line until the next edit.
+  /** @type {{ text: string, danger: boolean } | null} */
   let notice = null;
 
-  const racksLayer = svg.querySelector('.lens-racks');
+  const racksLayer = /** @type {SVGGElement} */ (svg.querySelector('.lens-racks'));
   const position = document.querySelector('[data-lens-position]');
-  const undoButton = document.querySelector('[data-lens-undo]');
-  const redoButton = document.querySelector('[data-lens-redo]');
+  const undoButton = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-lens-undo]'));
+  const redoButton = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-lens-redo]'));
 
   // Every rack drawn and every panel row made in this session, by rack id, on the page or off
   // it: undo puts back the element that was taken away, not a copy of it.
+  /** @type {Map<string, Element>} */
   const rackNodes = new Map();
-  svg.querySelectorAll('.lens-rack').forEach((node) => rackNodes.set(node.dataset.rackId, node));
+  svg.querySelectorAll(RACK.selector).forEach((node) => rackNodes.set(node.dataset.rackId, node));
+  /** @type {Map<string, Element>} */
   const panelItems = new Map();
   unplacedPanel.querySelectorAll('[data-lens-rack]').forEach((item) => panelItems.set(item.dataset.lensRack, item));
 
@@ -70,25 +121,28 @@
    * the server cannot be undone from here.
    * ------------------------------------------------------------------- */
 
+  /** @typedef {{ placed: Map<string, Record<string, string>>, pending: Map<string, Intent>, parts: any[] }} Snapshot */
+  /** @type {Snapshot[]} */
   const undone = [];
+  /** @type {Snapshot[]} */
   const redone = [];
-  // What else on the floor is edited here and saved with the racks, such as the background
-  // layers. A part gives `snapshot()`, `restore(state)`, `pending()`, the number of its unsaved
-  // changes, `claims(event)` for a press on the plan while calibrating, `leave()` when calibrating
-  // ends, `position()`, the text for what it has selected, `prompt()`, what it asks the reader to
-  // do next or '', and `save(failures)`.
+  /** @type {EditorPart[]} */
   const parts = [];
   // The rack and the time of the last arrow-key move, so a run of presses is one step.
+  /** @type {{ id: string | null, at: number }} */
   let lastNudge = { id: null, at: 0 };
 
+  /** @returns {Snapshot} */
   function snapshot() {
+    /** @type {Snapshot['placed']} */
     const placed = new Map();
-    svg.querySelectorAll('.lens-rack').forEach(function (node) {
+    svg.querySelectorAll(RACK.selector).forEach(function (node) {
       placed.set(node.dataset.rackId, { x: node.dataset.x, y: node.dataset.y, rotation: node.dataset.rotation });
     });
     return { placed: placed, pending: new Map(pending), parts: parts.map((part) => part.snapshot()) };
   }
 
+  /** @param {Snapshot} state */
   function restore(state) {
     rackNodes.forEach(function (node, rackId) {
       const at = state.placed.get(rackId);
@@ -124,13 +178,13 @@
   function undo() {
     if (!undone.length) return;
     redone.push(snapshot());
-    restore(undone.pop());
+    restore(/** @type {Snapshot} */ (undone.pop()));
   }
 
   function redo() {
     if (!redone.length) return;
     undone.push(snapshot());
-    restore(redone.pop());
+    restore(/** @type {Snapshot} */ (redone.pop()));
   }
 
   /* Where the selected rack stands, in the numbers the placement stores. */
@@ -141,20 +195,28 @@
       return;
     }
     const data = selected.dataset;
+    /** @param {string} value */
     const cm = (value) => String(Math.round(parseFloat(value) * 10) / 10);
     position.textContent = `${data.name || ''} · x ${cm(data.x)} cm · y ${cm(data.y)} cm · ${cm(data.rotation)}°`;
   }
 
+  /** @param {number} value */
   function snap(value) {
     return grid > 0 ? Math.round(value / grid) * grid : Math.round(value * 10) / 10;
   }
 
+  /**
+   * @param {number} value
+   * @param {number} half
+   * @param {number} limit
+   */
   function clamp(value, half, limit) {
     return Math.min(Math.max(value, half), limit - half);
   }
 
   /* Convert a pointer event to room coordinates. getScreenCTM accounts for the viewBox, the
      current page zoom and any scrolling, so this stays correct without tracking any of them. */
+  /** @param {MouseEvent} event */
   function toRoom(event) {
     const point = svg.createSVGPoint();
     point.x = event.clientX;
@@ -162,6 +224,7 @@
     return point.matrixTransform(svg.getScreenCTM().inverse());
   }
 
+  /** @param {Element} node */
   function applyTransform(node) {
     const x = parseFloat(node.dataset.x);
     const y = parseFloat(node.dataset.y);
@@ -176,6 +239,11 @@
   }
 
   /* The one table of how an edit changes what waits to be written for a rack; null is nothing. */
+  /**
+   * @param {Intent | null} current
+   * @param {typeof EDIT[keyof typeof EDIT]} edit
+   * @returns {Intent | null}
+   */
   function nextIntent(current, edit) {
     switch (edit) {
       case EDIT.MOVE:
@@ -194,12 +262,17 @@
     throw new Error(`unknown edit: ${edit}`);
   }
 
+  /**
+   * @param {string} rackId
+   * @param {typeof EDIT[keyof typeof EDIT]} edit
+   */
   function record(rackId, edit) {
     const next = nextIntent(pending.get(rackId) || null, edit);
     if (next) pending.set(rackId, next);
     else pending.delete(rackId);
   }
 
+  /** @param {Element} node */
   function markMoved(node) {
     record(node.dataset.rackId, EDIT.MOVE);
     node.classList.add('is-dirty');
@@ -208,6 +281,7 @@
 
   /* The only writer of `mode`. Leaving a mode undoes what it showed, and a rack stays selected
      only while racks are what the plan edits. */
+  /** @param {Mode} next */
   function setMode(next) {
     if (next === mode) return;
     const previous = mode;
@@ -221,6 +295,7 @@
     refreshControls();
   }
 
+  /** @param {Element | null} node */
   function select(node) {
     if (selected) selected.classList.remove('is-selected');
     selected = node;
@@ -232,6 +307,7 @@
     return saveState === SAVE.IDLE;
   }
 
+  /** @param {typeof SAVE[keyof typeof SAVE]} next */
   function setSaveState(next) {
     saveState = next;
     svg.classList.toggle('lens-floor--saving', next === SAVE.SAVING);
@@ -250,7 +326,9 @@
     // on the server yet. A saved one needs the delete permission.
     const removable = selected && (config.canDelete || pending.get(selected.dataset.rackId) === INTENT.CREATE);
     removeButton.disabled = saving || !removable;
-    rotateButtons.forEach((b) => { b.disabled = saving || !hasSelection; });
+    rotateButtons.forEach((b) => {
+      b.disabled = saving || !hasSelection;
+    });
     saveButton.disabled = saving || changes === 0;
     if (undoButton) undoButton.disabled = saving || undone.length === 0;
     if (redoButton) redoButton.disabled = saving || redone.length === 0;
@@ -259,6 +337,7 @@
   }
 
   /* The only writer of the status line: what the reader most needs now, from the state. */
+  /** @param {number} changes */
   function writeStatus(changes) {
     const prompt = parts.map((part) => part.prompt()).find(Boolean);
     let line = { text: changes ? `${changes} unsaved change${changes === 1 ? '' : 's'}` : '', danger: false };
@@ -274,6 +353,7 @@
    * Dragging
    * ------------------------------------------------------------------- */
 
+  /** @type {{ node: Element, offsetX: number, offsetY: number, moved: boolean } | null} */
   let drag = null;
 
   svg.addEventListener('pointerdown', function (event) {
@@ -282,7 +362,7 @@
       parts.forEach((part) => part.claims(event));
       return;
     }
-    const node = event.target.closest('.lens-rack');
+    const node = /** @type {Element} */ (event.target).closest(RACK.selector);
     if (!node) {
       if (mode === MODE.PLACING) placeRack(event);
       return;
@@ -310,13 +390,14 @@
     const halfD = parseFloat(node.dataset.depth) / 2;
 
     if (!drag.moved) checkpoint();
-    node.dataset.x = clamp(snap(point.x - drag.offsetX), halfW, floorWidth);
-    node.dataset.y = clamp(snap(point.y - drag.offsetY), halfD, floorDepth);
+    node.dataset.x = String(clamp(snap(point.x - drag.offsetX), halfW, floorWidth));
+    node.dataset.y = String(clamp(snap(point.y - drag.offsetY), halfD, floorDepth));
     applyTransform(node);
     drag.moved = true;
     showPosition();
   });
 
+  /** @param {PointerEvent} event */
   function endDrag(event) {
     if (!drag) return;
     drag.node.classList.remove('is-dragging');
@@ -339,7 +420,7 @@
       checkpoint();
       // Kept in [0, 360) because the model validates that range.
       const next = (parseFloat(selected.dataset.rotation) + by + 360) % 360;
-      selected.dataset.rotation = next;
+      selected.dataset.rotation = String(next);
       applyTransform(selected);
       markMoved(selected);
     });
@@ -355,19 +436,19 @@
     // attribute that carries it whole; otherwise a rack put back on the panel keeps the
     // ellipsis, and is placed again under a name that is not its own.
     unplacedPanel.prepend(
-      panelItems.get(rackId) ||
-        unplacedItem(
-          rackId,
-          node.dataset.name || node.querySelector('.lens-rack-label').textContent,
-          node.dataset.width,
-          node.dataset.depth
-        )
+      panelItems.get(rackId) || unplacedItem(rackId, RACK.read(node).name, node.dataset.width, node.dataset.depth)
     );
     node.remove();
     select(null);
     refreshControls();
   });
 
+  /**
+   * @param {string} rackId
+   * @param {string} name
+   * @param {string} width
+   * @param {string} depth
+   */
   function unplacedItem(rackId, name, width, depth) {
     const item = document.createElement('div');
     item.className = 'lens-unplaced__item';
@@ -385,7 +466,7 @@
   }
 
   unplacedPanel.addEventListener('click', function (event) {
-    const item = event.target.closest('[data-lens-rack]');
+    const item = /** @type {Element} */ (event.target).closest('[data-lens-rack]');
     if (!item || !editable()) return;
     // Placing a rack is a create, unless it was taken off in this session and goes back down.
     if (!config.canAdd && pending.get(item.dataset.lensRack) !== INTENT.DELETE) {
@@ -395,13 +476,14 @@
     if (mode === MODE.PLACING && pendingRack.id === item.dataset.lensRack) return setMode(MODE.IDLE);
     unplacedPanel.querySelectorAll('.is-selected').forEach((n) => n.classList.remove('is-selected'));
     item.classList.add('is-selected');
-    pendingRack = { id: item.dataset.lensRack, name: item.dataset.rackName, node: item };
+    pendingRack = { id: item.dataset.lensRack, name: item.dataset.rackName, node: /** @type {HTMLElement} */ (item) };
     setMode(MODE.PLACING);
     refreshControls();
   });
 
   /* A rack placed here is drawn at its own footprint, which the server resolved from the rack's
      outer dimensions and put on the panel item, so it is the size it will be after a reload. */
+  /** @param {MouseEvent} event */
   function placeRack(event) {
     const point = toRoom(event);
     const width = parseFloat(pendingRack.node.dataset.width);
@@ -410,9 +492,9 @@
     // A rack that stood on the floor earlier in this session goes back as the element it was.
     const group = rackNodes.get(pendingRack.id) || newRackNode(pendingRack.id, pendingRack.name, width, depth);
     group.classList.add('is-dirty');
-    group.dataset.x = clamp(snap(point.x), width / 2, floorWidth);
-    group.dataset.y = clamp(snap(point.y), depth / 2, floorDepth);
-    group.dataset.rotation = 0;
+    group.dataset.x = String(clamp(snap(point.x), width / 2, floorWidth));
+    group.dataset.y = String(clamp(snap(point.y), depth / 2, floorDepth));
+    group.dataset.rotation = '0';
     applyTransform(group);
     racksLayer.appendChild(group);
 
@@ -422,56 +504,14 @@
     select(group);
   }
 
+  /**
+   * @param {string} rackId
+   * @param {string} name
+   * @param {number} width
+   * @param {number} depth
+   */
   function newRackNode(rackId, name, width, depth) {
-    const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    group.setAttribute('class', 'lens-rack');
-    group.dataset.rackId = rackId;
-    group.dataset.name = name;
-    group.dataset.width = width;
-    group.dataset.depth = depth;
-    /* Built as nodes rather than as markup, so the name goes in as text.
-     *
-     * A rack name is free text somebody types. Interpolated into `innerHTML` it is markup, and
-     * a rack named after an <img> tag would run its onerror for everyone who opens the layout
-     * editor. The same rule the trace panel and the hover cards already follow. */
-    const svgNS = 'http://www.w3.org/2000/svg';
-    const shape = (tag, attrs) => {
-      const node = document.createElementNS(svgNS, tag);
-      Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
-      return node;
-    };
-
-    group.appendChild(
-      shape('rect', {
-        class: 'lens-rack-body',
-        x: -width / 2,
-        y: -depth / 2,
-        width: width,
-        height: depth,
-        rx: 4,
-      })
-    );
-    group.appendChild(
-      shape('rect', {
-        class: 'lens-rack-front',
-        x: -width / 2,
-        y: -depth / 2,
-        width: width,
-        height: 7,
-      })
-    );
-    const label = shape('text', {
-      class: 'lens-rack-label',
-      x: 0,
-      y: 0,
-      'dominant-baseline': 'middle',
-      'text-anchor': 'middle',
-    });
-    // The size every other name on this plan is drawn at, so the new rack matches its neighbours.
-    const sibling = svg.querySelector('.lens-rack-label');
-    if (sibling && sibling.style.fontSize) label.style.fontSize = sibling.style.fontSize;
-    label.textContent = name;
-    group.appendChild(label);
+    const group = drawRack(svg, { id: rackId, name, width, depth });
     rackNodes.set(rackId, group);
     return group;
   }
@@ -484,12 +524,14 @@
    * Ctrl + Y redoes; Cmd on a Mac.
    * ------------------------------------------------------------------- */
 
+  /** @type {Record<string, [number, number]>} */
   const NUDGES = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   // Presses closer together than this, in milliseconds, are one step to undo.
   const NUDGE_RUN = 800;
 
   document.addEventListener('keydown', function (event) {
-    const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]');
+    const typing =
+      event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]');
     if (typing || !editable()) return;
 
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
@@ -513,8 +555,8 @@
     const step = event.shiftKey ? 1 : grid || 10;
     const halfW = parseFloat(selected.dataset.width) / 2;
     const halfD = parseFloat(selected.dataset.depth) / 2;
-    selected.dataset.x = clamp(parseFloat(selected.dataset.x) + direction[0] * step, halfW, floorWidth);
-    selected.dataset.y = clamp(parseFloat(selected.dataset.y) + direction[1] * step, halfD, floorDepth);
+    selected.dataset.x = String(clamp(parseFloat(selected.dataset.x) + direction[0] * step, halfW, floorWidth));
+    selected.dataset.y = String(clamp(parseFloat(selected.dataset.y) + direction[1] * step, halfD, floorDepth));
     applyTransform(selected);
     markMoved(selected);
   });
@@ -529,10 +571,16 @@
   /* NetBox sets CSRF_COOKIE_HTTPONLY, so document.cookie cannot see the token and the write
      comes back 403 "CSRF Failed". The hidden input Django renders is the readable copy. */
   function csrfToken() {
-    const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    const input = /** @type {HTMLInputElement | null} */ (document.querySelector('input[name="csrfmiddlewaretoken"]'));
     return input ? input.value : '';
   }
 
+  /**
+   * @param {string} method
+   * @param {string} url
+   * @param {object} [body]
+   * @returns {Promise<any>}
+   */
   async function request(method, url, body) {
     const response = await fetch(url, {
       method: method,
@@ -557,12 +605,16 @@
 
      Paged, because a large hall can hold more placements than the API returns at once and a
      truncated map would report every rack past the first page as "no longer exists". */
+  /** @returns {Promise<Map<string, number>>} */
   async function placementIdsByRack() {
+    /** @type {Map<string, number>} */
     const byRack = new Map();
     let url = `${config.placementsUrl}?floor_id=${config.floorId}&limit=500`;
     while (url) {
       const page = await request('GET', url);
-      page.results.forEach((row) => byRack.set(String(row.rack.id), row.id));
+      page.results.forEach((/** @type {{ id: number, rack: { id: number } }} */ row) =>
+        byRack.set(String(row.rack.id), row.id)
+      );
       url = page.next;
     }
     return byRack;
@@ -579,11 +631,12 @@
       return { text: 'Could not read the current layout. See the console.', failed: true };
     }
 
+    /** @type {string[]} */
     const failures = [];
 
     // A copy, because a change that is saved leaves `pending` inside the loop.
     for (const [rackId, intent] of Array.from(pending)) {
-      const node = svg.querySelector(`.lens-rack[data-rack-id="${rackId}"]`);
+      const node = /** @type {Element} */ (svg.querySelector(`${RACK.selector}[data-rack-id="${rackId}"]`));
       try {
         if (intent === INTENT.CREATE) {
           await request('POST', config.placementsUrl, {
@@ -609,7 +662,7 @@
         record(rackId, EDIT.SAVED);
         if (node) node.classList.remove('is-dirty');
       } catch (error) {
-        failures.push(`${rackId}: ${error.message}`);
+        failures.push(`${rackId}: ${errorText(error)}`);
       }
     }
 
@@ -617,7 +670,10 @@
 
     if (failures.length) {
       console.error('netbox-spatial-lens could not save:', failures);
-      return { text: `${failures.length} change${failures.length === 1 ? '' : 's'} failed. See the console.`, failed: true };
+      return {
+        text: `${failures.length} change${failures.length === 1 ? '' : 's'} failed. See the console.`,
+        failed: true,
+      };
     }
     return { text: 'Saved', failed: false };
   }
@@ -640,7 +696,8 @@
     if (changeCount()) event.preventDefault();
   });
 
-  window.lensEditor = {
+  /** @type {LayoutEditor} */
+  const editor = {
     svg: svg,
     showPosition: showPosition,
     grid: grid,
@@ -659,4 +716,10 @@
   };
 
   refreshControls();
-})();
+  return editor;
+}
+
+document.querySelectorAll('svg[data-lens-zoomable]').forEach((svg) => makeZoomable(/** @type {SVGSVGElement} */ (svg)));
+const config = readConfig('lens-editor-config');
+const editor = config && setupEditor(config);
+if (editor) setupLayers(editor);

@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   test:
-    name: NetBox ${{ matrix.netbox }} on Python ${{ matrix.python }}${{ matrix.branching && ' with netbox-branching' || '' }}
+    name: NetBox ${{ matrix.netbox }} on Python ${{ matrix.python }}${{ matrix.branching && ' with netbox-branching' || '' }}${{ matrix.browser && ' in Chromium' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -54,6 +54,11 @@ jobs:
           - netbox: 'v4.7.0'
             python: '3.12'
             branching: true
+          # The browser tests (tagged `browser`) run once, in Chromium, apart from the suite.
+          - netbox: 'v4.7.0'
+            python: '3.12'
+            branching: false
+            browser: true
 
     env:
       LENS_BRANCHING: ${{ matrix.branching }}
@@ -128,6 +133,13 @@ jobs:
         # checks the real distribution.
         run: uv pip install --system -e ./netbox-spatial-lens
 
+      - name: Install Playwright and Chromium
+        if: matrix.browser
+        # The same version as PLAYWRIGHT in the Makefile and the dev stack's browser service.
+        run: |
+          uv pip install --system playwright==1.65.2
+          playwright install --with-deps chromium
+
       - name: Configure NetBox
         run: |
           ln -s "$GITHUB_WORKSPACE/netbox-spatial-lens/testing/configuration.py" \
@@ -142,12 +154,15 @@ jobs:
           psql -h localhost -U netbox -d netbox -c 'GRANT CREATE ON DATABASE netbox TO netbox;'
 
       - name: Check for missing migrations
+        if: ${{ !matrix.browser }}
         working-directory: netbox
         run: python netbox/manage.py makemigrations netbox_spatial_lens --check --dry-run
 
       - name: Run the test suite
         working-directory: netbox
-        run: python netbox/manage.py test netbox_spatial_lens --keepdb -v 2
+        run: >-
+          python netbox/manage.py test netbox_spatial_lens --keepdb -v 2
+          ${{ matrix.browser && '--tag browser' || '--exclude-tag browser' }}
 
   scripts:
     name: Scripts on Node 24
@@ -162,6 +177,19 @@ jobs:
         uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
+          cache: npm
+
+      - name: Install the checks
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint and check the format
+        run: make js-lint
+
+      - name: Check the contract types match their schemas
+        run: make js-contracts-check
+
+      - name: Type-check
+        run: make js-types
 
       - name: Run the script tests
         run: make test-js

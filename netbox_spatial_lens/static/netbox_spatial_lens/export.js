@@ -5,11 +5,28 @@
  * and the map in world.js. The button exports the one on show. The legends are read from the
  * page, so the image carries the counts and the picked bands the reader sees.
  *
- * Loaded before the scripts that register with it.
+ * Set up by the page before the drawings that register with it.
  */
-(function () {
-  'use strict';
 
+/**
+ * A drawing as a canvas, sized in CSS pixels, with what is missing from the image and whose data it shows.
+ * @typedef {{ canvas: HTMLCanvasElement, width: number, height: number, notes?: string[], credit?: string }} Capture
+ */
+
+/**
+ * A legend as the image draws it, read from the page.
+ * @typedef {{ title: string, rows: { colour: string, border: string, label: string, count: string, picked: boolean }[], narrowed: boolean }} LegendImage
+ */
+
+/**
+ * @typedef {object} Exporter
+ * @property {number} SCALE Image pixels per CSS pixel.
+ * @property {(context: CanvasRenderingContext2D, layer: Element, scale: number) => void} drawLabels
+ * @property {(element: Element, capture: () => Promise<Capture>) => void} register Adds a drawing the button can export.
+ */
+
+/** @returns {Exporter} */
+export function setupExport() {
   // Image pixels per CSS pixel, so text stays sharp when the image is enlarged in a report.
   const SCALE = 2;
   const PAD = 16;
@@ -43,16 +60,22 @@
     'filter',
   ];
 
+  /** @type {{ element: Element, capture: () => Promise<Capture> }[]} */
   const sources = [];
-  const button = document.querySelector('[data-lens-export]');
+  const button = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-lens-export]'));
   // The button's own title, put back when an export works after one that failed.
   const usualTitle = button ? button.title : '';
 
+  /** @param {Element} element */
   function onShow(element) {
     // Not `offsetParent`, which an SVG element does not have.
     return element.getClientRects().length > 0;
   }
 
+  /**
+   * @param {string} url
+   * @returns {Promise<HTMLImageElement>}
+   */
   function loadImage(url) {
     return new Promise(function (resolve, reject) {
       const image = new Image();
@@ -62,40 +85,52 @@
     });
   }
 
+  /**
+   * @param {string} url
+   * @returns {Promise<string>}
+   */
   async function dataUrl(url) {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`${response.status} for ${url}`);
     const blob = await response.blob();
     return new Promise(function (resolve, reject) {
       const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
+      reader.onload = () => resolve(/** @type {string} */ (reader.result));
       reader.onerror = reject;
       reader.readAsDataURL(blob);
     });
   }
 
   /* The plan as a canvas, at the zoom it is shown at. */
+  /**
+   * @param {SVGSVGElement} svg
+   * @returns {Promise<Capture>}
+   */
   async function captureSvg(svg) {
     const box = svg.getBoundingClientRect();
-    const copy = svg.cloneNode(true);
+    const copy = /** @type {SVGSVGElement} */ (svg.cloneNode(true));
     const originals = svg.querySelectorAll('*');
     copy.querySelectorAll('*').forEach(function (node, index) {
       const style = getComputedStyle(originals[index]);
-      SVG_STYLES.forEach((name) => node.style.setProperty(name, style.getPropertyValue(name)));
+      const { style: inline } = /** @type {SVGElement} */ (node);
+      SVG_STYLES.forEach((name) => inline.setProperty(name, style.getPropertyValue(name)));
     });
     copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    copy.setAttribute('width', box.width);
-    copy.setAttribute('height', box.height);
+    copy.setAttribute('width', String(box.width));
+    copy.setAttribute('height', String(box.height));
 
     // An SVG drawn as an image may not fetch anything, so each background is embedded in it.
+    /** @type {string[]} */
     const notes = [];
     await Promise.all(
       Array.from(copy.querySelectorAll('image')).map(async function (image) {
         try {
-          image.setAttribute('href', await dataUrl(image.getAttribute('href')));
-        } catch (error) {
+          image.setAttribute('href', await dataUrl(/** @type {string} */ (image.getAttribute('href'))));
+        } catch {
           const title = image.querySelector('title');
-          notes.push(`The background "${title ? title.textContent : 'layer'}" could not be read and is not in this image.`);
+          notes.push(
+            `The background "${title ? title.textContent : 'layer'}" could not be read and is not in this image.`
+          );
           image.remove();
         }
       })
@@ -108,19 +143,33 @@
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(box.width * SCALE);
       canvas.height = Math.round(box.height * SCALE);
-      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
       return { canvas, width: box.width, height: box.height, notes };
     } finally {
       URL.revokeObjectURL(url);
     }
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} context
+   * @param {number} x
+   * @param {number} y
+   * @param {number} width
+   * @param {number} height
+   * @param {number} radius
+   */
   function roundedRect(context, x, y, width, height, radius) {
     context.beginPath();
     context.roundRect(x, y, width, height, radius);
   }
 
   /* Draw the HTML labels of a layer onto a canvas of the same place, `scale` pixels per CSS pixel. */
+  /**
+   * @param {CanvasRenderingContext2D} context
+   * @param {Element} layer
+   * @param {number} scale
+   */
   function drawLabels(context, layer, scale) {
     const origin = layer.getBoundingClientRect();
     context.save();
@@ -145,6 +194,7 @@
     context.restore();
   }
 
+  /** @param {Element} list */
   function legendTitle(list) {
     const onMap = list.closest('.lens-map-legend');
     if (onMap) return onMap.querySelector('.lens-map-legend__title').textContent.trim();
@@ -155,6 +205,7 @@
   }
 
   /* The legends of the page. One folded away on the map still explains the map, so it is kept. */
+  /** @returns {LegendImage[]} */
   function readLegends() {
     return Array.from(document.querySelectorAll('ul.lens-legend'))
       .filter((list) => onShow(list) || list.closest('.lens-map-legends'))
@@ -175,6 +226,11 @@
       .filter((legend) => legend.rows.length);
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} context
+   * @param {string} text
+   * @param {number} width
+   */
   function clip(context, text, width) {
     if (context.measureText(text).width <= width) return text;
     let cut = text;
@@ -182,6 +238,13 @@
     return `${cut}…`;
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} context
+   * @param {LegendImage} legend
+   * @param {number} x
+   * @param {number} y
+   * @param {{ text: string, background: string }} colours
+   */
   function drawLegend(context, legend, x, y, colours) {
     context.textBaseline = 'middle';
     context.textAlign = 'left';
@@ -213,6 +276,7 @@
   }
 
   /* The first background that is a colour, from `element` outwards. */
+  /** @param {Element} element */
   function backgroundOf(element) {
     for (let node = element; node; node = node.parentElement) {
       const colour = getComputedStyle(node).backgroundColor;
@@ -221,12 +285,18 @@
     return '#ffffff';
   }
 
+  /**
+   * @param {Capture & { notes: string[] }} drawing
+   * @param {{ title: string, subtitle: string }} heading
+   * @param {Element} element
+   */
   function compose(drawing, heading, element) {
     const legends = readLegends();
     const width = Math.max(drawing.width, LEGEND_WIDTH * 2) + PAD * 2;
     const perRow = Math.max(1, Math.floor((width - PAD * 2) / LEGEND_WIDTH));
 
     // Legends side by side, wrapped into as many bands as the width needs.
+    /** @type {LegendImage[][]} */
     const bands = [];
     legends.forEach(function (legend, index) {
       if (index % perRow === 0) bands.push([]);
@@ -237,12 +307,17 @@
 
     const headerHeight = 56;
     const height =
-      headerHeight + drawing.height + PAD + bandHeights.reduce((sum, h) => sum + h, 0) + footnotes.length * ROW + PAD / 2;
+      headerHeight +
+      drawing.height +
+      PAD +
+      bandHeights.reduce((sum, h) => sum + h, 0) +
+      footnotes.length * ROW +
+      PAD / 2;
 
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(width * SCALE);
     canvas.height = Math.round(height * SCALE);
-    const context = canvas.getContext('2d');
+    const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
     context.scale(SCALE, SCALE);
 
     const colours = { text: getComputedStyle(element).color, background: backgroundOf(element) };
@@ -278,6 +353,7 @@
     return canvas;
   }
 
+  /** @param {string} text */
   function slug(text) {
     return text
       .toLowerCase()
@@ -288,6 +364,7 @@
 
   function today() {
     const now = new Date();
+    /** @param {number} n */
     const two = (n) => String(n).padStart(2, '0');
     return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
   }
@@ -305,7 +382,7 @@
         { title, subtitle: [colouring, date].filter(Boolean).join(' · ') },
         source.element
       );
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const blob = /** @type {Blob} */ (await new Promise((resolve) => canvas.toBlob(resolve, 'image/png')));
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
       link.download = `${[slug(title), slug(colouring || ''), date].filter(Boolean).join('-')}.png`;
@@ -320,7 +397,8 @@
     }
   }
 
-  window.lensExport = {
+  /** @type {Exporter} */
+  const exporter = {
     SCALE,
     drawLabels,
     /* `capture()` resolves to { canvas, width, height } in CSS pixels, with optional `notes`
@@ -331,9 +409,11 @@
     },
   };
 
-  if (!button) return;
+  if (!button) return exporter;
   button.addEventListener('click', download);
-  document.querySelectorAll('[data-lens-plan] svg.lens-floor').forEach(function (svg) {
-    window.lensExport.register(svg, () => captureSvg(svg));
+  const plans = /** @type {NodeListOf<SVGSVGElement>} */ (document.querySelectorAll('[data-lens-plan] svg.lens-floor'));
+  plans.forEach(function (svg) {
+    exporter.register(svg, () => captureSvg(svg));
   });
-})();
+  return exporter;
+}

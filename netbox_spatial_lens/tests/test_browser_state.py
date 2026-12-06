@@ -1,0 +1,165 @@
+"""
+What the reader has narrowed a drawing to survives what it should: a link, a colouring switch, a
+reload, the way back, a new tab. Only a running script keeps it, so only a browser can test it.
+"""
+
+from django.urls import reverse
+
+from netbox_spatial_lens.tests.base import BrowserTestCase, cable, make_device, make_floor, make_rack, place
+
+DRAWN_3D = "document.querySelector('[data-lens-3d-controls]')?.hidden === false"
+
+# The state the rack page shows, read from its controls rather than from the hash.
+READ_RACK = """() => {
+  const all = (selector) => [...document.querySelectorAll(selector)];
+  return {
+    mode: all('[data-lens-mode][aria-pressed=true]').map((b) => b.dataset.lensMode).join(),
+    names: document.querySelector('[data-lens-labels]').getAttribute('aria-pressed'),
+    view: all('[data-lens-view].active').map((b) => b.dataset.lensView).join() || 'hand',
+    bands: all('[data-lens-band][aria-pressed=true]')
+      .map((b) => `${b.closest('ul').dataset.lensFilter}:${b.dataset.lensBand}`),
+    picks: all('[data-lens-pick][aria-checked=true]').map((row) => row.dataset.lensPick),
+    find: document.querySelector('[data-lens-find]').value,
+  };
+}"""
+DEVICE_NAMES = (
+    "[...document.querySelectorAll('.lens-3d__labels .lens-3d__name')].filter((n) => n.style.display !== 'none').length"
+)
+WHEEL = """(selector) => {
+  const target = [...document.querySelectorAll(selector)].find((node) => node.getBoundingClientRect().width > 300);
+  const box = target.getBoundingClientRect();
+  target.dispatchEvent(new WheelEvent('wheel', {
+    deltaY: -120, ctrlKey: selector.startsWith('svg'), bubbles: true, cancelable: true,
+    clientX: box.x + box.width / 3, clientY: box.y + box.height / 3,
+  }));
+}"""
+
+
+class RackStateTest(BrowserTestCase):
+    def setUp(self):
+        super().setUp()
+        self.rack = make_rack(self.site, name='R1', u_height=12)
+        a = make_device(
+            self.site, self.rack, 'a', self.role, self.manufacturer, position=1, interfaces=1, power_ports=1
+        )
+        b = make_device(self.site, self.rack, 'b', self.role, self.manufacturer, position=3, interfaces=1)
+        pdu = make_device(
+            self.site, self.rack, 'pdu', self.switch_role, self.manufacturer, position=5, power_ports=1, outlets=1
+        )
+        cable(a.interfaces.first(), b.interfaces.first())
+        cable(a.powerports.first(), pdu.poweroutlets.first())
+        self.url = reverse('dcim:rack_lens', args=[self.rack.pk])
+
+    def open_rack(self, query: str = '?colour=role', hash_: str = ''):
+        page = self.open(f'{self.url}{query}{hash_}')
+        self.wait_for(page, DRAWN_3D)
+        return page
+
+    def test_a_link_opens_the_rack_as_it_says(self):
+        # Three devices face the front: their names show from the front and the 3/4 view, in Images only.
+        for mode in ('images', 'colour'):
+            for names in ('on', 'off'):
+                for view in ('front', 'rear', 'side', 'angle'):
+                    with self.subTest(mode=mode, names=names, view=view):
+                        page = self.open_rack(hash_=f'#mode={mode}&names={names}&camera={view}')
+                        shown = 3 if mode == 'images' and names == 'on' and view in ('front', 'angle') else 0
+                        self.wait_for(page, f'{DEVICE_NAMES} === {shown}')
+                        state = page.evaluate(READ_RACK)
+                        self.assertEqual(
+                            (state['mode'], state['names'], state['view']), (mode, str(names == 'on').lower(), view)
+                        )
+                        self.assertEqual(self.console_errors(page), [])
+                        page.context.close()
+
+    def test_another_colouring_keeps_the_view_and_the_filters_but_not_the_device_bands(self):
+        page = self.open_rack()
+        page.click('ul[data-lens-filter="devices"] [data-lens-band]')
+        page.click('[data-lens-labels]')
+        page.click('[data-lens-view="rear"]')
+        page.click('ul[data-lens-filter="cables"] [data-lens-band]')
+        page.evaluate("document.querySelector('[data-lens-pick]').click()")
+        page.fill('[data-lens-find]', 'a')
+        before = page.evaluate(READ_RACK)
+        # A band read off the old colouring must not travel, since another colouring may share its key.
+        carried = page.eval_on_selector('a[data-lens-keep-state][href*="colour=status"]', '(link) => link.hash')
+        self.assertNotIn('band-devices', carried)
+        self.assertIn('band-cables', carried)
+        page.click('a[data-lens-keep-state][href*="colour=status"]')
+        self.wait_for(page, DRAWN_3D)
+        after = page.evaluate(READ_RACK)
+        for key in ('mode', 'names', 'view', 'picks', 'find'):
+            self.assertEqual(after[key], before[key], key)
+        self.assertEqual(before['mode'], 'colour')
+        self.assertEqual([band for band in after['bands'] if band.startswith('devices:')], [])
+        self.assertEqual(
+            [band for band in after['bands'] if band.startswith('cables:')],
+            [band for band in before['bands'] if band.startswith('cables:')],
+        )
+        self.assertEqual(self.console_errors(page), [])
+
+    def test_a_link_carries_the_state_before_anybody_clicks_it(self):
+        page = self.open_rack()
+        page.click('[data-lens-mode="colour"]')
+        href = page.get_attribute('a[data-lens-keep-state][href*="colour=status"]', 'href')
+        hash_ = page.evaluate('document.querySelector(\'a[data-lens-keep-state][href*="colour=status"]\').hash')
+        self.assertIn('colour=status', href)
+        self.assertIn('mode=colour', hash_)
+
+    def test_a_reload_right_after_typing_keeps_the_find_box(self):
+        page = self.open_rack()
+        page.fill('[data-lens-find]', 'pdu')
+        page.reload()
+        self.wait_for(page, DRAWN_3D)
+        self.assertEqual(page.evaluate(READ_RACK)['find'], 'pdu')
+
+    def test_the_way_back_opens_the_last_camera_of_a_burst(self):
+        page = self.open_rack()
+        page.wait_for_timeout(600)
+        for _ in range(3):
+            page.evaluate(WHEEL, '[data-lens-3d-canvas] canvas')
+            page.wait_for_timeout(30)
+        last = page.evaluate("document.querySelector('a[data-lens-keep-state]').hash")
+        page.goto(f'{self.base_url}{reverse("dcim:site_list")}')
+        page.go_back()
+        self.wait_for(page, DRAWN_3D)
+        camera = [part for part in last.lstrip('#').split('&') if part.startswith('camera=')]
+        self.assertTrue(camera)
+        self.assertIn(camera[0], page.evaluate('location.hash'))
+
+
+class FloorStateTest(BrowserTestCase):
+    def setUp(self):
+        super().setUp()
+        self.floor = make_floor(self.site)
+        for index, name in enumerate(('R1', 'R2', 'R3')):
+            rack = make_rack(self.site, name=name, u_height=12)
+            place(self.floor, rack, x=150 + 200 * index, y=200)
+            make_device(self.site, rack, f'd{index}', self.role, self.manufacturer, position=1, u_height=2)
+
+    def test_the_3d_camera_survives_another_colouring(self):
+        page = self.open(f'{self.floor.get_absolute_url()}?colour=space')
+        self.wait_for(page, DRAWN_3D)
+        page.evaluate(WHEEL, '[data-lens-3d-canvas] canvas')
+        # The controls glide on after the wheel; the link is read once they have come to rest.
+        page.wait_for_timeout(1500)
+        link = 'a[data-lens-keep-state][href*="colour=role"]'
+        camera = page.evaluate(f"decodeURIComponent(document.querySelector('{link}').hash).match(/camera=[^&]+/)[0]")
+        self.assertNotEqual(camera, 'camera=angle')
+        page.click(link)
+        self.wait_for(page, DRAWN_3D)
+        self.assertIn(camera, page.evaluate('decodeURIComponent(location.hash)'))
+        self.assertEqual(page.evaluate("[...document.querySelectorAll('[data-lens-view].active')].length"), 0)
+        self.assertEqual(self.console_errors(page), [])
+
+    def test_the_2d_zoom_survives_another_colouring(self):
+        page = self.open(f'{self.floor.get_absolute_url()}?colour=space#view=2d')
+        self.wait_for(page, 'document.querySelector(\'[data-lens-floor-panel="2d"]\')?.hidden === false')
+        page.evaluate(WHEEL, 'svg[data-lens-zoomable]')
+        self.wait_for(page, "location.hash.includes('zoom=')")
+        zoom = page.evaluate('decodeURIComponent(location.hash).match(/zoom=[^&]+/)[0]')
+        page.click('a[data-lens-keep-state][href*="colour=role"]')
+        self.wait_for(page, 'document.querySelector(\'[data-lens-floor-panel="2d"]\')?.hidden === false')
+        x, y, width = (round(float(v)) for v in zoom.removeprefix('zoom=').split(','))
+        box = page.evaluate("document.querySelector('svg[data-lens-zoomable]').getAttribute('viewBox')").split()
+        self.assertEqual([round(float(v)) for v in box[:3]], [x, y, width])
+        self.assertEqual(self.console_errors(page), [])

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Trace",
+  "description": "The answer of the trace view trace/<type>/<id>/, read by the rack panel; built in views.TraceView from tracing.Trace.",
+  "type": "object",
+  "properties": {
+    "origin": { "$ref": "#/$defs/end" },
+    "complete": { "type": "boolean" },
+    "reaches": { "type": "string" },
+    "hops": {
+      "type": "array",
+      "items": {
+        "title": "TraceHop",
+        "description": "One step: what it leaves, over which cable, what it reaches. Ids are null where the reader may not view the object.",
+        "type": "object",
+        "properties": {
+          "index": { "type": "integer" },
+          "from": { "$ref": "#/$defs/end" },
+          "to": { "$ref": "#/$defs/end" },
+          "cable": {
+            "type": "object",
+            "properties": { "label": { "type": "string" }, "id": { "type": ["integer", "null"] } },
+            "required": ["label", "id"],
+            "additionalProperties": false
+          },
+          "device_id": { "type": ["integer", "null"] },
+          "rack_id": { "type": ["integer", "null"] },
+          "rack": { "type": "string" },
+          "kind": { "type": "string" }
+        },
+        "required": ["index", "from", "to", "cable", "device_id", "rack_id", "rack", "kind"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["origin", "complete", "reaches", "hops"],
+  "additionalProperties": false,
+  "$defs": {
+    "end": {
+      "title": "TraceEnd",
+      "type": "object",
+      "properties": { "label": { "type": "string" }, "device": { "type": "string" } },
+      "required": ["label", "device"],
+      "additionalProperties": false
+    }
+  }
+}
