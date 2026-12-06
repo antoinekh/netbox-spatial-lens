@@ -9,7 +9,7 @@
  */
 
 import { drawCabinet, drawDevice, FACE } from 'lens/cabinet3d';
-import { EVENTS } from 'lens/core';
+import { EVENTS, requiredElement } from 'lens/core';
 import { follow, isDark, openStage, PICK_LAYER } from 'lens/stage3d';
 
 /**
@@ -54,7 +54,7 @@ function build(stage, config, { element, state, panel, legend, finder }) {
   const { THREE, scene } = stage;
   const { rack, devices, cables, reservations, free } = config.scene;
   const colours = config.colours;
-  const controlsBar = /** @type {HTMLElement} */ (element.querySelector('[data-lens-3d-controls]'));
+  const controlsBar = requiredElement(element, '[data-lens-3d-controls]');
 
   /* ----------------------------------------------------------------------
    * The cabinet

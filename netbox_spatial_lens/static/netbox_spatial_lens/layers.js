@@ -313,7 +313,7 @@ export function setupLayers(panel, editor) {
     if (calibrating) {
       const form = scaleForm();
       form.hidden = next !== SCALE.DISTANCE;
-      if (next === SCALE.DISTANCE) /** @type {HTMLInputElement} */ (form.querySelector('input')).focus();
+      if (next === SCALE.DISTANCE) requiredElement(form, 'input').focus();
     }
     drawFrame();
     editor.refreshControls();
@@ -526,7 +526,7 @@ export function setupLayers(panel, editor) {
     if (!form) return;
     event.preventDefault();
     if (!editor.editable()) return;
-    applyScale(parseFloat(/** @type {HTMLInputElement} */ (form.querySelector('input')).value));
+    applyScale(parseFloat(/** @type {HTMLInputElement} */ (requiredElement(form, 'input')).value));
   });
 
   /* ----------------------------------------------------------------------

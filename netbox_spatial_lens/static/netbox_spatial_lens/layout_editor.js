@@ -11,7 +11,7 @@
  * The page keeps no view state: its hash is the layer form's `calibrate` request, not a view to
  * restore.
  */
-import { errorText, readConfig, requiredData, requiredNumber } from 'lens/core';
+import { errorText, readConfig, requiredData, requiredElement, requiredNumber } from 'lens/core';
 import { RACK } from 'lens/kinds';
 import { setupLayers } from 'lens/layers';
 import { fromScreen, makePlansZoomable } from 'lens/zoom';
@@ -93,20 +93,18 @@ const MODE = Object.freeze({ IDLE: 'idle', PLACING: 'placing', CALIBRATING: 'cal
  */
 
 /**
+ * @param {SVGSVGElement} svg
  * @param {import('contracts/editor_config').EditorConfig} config
- * @returns {LayoutEditor | null}
+ * @returns {LayoutEditor}
  */
-function setupEditor(config) {
-  const svg = /** @type {SVGSVGElement} */ (document.querySelector('.lens-floor'));
-  if (!svg) return null;
-
+function setupEditor(svg, config) {
   svg.classList.add('lens-floor--editing');
 
-  const status = /** @type {HTMLElement} */ (document.querySelector('[data-lens-status]'));
-  const saveButton = /** @type {HTMLButtonElement} */ (document.querySelector('[data-lens-save]'));
-  const removeButton = /** @type {HTMLButtonElement} */ (document.querySelector('[data-lens-remove]'));
+  const status = requiredElement(document, '[data-lens-status]');
+  const saveButton = /** @type {HTMLButtonElement} */ (requiredElement(document, '[data-lens-save]'));
+  const removeButton = /** @type {HTMLButtonElement} */ (requiredElement(document, '[data-lens-remove]'));
   const rotateButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-lens-rotate]'));
-  const unplacedPanel = /** @type {HTMLElement} */ (document.querySelector('[data-lens-unplaced]'));
+  const unplacedPanel = requiredElement(document, '[data-lens-unplaced]');
 
   const floorWidth = requiredNumber(svg, 'width');
   const floorDepth = requiredNumber(svg, 'depth');
@@ -137,7 +135,7 @@ function setupEditor(config) {
   /** @type {{ text: string, danger: boolean } | null} */
   let notice = null;
 
-  const racksLayer = /** @type {SVGGElement} */ (svg.querySelector('.lens-racks'));
+  const racksLayer = requiredElement(svg, '.lens-racks');
   const position = document.querySelector('[data-lens-position]');
   const undoButton = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-lens-undo]'));
   const redoButton = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-lens-redo]'));
@@ -688,27 +686,26 @@ function setupEditor(config) {
 
     // A copy, because a change that is saved leaves `pending` inside the loop.
     for (const [rackId, intent] of Array.from(pending)) {
-      const node = /** @type {Element} */ (svg.querySelector(`${RACK.selector}[data-rack-id="${rackId}"]`));
+      // A rack to delete is no longer on the plan.
+      const node = svg.querySelector(`${RACK.selector}[data-rack-id="${rackId}"]`);
       try {
-        if (intent === INTENT.CREATE) {
-          await request('POST', config.placementsUrl, {
-            floor: config.floorId,
-            rack: Number(rackId),
-            x: requiredNumber(node, 'x'),
-            y: requiredNumber(node, 'y'),
-            rotation: requiredNumber(node, 'rotation'),
-          });
-        } else if (intent === INTENT.UPDATE) {
-          const id = placementIds.get(rackId);
-          if (id === undefined) throw new Error('placement no longer exists');
-          await request('PATCH', `${config.placementsUrl}${id}/`, {
-            x: requiredNumber(node, 'x'),
-            y: requiredNumber(node, 'y'),
-            rotation: requiredNumber(node, 'rotation'),
-          });
-        } else if (intent === INTENT.DELETE) {
+        if (intent === INTENT.DELETE) {
           const id = placementIds.get(rackId);
           if (id !== undefined) await request('DELETE', `${config.placementsUrl}${id}/`);
+        } else {
+          if (!node) throw new Error('the rack is no longer on the plan');
+          const placement = {
+            x: requiredNumber(node, 'x'),
+            y: requiredNumber(node, 'y'),
+            rotation: requiredNumber(node, 'rotation'),
+          };
+          if (intent === INTENT.CREATE) {
+            await request('POST', config.placementsUrl, { floor: config.floorId, rack: Number(rackId), ...placement });
+          } else {
+            const id = placementIds.get(rackId);
+            if (id === undefined) throw new Error('placement no longer exists');
+            await request('PATCH', `${config.placementsUrl}${id}/`, placement);
+          }
         }
         // A second Save after a failure must not send a create twice: the API refuses it.
         record(rackId, EDIT.SAVED);
@@ -774,8 +771,9 @@ function setupEditor(config) {
 /** The layout page: its plan made zoomable, the editor, then the background layers that register with it. */
 export function startLayoutEditor() {
   makePlansZoomable();
+  const svg = /** @type {SVGSVGElement | null} */ (document.querySelector('.lens-floor'));
   const config = readConfig('lens-editor-config');
-  const editor = config && setupEditor(config);
+  const editor = svg && config ? setupEditor(svg, config) : null;
   const panel = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-layers]'));
   if (editor && panel) setupLayers(panel, editor);
 }

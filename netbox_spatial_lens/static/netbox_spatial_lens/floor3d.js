@@ -415,7 +415,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     state.set('racks', next === DISPLAY.DEVICES ? [DISPLAY.DEVICES] : []);
     if (next === DISPLAY.CABINETS) return showRacks();
     const button = /** @type {HTMLButtonElement} */ (
-      rackSwitch.querySelector(`[data-lens-rack-display="${DISPLAY.DEVICES}"]`)
+      requiredElement(rackSwitch, `[data-lens-rack-display="${DISPLAY.DEVICES}"]`)
     );
     button.disabled = true;
     loadDevices()

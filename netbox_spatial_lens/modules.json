@@ -79,7 +79,9 @@
     "core",
     "rack3d"
   ],
-  "stage3d": [],
+  "stage3d": [
+    "core"
+  ],
   "state": [],
   "world": [
     "page",

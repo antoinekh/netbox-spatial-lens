@@ -16,6 +16,8 @@
  * asks for one, and not otherwise, so a stage nobody is moving costs nothing.
  */
 
+import { requiredElement } from 'lens/core';
+
 /**
  * A hover card as a stage shows it: a title, plain lines, and what a click does.
  * @typedef {{ title: string, lines?: string[], action?: string | null }} StageCard
@@ -218,7 +220,7 @@ async function loadThree(config, noun) {
  * @returns {Promise<boolean>}
  */
 export async function openStage(element, config, noun, build, page) {
-  const message = /** @type {HTMLElement} */ (element.querySelector('[data-lens-3d-message]'));
+  const message = requiredElement(element, '[data-lens-3d-message]');
   try {
     const lib = await loadThree(config, noun);
     build(createStage(element, lib, page));
@@ -245,9 +247,9 @@ export async function openStage(element, config, noun, build, page) {
 function createStage(element, lib, { state, exporter }) {
   const { THREE, OrbitControls, CSS2DRenderer, CSS2DObject, RoomEnvironment, mergeGeometries } = lib;
 
-  const host = /** @type {HTMLElement} */ (element.querySelector('[data-lens-3d-canvas]'));
-  const tip = /** @type {HTMLElement} */ (element.querySelector('[data-lens-3d-tip]'));
-  const controlsBar = /** @type {HTMLElement} */ (element.querySelector('[data-lens-3d-controls]'));
+  const host = requiredElement(element, '[data-lens-3d-canvas]');
+  const tip = requiredElement(element, '[data-lens-3d-tip]');
+  const controlsBar = requiredElement(element, '[data-lens-3d-controls]');
 
   /* ----------------------------------------------------------------------
    * Renderer, light, camera
