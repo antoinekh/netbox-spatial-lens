@@ -26,6 +26,7 @@ export function startViewState() {
   // The only copy every reader sees. The address follows it at once, then at most once every
   // WRITE_EVERY while it keeps changing, so a reload right after a click still finds the click.
   const state = new URLSearchParams(window.location.hash.slice(1));
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let writing = null;
   let written = -Infinity;
 
@@ -53,6 +54,7 @@ export function startViewState() {
    * "Open link in new tab" follows the link without one. */
   const links = /** @type {NodeListOf<HTMLAnchorElement>} */ (document.querySelectorAll('a[data-lens-keep-state]'));
 
+  /** @param {string} dropBands */
   function keptWithout(dropBands) {
     const dropped = new Set(
       dropBands

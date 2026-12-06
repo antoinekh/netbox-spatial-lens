@@ -20,7 +20,9 @@
  * @returns {{ pages: { width: number, height: number }[], places: Place[] }} The places in the order of `sizes`.
  */
 export function pack(sizes, { pageWidth, pageHeight, padding }) {
+  /** @type {{ width: number, height: number }[]} */
   const pages = [];
+  /** @type {Place[]} */
   const places = new Array(sizes.length);
   const order = sizes.map((_, index) => index).sort((a, b) => sizes[b].height - sizes[a].height);
   let x = 0;

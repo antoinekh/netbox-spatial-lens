@@ -24,8 +24,11 @@ export function groupByMaterial(pieces) {
     byMaterial.get(piece.material).push(piece);
   });
   const materials = [...byMaterial.keys()];
+  /** @type {number[]} */
   const indices = [];
+  /** @type {{ start: number, count: number, materialIndex: number }[]} */
   const groups = [];
+  /** @type {number[]} */
   const owners = [];
   materials.forEach(function (material, materialIndex) {
     const start = indices.length;

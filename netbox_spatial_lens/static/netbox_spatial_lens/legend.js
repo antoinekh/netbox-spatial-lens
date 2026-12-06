@@ -34,7 +34,7 @@ import { EVENTS } from 'lens/core';
  */
 
 /** @type {Legends} */
-const NO_LEGENDS = Object.freeze({ bands: () => [], restore() {} });
+const NO_LEGENDS = Object.freeze({ bands: () => /** @type {string[]} */ ([]), restore() {} });
 
 /**
  * @param {import('lens/state').ViewState | null} state
@@ -47,12 +47,14 @@ export function setupLegends(state) {
   // group -> Map of band -> { label, count }. Empty means all of them, never none.
   const picked = new Map();
 
+  /** @param {string} group */
   function buttonsOf(group) {
     return /** @type {NodeListOf<HTMLButtonElement>} */ (
       document.querySelectorAll(`[data-lens-filter="${group}"] [data-lens-band]`)
     );
   }
 
+  /** @param {Element} button */
   function describe(button) {
     return {
       label: (button.querySelector('.lens-legend__label') || button).textContent.trim(),
@@ -60,6 +62,7 @@ export function setupLegends(state) {
     };
   }
 
+  /** @param {string} group */
   function apply(group) {
     const bands = picked.get(group);
 

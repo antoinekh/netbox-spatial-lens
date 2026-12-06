@@ -56,6 +56,13 @@ function readFacts(json) {
   }
 }
 
+/** @returns {string[]} */
+const none = () => [];
+
+// The key a rack is joined by, which a cable names for each of its ends.
+/** @param {string} id */
+const rackKey = (id) => `rack:${id}`;
+
 /** @type {PlanKind} */
 export const RACK = Object.freeze({
   name: 'rack',
@@ -69,10 +76,10 @@ export const RACK = Object.freeze({
     value: element.dataset.value,
     facts: readFacts(element.dataset.facts),
   }),
-  key: (rack) => (rack.id == null ? null : `rack:${rack.id}`),
+  key: (rack) => (rack.id == null ? null : rackKey(rack.id)),
   // A name or an asset tag: the label on the cabinet, or the sticker on its door.
   findBy: (rack) => [rack.name || '', rack.assetTag || ''],
-  ends: () => [],
+  ends: none,
   draggable: true,
   hovered: true,
   card: (rack) => ({
@@ -132,9 +139,9 @@ export const CABLE = Object.freeze({
   read: (element) => ({
     ends: [element.dataset.rackA, element.dataset.rackB, element.dataset.rackId].filter(Boolean),
   }),
-  key: () => null,
-  findBy: () => [],
-  ends: (cable) => cable.ends.map((id) => `rack:${id}`),
+  key: () => /** @type {string | null} */ (null),
+  findBy: none,
+  ends: (cable) => cable.ends.map(rackKey),
   draggable: false,
   // The plan names a cable in its native title, so a run under a rack does not cover it with a card.
   hovered: false,

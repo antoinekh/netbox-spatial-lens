@@ -23,11 +23,16 @@ function setupLayerUpload(config) {
   note.setAttribute('role', 'status');
   input.insertAdjacentElement('afterend', note);
 
+  /**
+   * @param {string} text
+   * @param {boolean} [failed]
+   */
   function say(text, failed) {
     note.textContent = text;
     note.classList.toggle('text-danger', Boolean(failed));
   }
 
+  /** @param {File} file */
   async function firstPage(file) {
     const pdfjs = await import(`${config.pdfjsBase}build/pdf.min.mjs`);
     pdfjs.GlobalWorkerOptions.workerSrc = `${config.pdfjsBase}build/pdf.worker.min.mjs`;

@@ -43,8 +43,14 @@ export function setupFinders(state) {
    * A rack can be narrowed by several finders at once: by Tags and by a custom field. It is out
    * of focus while any one of them excludes it, so each finder records its own verdict here
    * rather than setting the shared class, which the next finder would overwrite. */
+  /** @type {WeakMap<Element, Set<string>>} */
   const excludedBy = new WeakMap();
 
+  /**
+   * @param {Element} node
+   * @param {string} group
+   * @param {boolean} excluded
+   */
   function setExcluded(node, group, excluded) {
     let groups = excludedBy.get(node);
     if (!groups) {
@@ -56,10 +62,12 @@ export function setupFinders(state) {
     node.classList.toggle('is-unfocused', groups.size > 0);
   }
 
+  /** @param {Element} finder */
   function rowsOf(finder) {
     return finder.querySelectorAll('[data-lens-pick]');
   }
 
+  /** @param {string} group */
   function apply(group) {
     const finder = document.querySelector(`[data-lens-finder="${group}"]`);
     const chosen = picked.get(group);
@@ -93,6 +101,7 @@ export function setupFinders(state) {
 
   /* What the button and the foot of the panel say: how many rows are ticked, or how many the
      legend has left to tick. */
+  /** @param {Element} finder */
   function summarise(finder) {
     const chosen = picked.get(finder.dataset.lensFinder);
     const rows = [...rowsOf(finder)];
@@ -116,6 +125,10 @@ export function setupFinders(state) {
   // A legend band changes which rows are offered.
   document.addEventListener(EVENTS.FILTER, () => finders.forEach(summarise));
 
+  /**
+   * @param {Element} finder
+   * @param {string} term
+   */
   function filterRows(finder, term) {
     const needle = term.trim().toLowerCase();
     let shown = 0;
@@ -124,9 +137,10 @@ export function setupFinders(state) {
       row.classList.toggle('is-hidden', !hit);
       if (hit) shown += 1;
     });
-    finder.querySelector('[data-lens-finder-empty]').hidden = shown > 0;
+    /** @type {HTMLElement} */ (finder.querySelector('[data-lens-finder-empty]')).hidden = shown > 0;
   }
 
+  /** @param {Element | null} except */
   function closeFinders(except) {
     finders.forEach(function (finder) {
       if (finder === except) return;
