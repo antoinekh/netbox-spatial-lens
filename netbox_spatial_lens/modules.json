@@ -11,25 +11,15 @@
   ],
   "core": [],
   "editor": [
-    "core",
-    "kinds",
-    "layers",
-    "zoom"
+    "layout_editor"
   ],
   "export": [],
   "finder": [
     "core"
   ],
   "floor": [
-    "cards",
-    "core",
-    "export",
-    "finder",
-    "floor3d",
-    "kinds",
-    "legend",
-    "state",
-    "zoom"
+    "page",
+    "plan"
   ],
   "floor3d": [
     "cabinet3d",
@@ -40,22 +30,39 @@
   ],
   "kinds": [],
   "layer_upload": [
-    "core"
+    "pdf_layer"
   ],
   "layers": [
     "core"
   ],
+  "layout_editor": [
+    "core",
+    "kinds",
+    "layers",
+    "zoom"
+  ],
   "legend": [
     "core"
   ],
-  "rack": [
-    "core",
+  "page": [
     "export",
     "finder",
     "legend",
-    "rack_panel",
-    "rack3d",
     "state"
+  ],
+  "pdf_layer": [
+    "core"
+  ],
+  "plan": [
+    "cards",
+    "core",
+    "floor3d",
+    "kinds",
+    "zoom"
+  ],
+  "rack": [
+    "page",
+    "rack_panel"
   ],
   "rack3d": [
     "cabinet3d",
@@ -63,18 +70,19 @@
     "stage3d"
   ],
   "rack_panel": [
-    "core"
+    "core",
+    "rack3d"
   ],
   "stage3d": [],
   "state": [],
   "world": [
+    "page",
+    "world_map"
+  ],
+  "world_map": [
     "cards",
     "core",
-    "export",
-    "finder",
-    "kinds",
-    "legend",
-    "state"
+    "kinds"
   ],
   "zoom": [
     "kinds"

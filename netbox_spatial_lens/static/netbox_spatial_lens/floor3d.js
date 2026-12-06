@@ -26,7 +26,7 @@ import { BOX_SIDE, boxIndices, CABINET_FINISH, follow, isDark, openStage, PICK_L
  * @typedef {object} Floor3dParts
  * @property {Element} element The stage's container, `[data-lens-3d]`.
  * @property {import('lens/state').ViewState} state
- * @property {import('lens/floor').FloorPlan} plan
+ * @property {import('lens/plan').FloorPlan} plan
  * @property {import('lens/legend').Legends} legend
  * @property {import('lens/finder').Finders} finder
  * @property {import('lens/export').Exporter} exporter

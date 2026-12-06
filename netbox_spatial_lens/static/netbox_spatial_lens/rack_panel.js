@@ -12,6 +12,7 @@
  * one exception is a trace, which is fetched once per port and cached.
  */
 import { escapeHtml, readConfig } from 'lens/core';
+import { startRack3d } from 'lens/rack3d';
 
 /**
  * What the reader has selected in the rack: a device, a cable or a reserved band, by its id.
@@ -368,4 +369,14 @@ export function setupRackPanel(state) {
       if (findBox) findBox.classList.toggle('is-empty', Boolean(term) && shown === 0);
     },
   };
+}
+
+/**
+ * The rack page's drawing: the column beside it, then the rack in 3D.
+ * @param {import('lens/page').SharedParts} parts
+ */
+export function startRack(parts) {
+  const panel = setupRackPanel(parts.state);
+  const config = readConfig('lens-rack3d-config');
+  if (panel && config) startRack3d(config, { ...parts, panel });
 }

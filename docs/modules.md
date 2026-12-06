@@ -20,6 +20,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `field_filters` | Custom fields offered as filters, the way tags are |
 | `geometry` | Footprints, the scale, and the one type size a drawing gets |
 | `templatetags/lens` | Static URLs that change whenever the file does, the palette as CSS variables, and the import map of every page with a script |
+| `page.js` | What every level starts alike, in order: the view state, the legends, the finders and the export, the page's own drawing, then what the link asked for (`startPage`) |
 | `core.js` | What every script shares: the event names, escaping text for markup, reading a page's config, wording a failure |
 | `cards.js` | The hover card as data, and how the plan and the map show it as markup and a 3D stage as lines |
 | `kinds.js` | The kinds of object the drawings show (rack, cable, device, site, circuit): the item of each, read from an element or made from a 3D scene, how a page finds it, what the find box matches, what it joins, and its hover card |
@@ -28,7 +29,8 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `state.js` | What a drawing is narrowed to, kept in the URL hash |
 | `export.js` | A drawing as a PNG with its title and legends, shared by the floor, the rack and the map |
 | `zoom.js` | Zooming into a floor plan and moving round it, on the floor page and in the editor |
-| `floor.js` | The floor page's entry: the 3D and 2D switch, the plan's hover card, the find box and the rack table |
+| `floor.js` | The floor page's entry |
+| `plan.js` | The floor page's drawing: the 3D and 2D switch, the plan's hover card, the find box and the rack table, then the 3D room |
 | `floor3d.js` | The floor on a 3D stage: cabinets or devices, cabling, filters and the hover card |
 | `stage3d.js` | What every 3D drawing shares: loading Three.js, light and shadow, labels, the hover card and clicks, the camera and its views, and the message shown when it cannot be drawn |
 | `cabinet3d.js` | A cabinet and its devices as meshes, shared by the rack and the floor's Devices view: a mesh per device for the rack, one mesh per rack for the floor, with the names in one atlas |
@@ -36,14 +38,17 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `batch.js` | Many meshes joined into one index grouped by material, keeping the object each triangle came from for picking |
 | `rack3d.js` | The rack on a 3D stage: device images, cables and selection |
 | `rack.js` | The rack page's entry |
-| `rack_panel.js` | The column beside the rack: port allocation, cabling, reservations and the traced path |
-| `world.js` | The world page's entry: the MapLibre globe, and the message shown when it cannot be drawn |
-| `editor.js` | The layout page's entry: dragging and saving a placement |
+| `rack_panel.js` | The rack page's drawing: the column beside the rack (port allocation, cabling, reservations and the traced path), then the rack in 3D |
+| `world.js` | The world page's entry |
+| `world_map.js` | The world page's drawing: the MapLibre globe, and the message shown when it cannot be drawn |
+| `editor.js` | The layout page's entry |
+| `layout_editor.js` | The layout editor: dragging and saving a placement, undo and redo, and the parts that register with it |
 | `layers.js` | The background layers in the editor: show, order, fade and calibrate them |
-| `layer_upload.js` | The layer form's entry: a PDF chosen there, converted to PNG with pdf.js before it is sent |
+| `layer_upload.js` | The layer form's entry |
+| `pdf_layer.js` | A PDF chosen on the layer form, converted to PNG with pdf.js before it is sent |
 | `lens.css` | The styles of every page, drawn from the palette's CSS variables |
 
-The scripts are ES modules, with no build step and nothing shared through `window`. Each page writes `{% lens_scripts '<entry>' %}` in its head: a full page load under Turbo Drive, since a module runs once per document, an import map, which maps every script as `lens/<name>` at a URL that changes with the file, a `modulepreload` of every module the entry imports, read from `modules.json`, so the browser requests them all at once, and the entry module. No module does anything when it is imported: the entry calls each setup in order (`startViewState()`, `setupLegends(state)`, `setupFinders(state)`, `setupExport()`, then the page's own drawing) and hands each part what it needs, and calls `legend.restore()` and `finder.restore()` last, so the bands and ticks a link carries reach every listener like a click. A page that keeps no view state, such as the layout editor, does not start one.
+The scripts are ES modules, with no build step and nothing shared through `window`. Each page writes `{% lens_scripts '<entry>' %}` in its head: a full page load under Turbo Drive, since a module runs once per document, an import map, which maps every script as `lens/<name>` at a URL that changes with the file, a `modulepreload` of every module the entry imports, read from `modules.json`, so the browser requests them all at once, and the entry module. An entry only starts what other modules hold, and no other module does anything when it is imported, so every feature can be imported in a Node test (`tests/js/modules.test.mjs` holds both). The floor, the rack and the world entries call `startPage(draw)` (`page.js`), the one place that keeps the order: `startViewState()`, `setupLegends(state)`, `setupFinders(state)`, `setupExport()`, then `draw` with those parts, then `legend.restore()` and `finder.restore()` last, so the bands and ticks a link carries reach every listener like a click. A page that keeps no view state, such as the layout editor, does not start one.
 
 A drawn object is a kind. The plan template marks each one with `data-lens-kind`, and the plan, the editor, the zoom and the 3D room ask its kind in `kinds.js` rather than naming a class: a new object on a floor, such as an area or a power panel, is one more kind there and an element that carries its name. Each kind has one item: a plan kind reads it from its element, and an adapter (`RACK.fromScene`, `CABLE.fromRun`, `CABLE.fromExit`, `DEVICE.fromScene`) makes the same item from a 3D scene, so its hover card, data that `cards.js` shows as markup on the plan and the map and as lines on a 3D stage, reads the same in 2D and in 3D.
 

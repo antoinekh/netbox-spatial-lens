@@ -184,3 +184,13 @@ export function makeZoomable(svg, { state = null } = {}) {
   svg.addEventListener('pointerup', endDrag);
   svg.addEventListener('pointercancel', endDrag);
 }
+
+/**
+ * Makes every plan on the page zoomable that asks for it with `data-lens-zoomable`.
+ * @param {{ state?: import('lens/state').ViewState | null }} [options]
+ */
+export function makePlansZoomable(options) {
+  document
+    .querySelectorAll('svg[data-lens-zoomable]')
+    .forEach((svg) => makeZoomable(/** @type {SVGSVGElement} */ (svg), options));
+}

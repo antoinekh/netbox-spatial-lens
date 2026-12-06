@@ -14,7 +14,7 @@ import { errorText } from 'lens/core';
 /** @typedef {{ x: number, y: number }} Point */
 /** @typedef {{ layers: Map<string, Record<string, string>>, dirty: Set<string> }} LayersSnapshot */
 
-/** @param {import('lens/editor').LayoutEditor} editor */
+/** @param {import('lens/layout_editor').LayoutEditor} editor */
 export function setupLayers(editor) {
   const panel = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-layers]'));
   if (!panel) return;
