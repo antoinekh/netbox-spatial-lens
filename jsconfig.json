@@ -8,6 +8,8 @@
     "checkJs": true,
     "noEmit": true,
     "strict": false,
+    "noImplicitAny": true,
+    "useUnknownInCatchVariables": true,
     "skipLibCheck": true,
     "types": [],
     "paths": {
