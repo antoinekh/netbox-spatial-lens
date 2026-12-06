@@ -133,6 +133,20 @@ jobs:
         # checks the real distribution.
         run: uv pip install --system -e ./netbox-spatial-lens
 
+      - name: Set up Node
+        if: matrix.browser
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: netbox-spatial-lens/package-lock.json
+
+      - name: Install the npm copies of Three.js and MapLibre
+        if: matrix.browser
+        # The browser tests serve them in place of their CDN, so an outage there cannot fail a run.
+        working-directory: netbox-spatial-lens
+        run: npm ci --no-audit --no-fund
+
       - name: Install Playwright and Chromium
         if: matrix.browser
         # The same version as PLAYWRIGHT in the Makefile and the dev stack's browser service.

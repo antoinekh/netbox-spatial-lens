@@ -353,6 +353,56 @@ WEBGL_COUNTER = """
 """
 
 
+# The npm copies of what the pages load from a CDN by default, at the same releases, which `test_pins.py` holds.
+NODE_MODULES = Path(__file__).resolve().parents[2] / 'node_modules'
+CONTENT_TYPES = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css'}
+
+
+def local_copies() -> dict[str, Path]:
+    """
+    Each CDN URL a page loads, or the start of a whole package's URLs, and the local file or folder that serves it.
+    """
+    from netbox.plugins import get_plugin_config
+
+    from netbox_spatial_lens.templatetags.lens import three_base
+
+    def setting(name: str) -> str:
+        return get_plugin_config('netbox_spatial_lens', name)
+
+    maplibre = NODE_MODULES / 'maplibre-gl' / 'dist'
+    copies = {
+        three_base(): NODE_MODULES / 'three',
+        setting('map_js'): maplibre / 'maplibre-gl.js',
+        setting('map_css'): maplibre / 'maplibre-gl.css',
+    }
+    # An empty setting turns its drawing off, and would otherwise catch every request.
+    return {url: local for url, local in copies.items() if url}
+
+
+def serve_local_copies(context) -> None:
+    """
+    Answer the CDN requests of a Playwright `context` from `node_modules`, so that a test never waits on a
+    network it does not own.
+    """
+
+    def answer(url: str, local: Path):
+        def fulfil(route) -> None:
+            path = local / route.request.url.removeprefix(url).split('?')[0] if local.is_dir() else local
+            # A module from another origin runs only with a CORS header.
+            route.fulfill(
+                path=path,
+                content_type=CONTENT_TYPES.get(path.suffix, 'application/octet-stream'),
+                headers={'Access-Control-Allow-Origin': '*'},
+            )
+
+        return fulfil
+
+    for url, local in local_copies().items():
+        if not local.exists():
+            raise AssertionError(f'{local} is missing: run npm ci, the browser tests serve it in place of {url}')
+        context.route(f'{url}**' if local.is_dir() else url, answer(url, local))
+
+
 @tag('browser')
 class BrowserTestCase(StaticLiveServerTestCase):
     """
@@ -363,7 +413,7 @@ class BrowserTestCase(StaticLiveServerTestCase):
     server at localhost, an origin it trusts.
     """
 
-    # Long enough for Three.js to load from its CDN and draw on CI's software renderer.
+    # Long enough for a 3D drawing on CI's software renderer.
     TIMEOUT_MS = 30_000
 
     @classmethod
@@ -403,6 +453,7 @@ class BrowserTestCase(StaticLiveServerTestCase):
         self.addCleanup(context.close)
         session = self.client.cookies[settings.SESSION_COOKIE_NAME].value
         context.add_cookies([{'name': settings.SESSION_COOKIE_NAME, 'value': session, 'url': self.base_url}])
+        serve_local_copies(context)
         context.add_init_script(WEBGL_COUNTER)
         page = context.new_page()
         page.set_default_timeout(self.TIMEOUT_MS)
