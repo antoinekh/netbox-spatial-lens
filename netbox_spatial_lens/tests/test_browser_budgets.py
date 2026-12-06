@@ -16,7 +16,7 @@ DRAWN_3D = "document.querySelector('[data-lens-3d-controls]')?.hidden === false"
 # On budget_floor (20 racks of 20 devices, half of them with images); programs count from the page load, so
 # Devices includes Cabinets.
 CABINETS = {'programs': 11, 'textureTexels': 10_500_000, 'lastFrameDraws': 150}
-DEVICES = {'programs': 14, 'textureTexels': 14_000_000, 'lastFrameDraws': 300}
+DEVICES = {'programs': 14, 'textureTexels': 14_000_000, 'lastFrameDraws': 200}
 
 
 class FloorBudgetTest(BrowserTestCase):
