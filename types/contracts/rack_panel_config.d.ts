@@ -1,4 +1,4 @@
-/* Written by make js-contracts from netbox_spatial_lens/tests/contracts/: change the schema, then run it. */
+/* Written by make js-contracts from netbox_spatial_lens/contracts/: change the schema, then run it. */
 
 /**
  * What the rack page gives the panel beside the rack (#lens-rack-config), written in rack.html.

@@ -1,4 +1,4 @@
-/* Written by make js-contracts from netbox_spatial_lens/tests/contracts/: change the schema, then run it. */
+/* Written by make js-contracts from netbox_spatial_lens/contracts/: change the schema, then run it. */
 
 /**
  * A box in millimetres: centre x, y, z, then width, height and depth.

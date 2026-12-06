@@ -261,7 +261,7 @@ def extension(source: str):
 
 
 # The schemas of the JSON the pages and the API hand to the scripts; the scripts are typed from them.
-CONTRACTS = Path(__file__).parent / 'contracts'
+CONTRACTS = Path(__file__).parent.parent / 'contracts'
 
 
 @functools.cache

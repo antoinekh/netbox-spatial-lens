@@ -1,4 +1,4 @@
-/* Written by make js-contracts from netbox_spatial_lens/tests/contracts/: change the schema, then run it. */
+/* Written by make js-contracts from netbox_spatial_lens/contracts/: change the schema, then run it. */
 
 /**
  * One line of a hover card: a label and its value.

@@ -20,7 +20,7 @@ RUFF    ?= uvx ruff@0.17.6
 PLAYWRIGHT := 1.65.2
 NODE_BIN := node_modules/.bin
 # The schemas of the JSON the pages hand the scripts; common.json only holds shapes the others share.
-CONTRACTS := netbox_spatial_lens/tests/contracts
+CONTRACTS := netbox_spatial_lens/contracts
 SCHEMAS = $(filter-out %/common.json,$(wildcard $(CONTRACTS)/*.json))
 JSON2TS = $(NODE_BIN)/json2ts --cwd $(CONTRACTS) --bannerComment '/* Written by make js-contracts from $(CONTRACTS)/: change the schema, then run it. */'
 SOURCES := netbox_spatial_lens dev/lens_examples dev/configuration testing .github/scripts

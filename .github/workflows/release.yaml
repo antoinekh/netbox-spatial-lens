@@ -52,8 +52,8 @@ jobs:
       - name: Check the wheel holds the contract schemas
         # The installed tests read them, and CI tests an editable install, which cannot miss them.
         run: |
-          expected=$(ls netbox_spatial_lens/tests/contracts/*.json | wc -l)
-          shipped=$(unzip -l dist/*.whl | grep -c 'netbox_spatial_lens/tests/contracts/[^/]*\.json$')
+          expected=$(ls netbox_spatial_lens/contracts/*.json | wc -l)
+          shipped=$(unzip -l dist/*.whl | grep -c 'netbox_spatial_lens/contracts/[^/]*\.json$')
           (( shipped == expected )) || { echo "the wheel holds $shipped of $expected contract schemas"; exit 1; }
 
       - name: Upload the distribution
