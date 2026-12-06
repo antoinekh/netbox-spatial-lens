@@ -15,6 +15,7 @@ import io
 import json
 import os
 import re
+import time
 import types
 from importlib import import_module
 from pathlib import Path
@@ -497,6 +498,23 @@ class BrowserTestCase(StaticLiveServerTestCase):
             self.fail(
                 f'{condition} never held on {page.url} ("{page.title()}"); console errors: {self.console_errors(page)}'
             )
+
+    def wait_until_still(self, page, expression: str, still_ms: int = 300) -> object:
+        """
+        The value of the JavaScript expression `expression` in `page` once it has not changed for `still_ms`.
+        """
+        deadline = time.monotonic() + self.TIMEOUT_MS / 1000
+        value, since = page.evaluate(expression), time.monotonic()
+        while time.monotonic() < deadline:
+            page.wait_for_timeout(50)
+            current = page.evaluate(expression)
+            if current != value:
+                value, since = current, time.monotonic()
+            elif (time.monotonic() - since) * 1000 >= still_ms:
+                return value
+        raise self.failureException(
+            f'{expression} never came to rest on {page.url}; console errors: {self.console_errors(page)}'
+        )
 
     def webgl_counts(self, page) -> dict[str, int]:
         """

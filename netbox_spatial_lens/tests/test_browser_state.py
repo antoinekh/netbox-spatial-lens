@@ -114,7 +114,7 @@ class RackStateTest(BrowserTestCase):
 
     def test_the_way_back_opens_the_last_camera_of_a_burst(self):
         page = self.open_rack()
-        page.wait_for_timeout(600)
+        # Turns closer together than the address waits between writes, so the last one is left to the way out.
         for _ in range(3):
             page.evaluate(WHEEL, '[data-lens-3d-canvas] canvas')
             page.wait_for_timeout(30)
@@ -140,10 +140,11 @@ class FloorStateTest(BrowserTestCase):
         page = self.open(f'{self.floor.get_absolute_url()}?colour=space')
         self.wait_for(page, DRAWN_3D)
         page.evaluate(WHEEL, '[data-lens-3d-canvas] canvas')
-        # The controls glide on after the wheel; the link is read once they have come to rest.
-        page.wait_for_timeout(1500)
         link = 'a[data-lens-keep-state][href*="colour=role"]'
-        camera = page.evaluate(f"decodeURIComponent(document.querySelector('{link}').hash).match(/camera=[^&]+/)[0]")
+        # The controls glide on after the wheel; the link is read once they have come to rest.
+        camera = self.wait_until_still(
+            page, f"decodeURIComponent(document.querySelector('{link}').hash).match(/camera=[^&]+/)?.[0]"
+        )
         self.assertNotEqual(camera, 'camera=angle')
         page.click(link)
         self.wait_for(page, DRAWN_3D)

@@ -40,7 +40,8 @@ class FloorBudgetTest(BrowserTestCase):
             deltaY: 4, bubbles: true, cancelable: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2,
           }));
         }""")
-        page.wait_for_timeout(500)
+        # The turn asks for a frame; the second one after it has drawn.
+        page.evaluate('() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))')
 
     def test_the_cabinets_and_the_devices_views_stay_within_budget(self):
         page = self.open(self.floor.get_absolute_url())
