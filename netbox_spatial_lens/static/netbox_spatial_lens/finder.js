@@ -15,7 +15,7 @@
  * somewhere a class cannot reach, such as the map's own canvas layers, listen for
  * `lens:finder` instead, which carries the same decision.
  */
-import { EVENTS } from 'lens/core';
+import { EVENTS, requiredElement } from 'lens/core';
 import { FILTERED } from 'lens/legend';
 
 // The class on what a finder leaves out; this module is its only writer, and others import it to read it.
@@ -40,6 +40,7 @@ export function setupFinders(state) {
   if (!finders.length) return NO_FINDERS;
 
   // group -> Set of picked ids, as strings. Empty means "all of them", never "none".
+  /** @type {Map<string, Set<string>>} */
   const picked = new Map();
 
   /* node -> the Set of finder groups that currently leave it out.
@@ -73,8 +74,9 @@ export function setupFinders(state) {
 
   /** @param {string} group */
   function apply(group) {
-    const finder = document.querySelector(`[data-lens-finder="${group}"]`);
+    const finder = requiredElement(document, `[data-lens-finder="${group}"]`);
     const chosen = picked.get(group);
+    if (!chosen) return;
     const key = finder.dataset.lensFinderKey;
 
     // An element can belong to several groups (`~=`), and can carry several ids separated by
@@ -87,12 +89,12 @@ export function setupFinders(state) {
     });
 
     rowsOf(finder).forEach(function (row) {
-      row.setAttribute('aria-checked', String(chosen.has(row.dataset.lensPick)));
+      row.setAttribute('aria-checked', String(chosen.has(row.dataset.lensPick ?? '')));
     });
     finder.classList.toggle('is-picking', Boolean(chosen.size));
 
     summarise(finder);
-    /** @type {HTMLElement} */ (finder.querySelector('[data-lens-finder-clear]')).hidden = !chosen.size;
+    requiredElement(finder, '[data-lens-finder-clear]').hidden = !chosen.size;
 
     state?.set(`pick-${group}`, [...chosen]);
 
@@ -107,7 +109,7 @@ export function setupFinders(state) {
      legend has left to tick. */
   /** @param {Element} finder */
   function summarise(finder) {
-    const chosen = picked.get(finder.dataset.lensFinder);
+    const chosen = picked.get(finder.dataset.lensFinder ?? '') ?? new Set();
     const rows = [...rowsOf(finder)];
     const total = rows.length;
     const offered = rows.filter((row) => !row.classList.contains(FILTERED)).length;
@@ -123,7 +125,7 @@ export function setupFinders(state) {
     const nouns = `${noun}${total === 1 ? '' : 's'}`;
     let summary = offered < total ? `${offered} of ${total} ${nouns}` : `${total} ${nouns}`;
     if (chosen.size) summary = `${chosen.size} of ${total} picked`;
-    finder.querySelector('[data-lens-finder-summary]').textContent = summary;
+    requiredElement(finder, '[data-lens-finder-summary]').textContent = summary;
   }
 
   // A legend band changes which rows are offered.
@@ -141,24 +143,27 @@ export function setupFinders(state) {
       row.classList.toggle('is-hidden', !hit);
       if (hit) shown += 1;
     });
-    /** @type {HTMLElement} */ (finder.querySelector('[data-lens-finder-empty]')).hidden = shown > 0;
+    requiredElement(finder, '[data-lens-finder-empty]').hidden = shown > 0;
   }
 
   /** @param {Element | null} except */
   function closeFinders(except) {
     finders.forEach(function (finder) {
       if (finder === except) return;
-      /** @type {HTMLElement} */ (finder.querySelector('[data-lens-finder-panel]')).hidden = true;
-      finder.querySelector('[data-lens-finder-toggle]').setAttribute('aria-expanded', 'false');
+      requiredElement(finder, '[data-lens-finder-panel]').hidden = true;
+      requiredElement(finder, '[data-lens-finder-toggle]').setAttribute('aria-expanded', 'false');
     });
   }
 
   finders.forEach(function (finder) {
     const group = finder.dataset.lensFinder;
-    const toggle = finder.querySelector('[data-lens-finder-toggle]');
-    const panel = /** @type {HTMLElement} */ (finder.querySelector('[data-lens-finder-panel]'));
-    const search = /** @type {HTMLInputElement} */ (finder.querySelector('[data-lens-finder-search]'));
-    picked.set(group, new Set());
+    if (!group) return;
+    const toggle = requiredElement(finder, '[data-lens-finder-toggle]');
+    const panel = requiredElement(finder, '[data-lens-finder-panel]');
+    const search = /** @type {HTMLInputElement} */ (requiredElement(finder, '[data-lens-finder-search]'));
+    /** @type {Set<string>} */
+    const chosen = new Set();
+    picked.set(group, chosen);
 
     toggle.addEventListener('click', function () {
       const open = panel.hidden;
@@ -180,7 +185,7 @@ export function setupFinders(state) {
       const row = target.closest('[data-lens-pick]');
       if (!row) return;
       const id = row.dataset.lensPick;
-      const chosen = picked.get(group);
+      if (id === undefined) return;
       if (chosen.has(id)) chosen.delete(id);
       else chosen.add(id);
       apply(group);
@@ -194,8 +199,8 @@ export function setupFinders(state) {
       row.click();
     });
 
-    finder.querySelector('[data-lens-finder-clear]').addEventListener('click', function () {
-      picked.get(group).clear();
+    requiredElement(finder, '[data-lens-finder-clear]').addEventListener('click', function () {
+      chosen.clear();
       apply(group);
     });
   });
@@ -223,10 +228,12 @@ export function setupFinders(state) {
     if (!state) return;
     finders.forEach(function (finder) {
       const group = finder.dataset.lensFinder;
+      if (!group) return;
       const rows = new Set([...rowsOf(finder)].map((row) => row.dataset.lensPick));
       const wanted = state.get(`pick-${group}`).filter((id) => rows.has(id));
-      if (!wanted.length) return;
-      wanted.forEach((id) => picked.get(group).add(id));
+      const chosen = picked.get(group);
+      if (!chosen || !wanted.length) return;
+      wanted.forEach((id) => chosen.add(id));
       apply(group);
     });
   }

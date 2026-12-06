@@ -11,7 +11,7 @@
  */
 
 import { cardHtml } from 'lens/cards';
-import { EVENTS, errorText, readConfig } from 'lens/core';
+import { EVENTS, errorText, readConfig, requiredElement } from 'lens/core';
 import { CIRCUIT, SITE } from 'lens/kinds';
 
 /** @typedef {import('contracts/map_config').MapNode} MapNode */
@@ -29,14 +29,12 @@ import { CIRCUIT, SITE } from 'lens/kinds';
  */
 
 /**
+ * @param {HTMLElement} mapEl
  * @param {import('contracts/map_config').MapConfig} config
  * @param {{ finder: import('lens/finder').Finders, exporter: import('lens/export').Exporter }} page
  */
-function setupWorld(config, { finder, exporter }) {
-  const mapEl = /** @type {HTMLElement} */ (document.querySelector('[data-lens-map]'));
-  if (!mapEl) return;
-
-  const message = /** @type {HTMLElement} */ (document.querySelector('[data-lens-map-message]'));
+function setupWorld(mapEl, config, { finder, exporter }) {
+  const message = requiredElement(document, '[data-lens-map-message]');
   // Handed down from palette.py, so the map, the legend and the server agree. The dark theme has
   // its own label and highlight colours, because its ground is dark.
   const palette = isDark() ? { ...config.colours, ...config.colours.dark } : config.colours;
@@ -62,7 +60,7 @@ function setupWorld(config, { finder, exporter }) {
   // How long to wait for MapLibre, its style or the estate before saying the map failed.
   const ASSET_TIMEOUT = 8000;
 
-  const status = document.querySelector('[data-lens-world-status]');
+  const status = requiredElement(document, '[data-lens-world-status]');
   /** @type {WorldSelection | null} */
   let selection = null;
   // The site bands picked out, empty for all of them. Kept here rather than read back off the DOM
@@ -91,7 +89,7 @@ function setupWorld(config, { finder, exporter }) {
      no band is picked, so narrowing to four sites shows the four and not the ocean between them. */
   /** @param {{ animate: boolean }} options */
   function fitToBands({ animate }) {
-    if (!mapReady) return;
+    if (!mapReady || !map) return;
     const kept = config.nodes.filter(inBand);
     const nodes = kept.length ? kept : config.nodes;
     const box = nodes.reduce(
@@ -187,7 +185,9 @@ function setupWorld(config, { finder, exporter }) {
     }
 
     const { type, id } = selection;
+    /** @type {Set<string>} */
     const circuitIds = new Set();
+    /** @type {Set<string>} */
     const nodeKeys = new Set();
 
     lines.forEach(function (entry, key) {
@@ -327,10 +327,11 @@ function setupWorld(config, { finder, exporter }) {
       pinned.remove();
       pinned = null;
     }
-    const entry = selection && selection.type === 'link' ? lines.get(selection.id) : null;
-    if (!map || !entry) return;
+    const current = selection;
+    const entry = current?.type === 'link' ? lines.get(current.id) : null;
+    if (!map || !current || !entry) return;
     // A circuit ticked in the finder has no click to open at, so its card opens between its ends.
-    const at = selection.at || [(entry.a.lon + entry.z.lon) / 2, (entry.a.lat + entry.z.lat) / 2];
+    const at = current.at || [(entry.a.lon + entry.z.lon) / 2, (entry.a.lat + entry.z.lat) / 2];
     pinned = new maplibregl.Popup({ closeOnClick: false, className: 'lens-card lens-card--pinned', offset: 12 })
       .setLngLat(at)
       .setHTML(cardHtml(CIRCUIT.card({ ...entry, pinned: true })))
@@ -449,7 +450,9 @@ function setupWorld(config, { finder, exporter }) {
    * plugin's own keys, which are strings like "site:12", it does not fail loudly: the source
    * simply never finishes loading, so the map draws its basemap and none of the estate on it.
    * The keys therefore live in `properties` and the ids are positions in the array. */
+  /** @type {Map<string, number>} */
   const siteIds = new Map();
+  /** @type {Map<string, number>} */
   const linkIds = new Map();
   let nextFeatureId = 0;
 
@@ -508,19 +511,20 @@ function setupWorld(config, { finder, exporter }) {
     ];
   }
 
-  function addLayers() {
+  /** @param {import('maplibre-gl').Map} globe */
+  function addLayers(globe) {
     /* One source, three layers.
      *
      * The circuits and the sites are one FeatureCollection and the layers pick their half out
      * by geometry type. Two sources would read more plainly, and the reason not to is that a
      * feature id has to be unique per source and both halves are numbered from the same
      * counter here, which keeps `paint` a single lookup rather than two that can drift. */
-    map.addSource('estate', {
+    globe.addSource('estate', {
       type: 'geojson',
       data: { type: 'FeatureCollection', features: linkFeatures().concat(siteFeatures()) },
     });
 
-    map.addLayer({
+    globe.addLayer({
       id: 'links',
       type: 'line',
       source: 'estate',
@@ -533,7 +537,7 @@ function setupWorld(config, { finder, exporter }) {
       },
     });
 
-    map.addLayer({
+    globe.addLayer({
       id: 'sites',
       type: 'circle',
       source: 'estate',
@@ -554,7 +558,7 @@ function setupWorld(config, { finder, exporter }) {
      *
      * MapLibre collides symbols natively and against the basemap's own labels, so a name appears
      * wherever there is room and nowhere there is not. */
-    map.addLayer({
+    globe.addLayer({
       id: 'site-labels',
       type: 'symbol',
       source: 'estate',
@@ -584,32 +588,35 @@ function setupWorld(config, { finder, exporter }) {
     });
   }
 
-  function bindMapEvents() {
+  /** @param {import('maplibre-gl').Map} globe */
+  function bindMapEvents(globe) {
+    /** @param {{ features?: import('maplibre-gl').MapGeoJSONFeature[] }} event */
+    const propertiesOf = (event) => event.features?.[0]?.properties ?? null;
     const popup = new maplibregl.Popup({ closeButton: false, className: 'lens-card', offset: 12 });
 
-    map.on('mousemove', 'sites', function (event) {
-      map.getCanvas().style.cursor = 'pointer';
-      const node = byKey[event.features[0].properties.key];
+    globe.on('mousemove', 'sites', function (event) {
+      globe.getCanvas().style.cursor = 'pointer';
+      const node = byKey[propertiesOf(event)?.key];
       if (node)
         popup
           .setLngLat([node.lon, node.lat])
           .setHTML(cardHtml(SITE.card(node)))
-          .addTo(map);
+          .addTo(globe);
     });
-    map.on('mouseleave', 'sites', function () {
-      map.getCanvas().style.cursor = '';
+    globe.on('mouseleave', 'sites', function () {
+      globe.getCanvas().style.cursor = '';
       popup.remove();
     });
 
     // Clicking a site goes into it. This map is the outermost level, so moving
     // inward is the action the view exists for. A provider network has nowhere to go, so it
     // traces instead.
-    map.on('click', 'sites', function (event) {
-      const node = byKey[event.features[0].properties.key];
+    globe.on('click', 'sites', function (event) {
+      const node = byKey[propertiesOf(event)?.key];
       if (!node) return;
       if (node.url) {
-        // Ctrl or Cmd opens a new tab, as on a link and in the 3D views, whose helper is a module
-        // this classic script cannot import without loading Three.js.
+        // Ctrl or Cmd opens a new tab, as on a link and in the 3D views, whose helper is in a module
+        // that loads Three.js.
         const pointer = event.originalEvent;
         if (pointer.ctrlKey || pointer.metaKey) window.open(node.url, '_blank', 'noopener');
         else window.location.href = node.url;
@@ -620,32 +627,32 @@ function setupWorld(config, { finder, exporter }) {
 
     // A circuit ends under its site's marker, and there the pointer is on the site.
     /** @param {import('maplibre-gl').MapMouseEvent} event */
-    const onSite = (event) => map.queryRenderedFeatures(event.point, { layers: ['sites'] }).length > 0;
+    const onSite = (event) => globe.queryRenderedFeatures(event.point, { layers: ['sites'] }).length > 0;
 
-    map.on('mousemove', 'links', function (event) {
+    globe.on('mousemove', 'links', function (event) {
       if (onSite(event)) return;
-      map.getCanvas().style.cursor = 'pointer';
-      const key = String(event.features[0].properties.id);
+      globe.getCanvas().style.cursor = 'pointer';
+      const key = String(propertiesOf(event)?.id);
       const entry = lines.get(key);
       // The selected circuit already has its card on the map.
       if (!entry || (selection && selection.type === 'link' && selection.id === key)) return popup.remove();
       popup
         .setLngLat(event.lngLat)
         .setHTML(cardHtml(CIRCUIT.card({ ...entry, pinned: false })))
-        .addTo(map);
+        .addTo(globe);
     });
-    map.on('mouseleave', 'links', function () {
-      map.getCanvas().style.cursor = '';
+    globe.on('mouseleave', 'links', function () {
+      globe.getCanvas().style.cursor = '';
       popup.remove();
     });
-    map.on('click', 'links', function (event) {
+    globe.on('click', 'links', function (event) {
       if (onSite(event)) return;
       popup.remove();
-      select('link', String(event.features[0].properties.id), event.lngLat);
+      select('link', String(propertiesOf(event)?.id), event.lngLat);
     });
     // The page's click-away handler leaves the map out, so the map clears on its own empty spots.
-    map.on('click', function (event) {
-      if (!map.queryRenderedFeatures(event.point, { layers: ['sites', 'links'] }).length) setSelection(null);
+    globe.on('click', function (event) {
+      if (!globe.queryRenderedFeatures(event.point, { layers: ['sites', 'links'] }).length) setSelection(null);
     });
   }
 
@@ -689,7 +696,7 @@ function setupWorld(config, { finder, exporter }) {
      * spanning half the world fits to a zoom so low that the GeoJSON source is asked for no
      * tiles at all. It then never loads: the globe turns, and not one site is drawn on it.
      * Constructing at the centre and fitting afterwards costs one animation frame and works. */
-    map = new maplibregl.Map({
+    const globe = new maplibregl.Map({
       container: mapEl,
       style: mapStyle(),
       center: bounds.getCenter(),
@@ -698,10 +705,11 @@ function setupWorld(config, { finder, exporter }) {
       zoom: 2,
       attributionControl: config.tileUrl ? { compact: true } : false,
     });
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
+    map = globe;
+    globe.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
 
     // A tile that 404s is not fatal, so errors are reported rather than thrown.
-    map.on('error', function (event) {
+    globe.on('error', function (event) {
       console.warn('netbox-spatial-lens map:', event?.error?.message || event);
     });
 
@@ -714,10 +722,10 @@ function setupWorld(config, { finder, exporter }) {
      * simply absent. */
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('the map style did not load')), ASSET_TIMEOUT);
-      map.once('style.load', function () {
+      globe.once('style.load', function () {
         clearTimeout(timer);
-        addLayers();
-        bindMapEvents();
+        addLayers(globe);
+        bindMapEvents(globe);
         resolve(undefined);
       });
     });
@@ -735,19 +743,19 @@ function setupWorld(config, { finder, exporter }) {
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('the map drew no sites')), ASSET_TIMEOUT);
       const settle = () => {
-        if (!map.getLayer('sites') || !map.querySourceFeatures('estate').length) return;
+        if (!globe.getLayer('sites') || !globe.querySourceFeatures('estate').length) return;
         clearTimeout(timer);
-        map.off('sourcedata', settle);
-        map.off('idle', settle);
+        globe.off('sourcedata', settle);
+        globe.off('idle', settle);
         resolve(undefined);
       };
-      map.on('sourcedata', settle);
-      map.on('idle', settle);
+      globe.on('sourcedata', settle);
+      globe.on('idle', settle);
       settle();
     });
 
     mapReady = true;
-    exporter.register(mapEl, captureMap);
+    exporter.register(mapEl, () => captureMap(globe));
     fitToBands({ animate: false });
     message.hidden = true;
     apply();
@@ -755,10 +763,13 @@ function setupWorld(config, { finder, exporter }) {
 
   /* The map as a canvas. Read inside the frame that draws it: the map keeps no copy of a frame
      once the browser has shown it. */
-  /** @returns {Promise<import('lens/export').Capture>} */
-  function captureMap() {
+  /**
+   * @param {import('maplibre-gl').Map} globe
+   * @returns {Promise<import('lens/export').Capture>}
+   */
+  function captureMap(globe) {
     return new Promise(function (resolve) {
-      map.once('render', function () {
+      globe.once('render', function () {
         const width = mapEl.clientWidth;
         const height = mapEl.clientHeight;
         const scale = exporter.SCALE;
@@ -766,12 +777,12 @@ function setupWorld(config, { finder, exporter }) {
         canvas.width = Math.round(width * scale);
         canvas.height = Math.round(height * scale);
         const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-        context.drawImage(map.getCanvas(), 0, 0, canvas.width, canvas.height);
+        context.drawImage(globe.getCanvas(), 0, 0, canvas.width, canvas.height);
         const credit = document.createElement('span');
         credit.innerHTML = config.tileUrl ? config.attribution || '' : '';
         resolve({ canvas, width, height, credit: credit.textContent.trim() });
       });
-      map.triggerRepaint();
+      globe.triggerRepaint();
     });
   }
 
@@ -797,6 +808,7 @@ function setupWorld(config, { finder, exporter }) {
  * @param {import('lens/page').SharedParts} parts
  */
 export function startWorld(parts) {
+  const mapEl = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-map]'));
   const config = readConfig('lens-map-config');
-  if (config) setupWorld(config, parts);
+  if (mapEl && config) setupWorld(mapEl, config, parts);
 }

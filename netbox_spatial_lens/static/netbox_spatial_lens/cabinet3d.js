@@ -448,7 +448,7 @@ export function drawDeviceBatch(stage, parent, devices, faceOf, { body }) {
       const [u0, v0, u1, v1] = rect;
       uvs.push(u0 + uv.getX(vertex) * (u1 - u0), v0 + uv.getY(vertex) * (v1 - v0));
     }
-    const index = Array.from(box.index.array, (at) => at + base);
+    const index = Array.from(/** @type {import('three').BufferAttribute} */ (box.index).array, (at) => at + base);
     pieces.push(
       { owner, material: body, indices: index.slice(0, 24) },
       { owner, material: materialOf(plusZ.texture), indices: index.slice(24, 30) },

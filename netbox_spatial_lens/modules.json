@@ -13,7 +13,9 @@
   "editor": [
     "layout_editor"
   ],
-  "export": [],
+  "export": [
+    "core"
+  ],
   "finder": [
     "core",
     "legend"
@@ -34,7 +36,8 @@
     "pdf_layer"
   ],
   "layers": [
-    "core"
+    "core",
+    "zoom"
   ],
   "layout_editor": [
     "core",

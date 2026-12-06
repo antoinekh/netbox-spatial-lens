@@ -34,13 +34,11 @@ const SEARCHED_OUT = 'is-searched-out';
  */
 
 /**
+ * @param {SVGSVGElement} svg
  * @param {import('lens/state').ViewState} state
- * @returns {FloorPlan | null}
+ * @returns {FloorPlan}
  */
-function setupFloorPlan(state) {
-  const svg = /** @type {SVGSVGElement | null} */ (document.querySelector('.lens-floor'));
-  if (!svg) return null;
-
+function setupFloorPlan(svg, state) {
   const plan = document.querySelector('[data-lens-plan]');
   const hover = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-hover]'));
   const find = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-lens-find]'));
@@ -103,7 +101,10 @@ function setupFloorPlan(state) {
     joining.forEach(function ({ element, ends }) {
       element.classList.toggle(
         'is-receded',
-        ends.some((key) => !drawnByKey.has(key) || receded(drawnByKey.get(key).element))
+        ends.some(function (key) {
+          const joined = drawnByKey.get(key);
+          return !joined || receded(joined.element);
+        })
       );
     });
     const found = findable(drawn).map(({ element }) => element);
@@ -149,9 +150,12 @@ function setupFloorPlan(state) {
    * "which is fullest" or "which is emptiest".
    * ------------------------------------------------------------------- */
 
-  /** @param {HTMLElement} header */
-  function sortBy(header) {
-    const headers = /** @type {HTMLElement[]} */ (Array.from(header.parentNode.children));
+  /**
+   * @param {HTMLTableElement} table
+   * @param {HTMLElement} header
+   */
+  function sortBy(table, header) {
+    const headers = /** @type {HTMLElement[]} */ (Array.from(header.parentElement?.children ?? [header]));
     const index = headers.indexOf(header);
     const direction = header.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
     const numeric = header.dataset.sort === 'number';
@@ -174,7 +178,8 @@ function setupFloorPlan(state) {
 
   if (table) {
     table.querySelectorAll('th[data-sort] button').forEach(function (button) {
-      button.addEventListener('click', () => sortBy(button.closest('th')));
+      const header = button.closest('th');
+      if (header) button.addEventListener('click', () => sortBy(table, header));
     });
   }
 
@@ -189,6 +194,7 @@ function setupFloorPlan(state) {
    * is exactly the one whose card would otherwise be half off screen. */
   /** @param {Element} element */
   function place(element) {
+    if (!hover || !plan) return;
     const box = element.getBoundingClientRect();
     const frame = plan.getBoundingClientRect();
     const card = hover.getBoundingClientRect();
@@ -219,6 +225,7 @@ function setupFloorPlan(state) {
    * answered by a name. */
   /** @param {import('lens/kinds').PlanItem} entry */
   function show(entry) {
+    if (!hover) return;
     hover.innerHTML = cardHtml(entry.card());
     hover.hidden = false;
     // Placed after the content is in, so the measurement is of the card that will be shown
@@ -228,6 +235,7 @@ function setupFloorPlan(state) {
   }
 
   function hide() {
+    if (!hover) return;
     hover.hidden = true;
     lightJoins(null);
   }
@@ -291,11 +299,12 @@ function setupFloorPlan(state) {
       button.setAttribute('aria-pressed', String(on));
     });
     if (keep) state.set('view', name === '2d' ? ['2d'] : []);
-    if (hover) hide();
+    hide();
   }
 
   switches.forEach(function (button) {
-    button.addEventListener('click', () => showView(button.dataset.lensFloorView));
+    const name = button.dataset.lensFloorView;
+    if (name) button.addEventListener('click', () => showView(name));
   });
 
   /** @type {FloorPlan} */
@@ -326,7 +335,9 @@ function setupFloorPlan(state) {
  */
 export function startFloor(parts) {
   makePlansZoomable({ state: parts.state });
-  const plan = setupFloorPlan(parts.state);
+  const svg = /** @type {SVGSVGElement | null} */ (document.querySelector('.lens-floor'));
+  if (!svg) return;
+  const plan = setupFloorPlan(svg, parts.state);
   const config = readConfig('lens-floor3d-config');
-  if (plan && config) startFloor3d(config, { ...parts, plan });
+  if (config) startFloor3d(config, { ...parts, plan });
 }

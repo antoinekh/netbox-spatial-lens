@@ -33,6 +33,11 @@
  * @property {(target: any, event: MouseEvent) => void} [open] What a double click does, if anything.
  */
 
+// What a stage reaches before its drawing says what can be picked: nothing.
+const NO_PICKING = Object.freeze(
+  /** @type {Picking} */ ({ objects: () => [], choose: () => null, describe: () => null, hover() {}, click() {} })
+);
+
 /**
  * What a drawing is handed to draw on: Three.js, the scene and its camera, and what every drawing
  * shares, from textures and labels to the pointer and the camera presets.
@@ -304,7 +309,8 @@ function createStage(element, lib, { state, exporter }) {
    * ------------------------------------------------------------------- */
 
   let frame = 0;
-  /** @type {{ start: number, fromPosition: import('three').Vector3, fromTarget: import('three').Vector3, to: { position: import('three').Vector3, target: import('three').Vector3 } } | null} */
+  /** @typedef {{ start: number, fromPosition: import('three').Vector3, fromTarget: import('three').Vector3, to: { position: import('three').Vector3, target: import('three').Vector3 } }} Tween */
+  /** @type {Tween | null} */
   let tween = null;
   /** @type {(() => void)[]} */
   const beforeLabels = [];
@@ -316,7 +322,7 @@ function createStage(element, lib, { state, exporter }) {
   /** @param {number} now */
   function render(now) {
     frame = 0;
-    if (tween) stepTween(now);
+    if (tween) stepTween(tween, now);
     const moving = controls.update();
     renderer.render(scene, camera);
     beforeLabels.forEach((hook) => hook());
@@ -589,12 +595,15 @@ function createStage(element, lib, { state, exporter }) {
     return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
   }
 
-  /** @param {number} now */
-  function stepTween(now) {
-    const t = Math.min(1, (now - tween.start) / CAMERA_MOVE);
+  /**
+   * @param {Tween} move
+   * @param {number} now
+   */
+  function stepTween(move, now) {
+    const t = Math.min(1, (now - move.start) / CAMERA_MOVE);
     const k = easeInOut(t);
-    camera.position.lerpVectors(tween.fromPosition, tween.to.position, k);
-    controls.target.lerpVectors(tween.fromTarget, tween.to.target, k);
+    camera.position.lerpVectors(move.fromPosition, move.to.position, k);
+    controls.target.lerpVectors(move.fromTarget, move.to.target, k);
     if (t >= 1) tween = null;
   }
 
@@ -667,8 +676,8 @@ function createStage(element, lib, { state, exporter }) {
   const raycaster = new THREE.Raycaster();
   raycaster.layers.set(PICK_LAYER);
   const pointer = new THREE.Vector2();
-  /** @type {Picking | null} */
-  let picking = null;
+  /** @type {Picking} */
+  let picking = NO_PICKING;
   /** @type {any} */
   let hovered = null;
   /** @type {PointerEvent | null} */
@@ -678,7 +687,9 @@ function createStage(element, lib, { state, exporter }) {
 
   /** @param {import('three').Object3D} object */
   function shown(object) {
-    for (let node = object; node; node = node.parent) if (!node.visible) return false;
+    for (let node = /** @type {import('three').Object3D | null} */ (object); node; node = node.parent) {
+      if (!node.visible) return false;
+    }
     return true;
   }
 
@@ -736,7 +747,7 @@ function createStage(element, lib, { state, exporter }) {
   }
 
   renderer.domElement.addEventListener('pointermove', function (event) {
-    if (pressed || !picking) return;
+    if (pressed) return;
     const first = !pendingMove;
     pendingMove = event;
     if (!first) return;
@@ -752,7 +763,7 @@ function createStage(element, lib, { state, exporter }) {
 
   renderer.domElement.addEventListener('pointerleave', function () {
     tip.hidden = true;
-    if (picking) setHovered(null);
+    setHovered(null);
   });
 
   renderer.domElement.addEventListener('pointerdown', function (event) {
@@ -770,13 +781,13 @@ function createStage(element, lib, { state, exporter }) {
     const press = pressed;
     pressed = null;
     // The main button, or the middle one, which is how a link is opened in a new tab.
-    if (!press || (press.button !== 0 && press.button !== 1) || !picking) return;
+    if (!press || (press.button !== 0 && press.button !== 1)) return;
     if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_TOLERANCE) return;
     picking.click(hitAt(event.clientX, event.clientY), event);
   });
 
   renderer.domElement.addEventListener('dblclick', function (event) {
-    if (picking?.open) picking.open(hitAt(event.clientX, event.clientY), event);
+    if (picking.open) picking.open(hitAt(event.clientX, event.clientY), event);
   });
 
   /* ----------------------------------------------------------------------
@@ -837,8 +848,8 @@ function createStage(element, lib, { state, exporter }) {
     labelRenderer.setSize(width, height);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    if (firstFrame === FIRST_FRAME.WAITING) {
-      frameFirst();
+    if (firstFrame === FIRST_FRAME.WAITING && first) {
+      frameFirst(first);
     } else if (activeView && !tween) {
       // A preset fits the drawing to the stage, so it is fitted again when the stage changes shape.
       lookFrom(activeView, { animate: false });
@@ -846,14 +857,15 @@ function createStage(element, lib, { state, exporter }) {
     requestRender();
   }
 
-  function frameFirst() {
-    if ('at' in first) {
-      camera.position.fromArray(first.at, 0);
-      controls.target.fromArray(first.at, 3);
+  /** @param {{ view: string } | { at: number[] }} opening */
+  function frameFirst(opening) {
+    if ('at' in opening) {
+      camera.position.fromArray(opening.at, 0);
+      controls.target.fromArray(opening.at, 3);
       controls.update();
       markView(null);
     } else {
-      lookFrom(first.view, { animate: false });
+      lookFrom(opening.view, { animate: false });
     }
     first = null;
     firstFrame = FIRST_FRAME.DONE;

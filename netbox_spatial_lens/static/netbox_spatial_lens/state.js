@@ -31,7 +31,7 @@ export function startViewState() {
   let written = -Infinity;
 
   function writeAddress() {
-    clearTimeout(writing);
+    if (writing !== null) clearTimeout(writing);
     writing = null;
     written = Date.now();
     const hash = state.toString();
@@ -70,11 +70,16 @@ export function startViewState() {
   }
 
   function carryState() {
+    /** @type {Map<string, string>} */
     const hashes = new Map();
     links.forEach(function (link) {
       const dropBands = link.dataset.lensDropBands || '';
-      if (!hashes.has(dropBands)) hashes.set(dropBands, keptWithout(dropBands));
-      link.hash = hashes.get(dropBands);
+      let hash = hashes.get(dropBands);
+      if (hash === undefined) {
+        hash = keptWithout(dropBands);
+        hashes.set(dropBands, hash);
+      }
+      link.hash = hash;
     });
   }
 

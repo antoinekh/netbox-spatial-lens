@@ -17,7 +17,7 @@
 
 import { chassisMaterial, drawCabinet, drawDeviceBatch, roomFaces } from 'lens/cabinet3d';
 import { cardLines } from 'lens/cards';
-import { EVENTS } from 'lens/core';
+import { EVENTS, requiredElement } from 'lens/core';
 import { CABLE, DEVICE, RACK } from 'lens/kinds';
 import { BOX_SIDE, boxIndices, CABINET_FINISH, follow, isDark, openStage, PICK_LAYER } from 'lens/stage3d';
 
@@ -317,7 +317,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
    * Devices
    * ------------------------------------------------------------------- */
 
-  const rackSwitch = element.querySelector('[data-lens-3d-controls]');
+  const rackSwitch = requiredElement(element, '[data-lens-3d-controls]');
   // What each rack shows: its cabinet, or the devices inside it, which are fetched once, on
   // first use. The names are the values of the switch's buttons.
   const DISPLAY = Object.freeze({ CABINETS: 'cabinets', DEVICES: 'devices' });
@@ -536,6 +536,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     const bands = legendBands('racks');
     const hovered = stage.hovered();
     const showNames = stage.showNames();
+    /** @type {Set<number>} */
     const inFocus = new Set();
 
     // Hovering a device lights the rack it is in, as hovering the rack does.
@@ -648,7 +649,7 @@ export function startFloor3d(config, parts) {
   openStage(element, config, 'floor', (stage) => build(stage, config, { ...parts, element }), { state, exporter }).then(
     function (drawn) {
       if (drawn) return;
-      plan.unavailable(element.querySelector('[data-lens-3d-message]').textContent);
+      plan.unavailable(requiredElement(element, '[data-lens-3d-message]').textContent);
     }
   );
 }

@@ -22,6 +22,17 @@ const DRAG_THRESHOLD = 4;
 const ZOOM_KEY = 'zoom';
 
 /**
+ * The matrix from the screen to the plan's own coordinates, through its viewBox, the page zoom and
+ * any scrolling. A plan not laid out yet has none, and maps one to one.
+ * @param {SVGSVGElement} svg
+ * @returns {DOMMatrix}
+ */
+export function fromScreen(svg) {
+  const matrix = svg.getScreenCTM();
+  return matrix ? matrix.inverse() : new DOMMatrix();
+}
+
+/**
  * Makes `svg` zoomable. With `state`, the zoom is kept in the page's view state; the editor
  * passes none and keeps nothing.
  * @param {SVGSVGElement} svg
@@ -30,8 +41,8 @@ const ZOOM_KEY = 'zoom';
 export function makeZoomable(svg, { state = null } = {}) {
   // Kept as written, because the parsed values are single precision and writing them back
   // turns -38.9 into -38.900001525878906.
-  const original = svg.getAttribute('viewBox');
   const base = svg.viewBox.baseVal;
+  const original = svg.getAttribute('viewBox') ?? `${base.x} ${base.y} ${base.width} ${base.height}`;
   const home = { x: base.x, y: base.y, w: base.width, h: base.height };
   let view = { ...home };
 
@@ -93,7 +104,7 @@ export function makeZoomable(svg, { state = null } = {}) {
     const point = svg.createSVGPoint();
     point.x = event.clientX;
     point.y = event.clientY;
-    return point.matrixTransform(matrix || svg.getScreenCTM().inverse());
+    return point.matrixTransform(matrix || fromScreen(svg));
   }
 
   // The zoom the URL asks for, kept inside the plan as any other zoom is.
@@ -127,7 +138,7 @@ export function makeZoomable(svg, { state = null } = {}) {
     { passive: false }
   );
 
-  /** @type {{ id: number, startX: number, startY: number, matrix: DOMMatrix, origin: DOMPoint | null, view: typeof view, moved: boolean } | null} */
+  /** @type {{ id: number, startX: number, startY: number, matrix: DOMMatrix, origin: DOMPoint, view: typeof view, moved: boolean } | null} */
   let drag = null;
 
   svg.addEventListener('pointerdown', function (event) {
@@ -137,17 +148,17 @@ export function makeZoomable(svg, { state = null } = {}) {
     if (svg.classList.contains('lens-floor--editing') && target.closest(`${DRAGGABLE}, .lens-calibration`)) return;
     // A layer being calibrated is dragged, wherever on it the press lands.
     if (svg.classList.contains('lens-floor--calibrating') && target.closest('.lens-layers image')) return;
+    // Measured against the view as it was when the drag began, since the drag changes it.
+    const matrix = fromScreen(svg);
     drag = {
       id: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      // Measured against the view as it was when the drag began, since the drag changes it.
-      matrix: svg.getScreenCTM().inverse(),
-      origin: null,
+      matrix,
+      origin: toPlan(event, matrix),
       view: { ...view },
       moved: false,
     };
-    drag.origin = toPlan(event, drag.matrix);
   });
 
   svg.addEventListener('pointermove', function (event) {

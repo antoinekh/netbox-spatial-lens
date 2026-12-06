@@ -15,8 +15,9 @@ export function groupByMaterial(pieces) {
   /** @type {Map<any, typeof pieces>} */
   const byMaterial = new Map();
   pieces.forEach(function (piece) {
-    if (!byMaterial.has(piece.material)) byMaterial.set(piece.material, []);
-    byMaterial.get(piece.material).push(piece);
+    const same = byMaterial.get(piece.material);
+    if (same) same.push(piece);
+    else byMaterial.set(piece.material, [piece]);
   });
   const materials = [...byMaterial.keys()];
   /** @type {number[]} */
@@ -25,9 +26,9 @@ export function groupByMaterial(pieces) {
   const groups = [];
   /** @type {number[]} */
   const owners = [];
-  materials.forEach(function (material, materialIndex) {
+  [...byMaterial.values()].forEach(function (same, materialIndex) {
     const start = indices.length;
-    byMaterial.get(material).forEach(function (piece) {
+    same.forEach(function (piece) {
       indices.push(...piece.indices);
       for (let at = 0; at < piece.indices.length; at += 3) owners.push(piece.owner);
     });

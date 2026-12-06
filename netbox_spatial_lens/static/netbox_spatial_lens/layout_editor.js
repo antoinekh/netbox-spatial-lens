@@ -11,10 +11,10 @@
  * The page keeps no view state: its hash is the layer form's `calibrate` request, not a view to
  * restore.
  */
-import { errorText, readConfig } from 'lens/core';
+import { errorText, readConfig, requiredData, requiredNumber } from 'lens/core';
 import { RACK } from 'lens/kinds';
 import { setupLayers } from 'lens/layers';
-import { makePlansZoomable } from 'lens/zoom';
+import { fromScreen, makePlansZoomable } from 'lens/zoom';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -108,8 +108,8 @@ function setupEditor(config) {
   const rotateButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-lens-rotate]'));
   const unplacedPanel = /** @type {HTMLElement} */ (document.querySelector('[data-lens-unplaced]'));
 
-  const floorWidth = parseFloat(svg.dataset.width);
-  const floorDepth = parseFloat(svg.dataset.depth);
+  const floorWidth = requiredNumber(svg, 'width');
+  const floorDepth = requiredNumber(svg, 'depth');
   const grid = config.gridSize || 0;
 
   // What waits to be written for each rack, by rack id; a rack with no entry is unchanged.
@@ -124,7 +124,8 @@ function setupEditor(config) {
   let selected = null;
   /** @type {Mode} */
   let mode = MODE.IDLE;
-  /** @type {{ id: string, name: string, node: HTMLElement } | null} */
+  /** @typedef {{ id: string, name: string, node: HTMLElement }} PlacingRack */
+  /** @type {PlacingRack | null} */
   let pendingRack = null; // the rack picked from the panel, while placing
 
   // Editing waits while the layout is written, so no change lands between a request and the
@@ -145,10 +146,12 @@ function setupEditor(config) {
   // it: undo puts back the element that was taken away, not a copy of it.
   /** @type {Map<string, Element>} */
   const rackNodes = new Map();
-  svg.querySelectorAll(RACK.selector).forEach((node) => rackNodes.set(node.dataset.rackId, node));
+  svg.querySelectorAll(RACK.selector).forEach((node) => rackNodes.set(requiredData(node, 'rackId'), node));
   /** @type {Map<string, Element>} */
   const panelItems = new Map();
-  unplacedPanel.querySelectorAll('[data-lens-rack]').forEach((item) => panelItems.set(item.dataset.lensRack, item));
+  unplacedPanel
+    .querySelectorAll('[data-lens-rack]')
+    .forEach((item) => panelItems.set(requiredData(item, 'lensRack'), item));
 
   /* ----------------------------------------------------------------------
    * Undo and redo
@@ -176,7 +179,11 @@ function setupEditor(config) {
     /** @type {Snapshot['placed']} */
     const placed = new Map();
     svg.querySelectorAll(RACK.selector).forEach(function (node) {
-      placed.set(node.dataset.rackId, { x: node.dataset.x, y: node.dataset.y, rotation: node.dataset.rotation });
+      placed.set(requiredData(node, 'rackId'), {
+        x: requiredData(node, 'x'),
+        y: requiredData(node, 'y'),
+        rotation: requiredData(node, 'rotation'),
+      });
     });
     return { placed: placed, pending: new Map(pending), parts: parts.map((part) => part.snapshot()) };
   }
@@ -233,10 +240,10 @@ function setupEditor(config) {
       position.textContent = parts.map((part) => part.position()).find(Boolean) || '';
       return;
     }
-    const data = selected.dataset;
-    /** @param {string} value */
-    const cm = (value) => String(Math.round(parseFloat(value) * 10) / 10);
-    position.textContent = `${data.name || ''} · x ${cm(data.x)} cm · y ${cm(data.y)} cm · ${cm(data.rotation)}°`;
+    const rack = selected;
+    /** @param {string} name */
+    const cm = (name) => String(Math.round(requiredNumber(rack, name) * 10) / 10);
+    position.textContent = `${rack.dataset.name || ''} · x ${cm('x')} cm · y ${cm('y')} cm · ${cm('rotation')}°`;
   }
 
   /** @param {number} value */
@@ -260,14 +267,14 @@ function setupEditor(config) {
     const point = svg.createSVGPoint();
     point.x = event.clientX;
     point.y = event.clientY;
-    return point.matrixTransform(svg.getScreenCTM().inverse());
+    return point.matrixTransform(fromScreen(svg));
   }
 
   /** @param {Element} node */
   function applyTransform(node) {
-    const x = parseFloat(node.dataset.x);
-    const y = parseFloat(node.dataset.y);
-    const rotation = parseFloat(node.dataset.rotation);
+    const x = requiredNumber(node, 'x');
+    const y = requiredNumber(node, 'y');
+    const rotation = requiredNumber(node, 'rotation');
     node.setAttribute('transform', `translate(${x} ${y}) rotate(${rotation})`);
     // The text turns with the rack, so a rack that faces down the plan gets its text turned back.
     const upsideDown = rotation > 90 && rotation <= 270;
@@ -313,7 +320,7 @@ function setupEditor(config) {
 
   /** @param {Element} node */
   function markMoved(node) {
-    record(node.dataset.rackId, EDIT.MOVE);
+    record(requiredData(node, 'rackId'), EDIT.MOVE);
     node.classList.add('is-dirty');
     refreshControls();
   }
@@ -363,7 +370,7 @@ function setupEditor(config) {
     const changes = changeCount();
     // A rack placed in this session can always be taken off again: there is nothing to delete
     // on the server yet. A saved one needs the delete permission.
-    const removable = selected && (config.canDelete || pending.get(selected.dataset.rackId) === INTENT.CREATE);
+    const removable = selected && (config.canDelete || pending.get(requiredData(selected, 'rackId')) === INTENT.CREATE);
     removeButton.disabled = saving || !removable;
     rotateButtons.forEach((b) => {
       b.disabled = saving || !hasSelection;
@@ -381,7 +388,8 @@ function setupEditor(config) {
     const prompt = parts.map((part) => part.prompt()).find(Boolean);
     let line = { text: changes ? `${changes} unsaved change${changes === 1 ? '' : 's'}` : '', danger: false };
     if (!editable()) line = { text: 'Saving...', danger: false };
-    else if (mode === MODE.PLACING) line = { text: `Click the floor to place ${pendingRack.name}`, danger: false };
+    else if (mode === MODE.PLACING && pendingRack)
+      line = { text: `Click the floor to place ${pendingRack.name}`, danger: false };
     else if (prompt) line = { text: prompt, danger: false };
     else if (notice) line = notice;
     status.textContent = line.text;
@@ -403,7 +411,7 @@ function setupEditor(config) {
     }
     const node = /** @type {Element} */ (event.target).closest(RACK.selector);
     if (!node) {
-      if (mode === MODE.PLACING) placeRack(event);
+      if (mode === MODE.PLACING && pendingRack) placeRack(event, pendingRack);
       return;
     }
     setMode(MODE.IDLE);
@@ -413,8 +421,8 @@ function setupEditor(config) {
     drag = {
       node: node,
       // Remember where in the rack it was grabbed, so it does not jump to the cursor.
-      offsetX: point.x - parseFloat(node.dataset.x),
-      offsetY: point.y - parseFloat(node.dataset.y),
+      offsetX: point.x - requiredNumber(node, 'x'),
+      offsetY: point.y - requiredNumber(node, 'y'),
       moved: false,
     };
     node.classList.add('is-dragging');
@@ -425,8 +433,8 @@ function setupEditor(config) {
     if (!drag) return;
     const point = toRoom(event);
     const node = drag.node;
-    const halfW = parseFloat(node.dataset.width) / 2;
-    const halfD = parseFloat(node.dataset.depth) / 2;
+    const halfW = requiredNumber(node, 'width') / 2;
+    const halfD = requiredNumber(node, 'depth') / 2;
 
     if (!drag.moved) checkpoint();
     node.dataset.x = String(clamp(snap(point.x - drag.offsetX), halfW, floorWidth));
@@ -455,10 +463,10 @@ function setupEditor(config) {
   rotateButtons.forEach(function (button) {
     button.addEventListener('click', function () {
       if (!selected || !editable()) return;
-      const by = parseFloat(button.dataset.lensRotate);
+      const by = requiredNumber(button, 'lensRotate');
       checkpoint();
       // Kept in [0, 360) because the model validates that range.
-      const next = (parseFloat(selected.dataset.rotation) + by + 360) % 360;
+      const next = (requiredNumber(selected, 'rotation') + by + 360) % 360;
       selected.dataset.rotation = String(next);
       applyTransform(selected);
       markMoved(selected);
@@ -468,14 +476,15 @@ function setupEditor(config) {
   removeButton.addEventListener('click', function () {
     if (!selected || removeButton.disabled || !editable()) return;
     const node = selected;
-    const rackId = node.dataset.rackId;
+    const rackId = requiredData(node, 'rackId');
     checkpoint();
     record(rackId, EDIT.REMOVE);
     // The drawn label may be trimmed to fit its cabinet, so the name comes from the data
     // attribute that carries it whole; otherwise a rack put back on the panel keeps the
     // ellipsis, and is placed again under a name that is not its own.
     unplacedPanel.prepend(
-      panelItems.get(rackId) || unplacedItem(rackId, RACK.read(node).name, node.dataset.width, node.dataset.depth)
+      panelItems.get(rackId) ||
+        unplacedItem(rackId, RACK.read(node).name, requiredData(node, 'width'), requiredData(node, 'depth'))
     );
     node.remove();
     select(null);
@@ -507,29 +516,33 @@ function setupEditor(config) {
   unplacedPanel.addEventListener('click', function (event) {
     const item = /** @type {Element} */ (event.target).closest('[data-lens-rack]');
     if (!item || !editable()) return;
+    const rackId = requiredData(item, 'lensRack');
     // Placing a rack is a create, unless it was taken off in this session and goes back down.
-    if (!config.canAdd && pending.get(item.dataset.lensRack) !== INTENT.DELETE) {
+    if (!config.canAdd && pending.get(rackId) !== INTENT.DELETE) {
       notice = { text: 'You may not place racks on this floor.', danger: true };
       return refreshControls();
     }
-    if (mode === MODE.PLACING && pendingRack.id === item.dataset.lensRack) return setMode(MODE.IDLE);
+    if (mode === MODE.PLACING && pendingRack?.id === rackId) return setMode(MODE.IDLE);
     unplacedPanel.querySelectorAll('.is-selected').forEach((n) => n.classList.remove('is-selected'));
     item.classList.add('is-selected');
-    pendingRack = { id: item.dataset.lensRack, name: item.dataset.rackName, node: /** @type {HTMLElement} */ (item) };
+    pendingRack = { id: rackId, name: requiredData(item, 'rackName'), node: /** @type {HTMLElement} */ (item) };
     setMode(MODE.PLACING);
     refreshControls();
   });
 
   /* A rack placed here is drawn at its own footprint, which the server resolved from the rack's
      outer dimensions and put on the panel item, so it is the size it will be after a reload. */
-  /** @param {MouseEvent} event */
-  function placeRack(event) {
+  /**
+   * @param {MouseEvent} event
+   * @param {PlacingRack} rack
+   */
+  function placeRack(event, rack) {
     const point = toRoom(event);
-    const width = parseFloat(pendingRack.node.dataset.width);
-    const depth = parseFloat(pendingRack.node.dataset.depth);
+    const width = requiredNumber(rack.node, 'width');
+    const depth = requiredNumber(rack.node, 'depth');
     checkpoint();
     // A rack that stood on the floor earlier in this session goes back as the element it was.
-    const group = rackNodes.get(pendingRack.id) || newRackNode(pendingRack.id, pendingRack.name, width, depth);
+    const group = rackNodes.get(rack.id) || newRackNode(rack.id, rack.name, width, depth);
     group.classList.add('is-dirty');
     group.dataset.x = String(clamp(snap(point.x), width / 2, floorWidth));
     group.dataset.y = String(clamp(snap(point.y), depth / 2, floorDepth));
@@ -537,8 +550,8 @@ function setupEditor(config) {
     applyTransform(group);
     racksLayer.appendChild(group);
 
-    record(pendingRack.id, EDIT.PLACE);
-    pendingRack.node.remove();
+    record(rack.id, EDIT.PLACE);
+    rack.node.remove();
     setMode(MODE.IDLE);
     select(group);
   }
@@ -586,16 +599,16 @@ function setupEditor(config) {
     const direction = NUDGES[event.key];
     if (!direction || !selected) return;
     event.preventDefault();
-    const rackId = selected.dataset.rackId;
+    const rackId = requiredData(selected, 'rackId');
     const now = Date.now();
     if (lastNudge.id !== rackId || now - lastNudge.at > NUDGE_RUN) checkpoint();
     lastNudge = { id: rackId, at: now };
 
     const step = event.shiftKey ? 1 : grid || 10;
-    const halfW = parseFloat(selected.dataset.width) / 2;
-    const halfD = parseFloat(selected.dataset.depth) / 2;
-    selected.dataset.x = String(clamp(parseFloat(selected.dataset.x) + direction[0] * step, halfW, floorWidth));
-    selected.dataset.y = String(clamp(parseFloat(selected.dataset.y) + direction[1] * step, halfD, floorDepth));
+    const halfW = requiredNumber(selected, 'width') / 2;
+    const halfD = requiredNumber(selected, 'depth') / 2;
+    selected.dataset.x = String(clamp(requiredNumber(selected, 'x') + direction[0] * step, halfW, floorWidth));
+    selected.dataset.y = String(clamp(requiredNumber(selected, 'y') + direction[1] * step, halfD, floorDepth));
     applyTransform(selected);
     markMoved(selected);
   });
@@ -681,17 +694,17 @@ function setupEditor(config) {
           await request('POST', config.placementsUrl, {
             floor: config.floorId,
             rack: Number(rackId),
-            x: parseFloat(node.dataset.x),
-            y: parseFloat(node.dataset.y),
-            rotation: parseFloat(node.dataset.rotation),
+            x: requiredNumber(node, 'x'),
+            y: requiredNumber(node, 'y'),
+            rotation: requiredNumber(node, 'rotation'),
           });
         } else if (intent === INTENT.UPDATE) {
           const id = placementIds.get(rackId);
           if (id === undefined) throw new Error('placement no longer exists');
           await request('PATCH', `${config.placementsUrl}${id}/`, {
-            x: parseFloat(node.dataset.x),
-            y: parseFloat(node.dataset.y),
-            rotation: parseFloat(node.dataset.rotation),
+            x: requiredNumber(node, 'x'),
+            y: requiredNumber(node, 'y'),
+            rotation: requiredNumber(node, 'rotation'),
           });
         } else if (intent === INTENT.DELETE) {
           const id = placementIds.get(rackId);
@@ -763,5 +776,6 @@ export function startLayoutEditor() {
   makePlansZoomable();
   const config = readConfig('lens-editor-config');
   const editor = config && setupEditor(config);
-  if (editor) setupLayers(editor);
+  const panel = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-layers]'));
+  if (editor && panel) setupLayers(panel, editor);
 }

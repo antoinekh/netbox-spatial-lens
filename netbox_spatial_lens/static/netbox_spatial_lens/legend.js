@@ -48,6 +48,7 @@ export function setupLegends(state) {
   if (!legends.length) return NO_LEGENDS;
 
   // group -> Map of band -> { label, count }. Empty means all of them, never none.
+  /** @type {Map<string, Map<string, { label: string, count: number }>>} */
   const picked = new Map();
 
   /** @param {string} group */
@@ -68,15 +69,16 @@ export function setupLegends(state) {
   /** @param {string} group */
   function apply(group) {
     const bands = picked.get(group);
+    if (!bands) return;
 
     // `~=`: an element can belong to several groups, such as a rack in the legend's `racks` and
     // in the Tags finder's `rack-tags`.
     document.querySelectorAll(`[data-lens-filterable~="${group}"]`).forEach(function (node) {
-      node.classList.toggle(FILTERED, bands.size > 0 && !bands.has(node.dataset.band));
+      node.classList.toggle(FILTERED, bands.size > 0 && !bands.has(node.dataset.band ?? ''));
     });
 
     buttonsOf(group).forEach(function (button) {
-      const on = bands.has(button.dataset.lensBand);
+      const on = bands.has(button.dataset.lensBand ?? '');
       button.classList.toggle('is-picked', on);
       button.setAttribute('aria-pressed', String(on));
     });
@@ -105,14 +107,16 @@ export function setupLegends(state) {
 
   legends.forEach(function (legend) {
     const group = legend.dataset.lensFilter;
-    picked.set(group, new Map());
+    if (!group) return;
+    /** @type {Map<string, { label: string, count: number }>} */
+    const bands = new Map();
+    picked.set(group, bands);
     legend.addEventListener('click', function (event) {
       const button = /** @type {HTMLButtonElement | null} */ (
         /** @type {Element} */ (event.target).closest('[data-lens-band]')
       );
       if (!button || button.disabled) return;
-      const bands = picked.get(group);
-      const band = button.dataset.lensBand;
+      const band = button.dataset.lensBand ?? '';
       if (bands.has(band)) bands.delete(band);
       else bands.set(band, describe(button));
       apply(group);
@@ -136,9 +140,8 @@ export function setupLegends(state) {
       const wanted = new Set(state.get(`band-${group}`));
       if (!wanted.size) return;
       buttonsOf(group).forEach(function (button) {
-        if (!button.disabled && wanted.has(button.dataset.lensBand)) {
-          bands.set(button.dataset.lensBand, describe(button));
-        }
+        const band = button.dataset.lensBand;
+        if (band !== undefined && !button.disabled && wanted.has(band)) bands.set(band, describe(button));
       });
       apply(group);
     });

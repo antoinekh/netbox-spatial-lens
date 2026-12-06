@@ -77,7 +77,7 @@ function build(stage, config, { element, state, panel, legend, finder }) {
     const canvas = document.createElement('canvas');
     canvas.width = 64;
     canvas.height = perUnit * units;
-    const context = canvas.getContext('2d');
+    const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
     context.fillStyle = isDark() ? 'rgba(229, 231, 235, .85)' : 'rgba(33, 37, 41, .8)';
     context.strokeStyle = isDark() ? 'rgba(229, 231, 235, .25)' : 'rgba(33, 37, 41, .22)';
     context.font = `600 ${Math.round(perUnit * 0.48)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
@@ -108,7 +108,7 @@ function build(stage, config, { element, state, panel, legend, finder }) {
 
   stage.onThemeChange(function () {
     rulerMaterials.forEach(function (material) {
-      material.map.dispose();
+      material.map?.dispose();
       material.map = rulerTexture();
     });
     applyHighlightColour();
@@ -266,18 +266,19 @@ function build(stage, config, { element, state, panel, legend, finder }) {
     pick.layers.set(PICK_LAYER);
     scene.add(pick);
 
-    let marker = null;
-    let end = null;
+    // A cable that leaves the rack ends in a marker, with the name of where it goes above it.
+    let exit = null;
     if (!cable.internal) {
       const last = cable.points[cable.points.length - 1];
-      marker = new THREE.Mesh(new THREE.SphereGeometry(radius * 2.6, 20, 14), material);
+      const marker = new THREE.Mesh(new THREE.SphereGeometry(radius * 2.6, 20, 14), material);
       marker.position.set(last[0], last[1], last[2]);
       scene.add(marker);
-      end = stage.label(cable.endLabel, 'lens-3d__end');
+      const end = stage.label(cable.endLabel ?? '', 'lens-3d__end');
       end.center.set(0.5, 1);
       scene.add(end);
+      exit = { marker, end };
     }
-    const view = { cable, pick, material, marker, end };
+    const view = { cable, pick, material, exit };
     pick.userData.cable = view;
     return view;
   });
@@ -288,11 +289,11 @@ function build(stage, config, { element, state, panel, legend, finder }) {
   const roofY = rack.height + 60;
 
   function stackEndLabels() {
-    const shown = cableViews.filter((view) => view.end?.visible);
+    const shown = cableViews.flatMap(({ exit }) => (exit?.end.visible ? [exit] : []));
     shown.sort((a, b) => a.marker.position.x - b.marker.position.x || a.marker.position.z - b.marker.position.z);
-    shown.forEach(function (view, index) {
-      const marker = view.marker.position;
-      view.end.position.set(marker.x, Math.max(roofY, marker.y) + 30 + index * END_LABEL_STEP, marker.z);
+    shown.forEach(function ({ marker, end }, index) {
+      const at = marker.position;
+      end.position.set(at.x, Math.max(roofY, at.y) + 30 + index * END_LABEL_STEP, at.z);
     });
   }
 
@@ -345,18 +346,21 @@ function build(stage, config, { element, state, panel, legend, finder }) {
     const cableBands = legendBands('cables');
     const hovered = stage.hovered();
     const showNames = stage.showNames();
+    const current = selection;
 
+    /** @type {Set<string>} */
     const litCables = new Set();
+    /** @type {Set<string>} */
     const litDevices = new Set();
-    if (selection && selection.type !== 'reservation') {
+    if (current && current.type !== 'reservation') {
       cableViews.forEach(function ({ cable }) {
-        const ends = [String(cable.deviceId), cable.peerDeviceId ? String(cable.peerDeviceId) : null];
-        const hit = selection.type === 'device' ? ends.includes(selection.id) : String(cable.id) === selection.id;
+        const ends = [cable.deviceId, cable.peerDeviceId].flatMap((id) => (id ? [String(id)] : []));
+        const hit = current.type === 'device' ? ends.includes(current.id) : String(cable.id) === current.id;
         if (!hit) return;
         litCables.add(String(cable.id));
-        ends.filter(Boolean).forEach((id) => litDevices.add(id));
+        ends.forEach((id) => litDevices.add(id));
       });
-      if (selection.type === 'device') litDevices.add(selection.id);
+      if (current.type === 'device') litDevices.add(current.id);
     }
 
     let shown = 0;
@@ -364,12 +368,12 @@ function build(stage, config, { element, state, panel, legend, finder }) {
       const id = String(view.device.id);
       const inFocus = deviceInFocus(view.device, deviceBands);
       if (inFocus) shown += 1;
-      const primary = selection && selection.type === 'device' && selection.id === id;
+      const primary = current && current.type === 'device' && current.id === id;
       const related = litDevices.has(id) && !primary;
       // A cable's two ends are what a cable selection is about, so they stay solid. Around a
       // selected device everything else turns to glass, the devices it reaches less so, which
       // is what lets its cables be followed through the cabinet behind them.
-      const solid = !selection || primary || (selection.type === 'cable' && related);
+      const solid = !current || primary || (current.type === 'cable' && related);
 
       let opacity = 1;
       if (!inFocus) opacity = FILTERED_OPACITY;
@@ -398,27 +402,27 @@ function build(stage, config, { element, state, panel, legend, finder }) {
       const id = String(view.cable.id);
       const inFocus = cableInFocus(view.cable, cableBands);
       const lit = litCables.has(id);
-      stage.setOpacity(view.material, !inFocus ? FILTERED_OPACITY : selection && !lit ? DIMMED_CABLE_OPACITY : 1);
-      const primary = lit && selection.type === 'cable' && selection.id === id;
+      stage.setOpacity(view.material, !inFocus ? FILTERED_OPACITY : current && !lit ? DIMMED_CABLE_OPACITY : 1);
+      const primary = lit && current?.type === 'cable' && current.id === id;
       view.material.emissiveIntensity = primary ? 0.75 : lit || hovered === view ? 0.35 : 0;
       // Only for the cables in hand: every uplink of a switch ends at the same roof, and their
       // names all at once are a pile of overlapping boxes.
-      if (view.end) view.end.visible = inFocus && (lit || hovered === view);
+      if (view.exit) view.exit.end.visible = inFocus && (lit || hovered === view);
     });
     stackEndLabels();
 
     reservationViews.forEach(function (view) {
       const inFocus = !deviceBands.size || deviceBands.has('reserved');
-      const primary = selection && selection.type === 'reservation' && selection.id === String(view.band.id);
+      const primary = current && current.type === 'reservation' && current.id === String(view.band.id);
       view.material.opacity = !inFocus ? 0.04 : primary ? 0.45 : 0.22;
       view.edges.material.opacity = inFocus ? 0.8 : 0.1;
     });
 
-    freeLabels.forEach((node) => (node.visible = showNames && !selection));
+    freeLabels.forEach((node) => (node.visible = showNames && !current));
 
     panel.reportShown(shown);
-    const selected = selection && selection.type === 'device' ? deviceById.get(selection.id) : null;
-    panel.show(selection, {
+    const selected = current && current.type === 'device' ? deviceById.get(current.id) : null;
+    panel.show(current, {
       cableIds: litCables,
       label: selected ? selected.device.label : 'device',
       url: selected ? selected.device.url : null,

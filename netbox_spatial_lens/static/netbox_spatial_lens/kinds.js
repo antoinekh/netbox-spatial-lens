@@ -216,7 +216,8 @@ export const DRAGGABLE = PLAN_KINDS.filter((kind) => kind.draggable)
  * @returns {AnyPlanKind | null}
  */
 export function kindOf(element) {
-  return BY_NAME.get(element.dataset.lensKind) || null;
+  const name = element.dataset.lensKind;
+  return (name && BY_NAME.get(name)) || null;
 }
 
 /**

@@ -9,16 +9,17 @@
  * Set up by the editor, which it registers with.
  */
 
-import { errorText } from 'lens/core';
+import { errorText, requiredData, requiredElement, requiredNumber } from 'lens/core';
+import { fromScreen } from 'lens/zoom';
 
 /** @typedef {{ x: number, y: number }} Point */
 /** @typedef {{ layers: Map<string, Record<string, string>>, dirty: Set<string> }} LayersSnapshot */
 
-/** @param {import('lens/layout_editor').LayoutEditor} editor */
-export function setupLayers(editor) {
-  const panel = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-layers]'));
-  if (!panel) return;
-
+/**
+ * @param {HTMLElement} panel
+ * @param {import('lens/layout_editor').LayoutEditor} editor
+ */
+export function setupLayers(panel, editor) {
   const svg = editor.svg;
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const FIELDS = ['x', 'y', 'width', 'height', 'rotation', 'opacity', 'weight', 'enabled'];
@@ -26,18 +27,34 @@ export function setupLayers(editor) {
   const SMALLEST = 10;
   // Presses closer together than this, in milliseconds, are one step to undo.
   const RUN = 800;
-  const unitCm = parseFloat(panel.dataset.unitCm);
+  const unitCm = requiredNumber(panel, 'unitCm');
 
   /** @type {Map<string, SVGImageElement>} */
   const images = new Map();
   svg
     .querySelectorAll('.lens-layers image[data-layer-id]')
-    .forEach((image) => images.set(image.dataset.layerId, /** @type {SVGImageElement} */ (image)));
+    .forEach((image) => images.set(requiredData(image, 'layerId'), /** @type {SVGImageElement} */ (image)));
   /** @type {Map<string, HTMLElement>} */
   const rows = new Map();
   panel
     .querySelectorAll('[data-lens-layer]')
-    .forEach((row) => rows.set(row.dataset.lensLayer, /** @type {HTMLElement} */ (row)));
+    .forEach((row) => rows.set(requiredData(row, 'lensLayer'), /** @type {HTMLElement} */ (row)));
+
+  // The template writes a layer's image and its row from one list, so an id names both.
+  /** @param {string} id */
+  function imageOf(id) {
+    const image = images.get(id);
+    if (!image) throw new Error(`netbox-spatial-lens: no layer ${id} on the plan`);
+    return image;
+  }
+  /** @param {string} id */
+  function rowOf(id) {
+    const row = rows.get(id);
+    if (!row) throw new Error(`netbox-spatial-lens: no layer ${id} in the panel`);
+    return row;
+  }
+  /** @param {Element} row */
+  const imageOfRow = (row) => imageOf(requiredData(row, 'lensLayer'));
 
   /** @type {Set<string>} */
   const dirty = new Set();
@@ -48,7 +65,7 @@ export function setupLayers(editor) {
   /** @type {SVGImageElement | null} */
   let calibrating = null;
   // A corner pulled about the `anchor` opposite it, or the whole layer moved by its offset from the pointer.
-  /** @type {{ anchor?: Point, sx?: number, sy?: number, offsetX?: number, offsetY?: number, moved: boolean } | null} */
+  /** @type {{ anchor: Point, sx: number, sy: number, moved: boolean } | { offsetX: number, offsetY: number, moved: boolean } | null} */
   let drag = null;
   // Setting a scale: click two points a known distance apart, then type the distance.
   const SCALE = Object.freeze({ OFF: 'off', FIRST: 'first', SECOND: 'second', DISTANCE: 'distance' });
@@ -70,18 +87,16 @@ export function setupLayers(editor) {
    * @param {number} places
    */
   const round = (value, places) => Math.round(value * 10 ** places) / 10 ** places;
-  /**
-   * @param {Element} image
-   * @param {string} field
-   */
-  const number = (image, field) => parseFloat(image.dataset[field]);
 
   /**
    * @param {Element} image
    * @returns {Point}
    */
   function centre(image) {
-    return { x: number(image, 'x') + number(image, 'width') / 2, y: number(image, 'y') + number(image, 'height') / 2 };
+    return {
+      x: requiredNumber(image, 'x') + requiredNumber(image, 'width') / 2,
+      y: requiredNumber(image, 'y') + requiredNumber(image, 'height') / 2,
+    };
   }
 
   /* Turn a vector by the rotation of a layer, or back with `sign` -1. */
@@ -127,19 +142,20 @@ export function setupLayers(editor) {
   /** @param {SVGImageElement} image */
   function apply(image) {
     const data = image.dataset;
-    ['x', 'y', 'width', 'height', 'opacity'].forEach((field) => image.setAttribute(field, data[field]));
+    ['x', 'y', 'width', 'height', 'opacity'].forEach((field) => image.setAttribute(field, requiredData(image, field)));
     const at = centre(image);
-    const rotation = number(image, 'rotation');
+    const rotation = requiredNumber(image, 'rotation');
     const transform = rotation ? `rotate(${rotation} ${at.x} ${at.y})` : '';
     if (transform) image.setAttribute('transform', transform);
     else image.removeAttribute('transform');
     if (data.enabled === 'true') image.removeAttribute('display');
     else image.setAttribute('display', 'none');
 
-    const row = /** @type {HTMLElement} */ (rows.get(data.layerId));
-    row.classList.toggle('is-dirty', dirty.has(data.layerId));
+    const id = requiredData(image, 'layerId');
+    const row = rowOf(id);
+    row.classList.toggle('is-dirty', dirty.has(id));
     inputOf(row, '[data-lens-layer-enabled]').checked = data.enabled === 'true';
-    inputOf(row, '[data-lens-layer-opacity]').value = data.opacity;
+    inputOf(row, '[data-lens-layer-opacity]').value = requiredData(image, 'opacity');
     const rotationInput = inputOf(row, '[data-lens-layer-rotation]');
     if (document.activeElement !== rotationInput) rotationInput.value = String(round(rotation, 1));
     if (image === calibrating) drawFrame();
@@ -152,16 +168,17 @@ export function setupLayers(editor) {
    * @param {string} selector
    */
   function inputOf(row, selector) {
-    return /** @type {HTMLInputElement} */ (row.querySelector(selector));
+    return /** @type {HTMLInputElement} */ (requiredElement(row, selector));
   }
 
   function drawFrame() {
     if (!calibrating) return frame.remove();
-    const perPixel = 1 / svg.getScreenCTM().a;
-    const width = number(calibrating, 'width');
-    const height = number(calibrating, 'height');
+    // The plan is scaled and moved, never turned, so one entry of the matrix is its scale.
+    const perPixel = fromScreen(svg).a;
+    const width = requiredNumber(calibrating, 'width');
+    const height = requiredNumber(calibrating, 'height');
     const at = centre(calibrating);
-    frame.setAttribute('transform', `translate(${at.x} ${at.y}) rotate(${number(calibrating, 'rotation')})`);
+    frame.setAttribute('transform', `translate(${at.x} ${at.y}) rotate(${requiredNumber(calibrating, 'rotation')})`);
     outline.setAttribute('x', String(-width / 2));
     outline.setAttribute('y', String(-height / 2));
     outline.setAttribute('width', String(width));
@@ -211,7 +228,7 @@ export function setupLayers(editor) {
 
   /** @param {SVGImageElement} image */
   function changed(image) {
-    dirty.add(image.dataset.layerId);
+    dirty.add(requiredData(image, 'layerId'));
     apply(image);
     editor.refreshControls();
   }
@@ -226,9 +243,10 @@ export function setupLayers(editor) {
    * @param {Point} offset
    */
   function resize(image, anchor, width, offset) {
-    const ratio = ratios.get(image.dataset.layerId) || number(image, 'width') / number(image, 'height');
+    const ratio =
+      ratios.get(requiredData(image, 'layerId')) || requiredNumber(image, 'width') / requiredNumber(image, 'height');
     const height = width / ratio;
-    const toCentre = turn({ x: offset.x * width, y: offset.y * height }, number(image, 'rotation'), 1);
+    const toCentre = turn({ x: offset.x * width, y: offset.y * height }, requiredNumber(image, 'rotation'), 1);
     image.dataset.width = String(round(width, 1));
     image.dataset.height = String(round(height, 1));
     image.dataset.x = String(round(anchor.x + toCentre.x - width / 2, 1));
@@ -239,7 +257,7 @@ export function setupLayers(editor) {
      seldom at them, and a drawing stretched one way cannot be put to scale. */
   /** @param {SVGImageElement} image */
   function loadRatio(image) {
-    const id = image.dataset.layerId;
+    const id = requiredData(image, 'layerId');
     if (ratios.has(id)) return;
     const probe = new Image();
     probe.onload = function () {
@@ -267,12 +285,13 @@ export function setupLayers(editor) {
     calibrating = image;
     svg.classList.toggle('lens-floor--calibrating', Boolean(image));
     images.forEach((other) => other.classList.toggle('is-calibrating', other === image));
+    const shownId = image ? requiredData(image, 'layerId') : null;
     rows.forEach(function (row, id) {
-      const on = Boolean(image) && id === image.dataset.layerId;
+      const on = id === shownId;
       row.classList.toggle('is-calibrating', on);
-      /** @type {HTMLElement} */ (row.querySelector('[data-lens-layer-tools]')).hidden = !on;
-      /** @type {HTMLElement} */ (row.querySelector('[data-lens-layer-scale-form]')).hidden = true;
-      const button = row.querySelector('[data-lens-layer-calibrate]');
+      requiredElement(row, '[data-lens-layer-tools]').hidden = !on;
+      requiredElement(row, '[data-lens-layer-scale-form]').hidden = true;
+      const button = requiredElement(row, '[data-lens-layer-calibrate]');
       button.classList.toggle('active', on);
       button.setAttribute('aria-pressed', String(on));
     });
@@ -282,8 +301,8 @@ export function setupLayers(editor) {
   }
 
   function scaleForm() {
-    const row = /** @type {HTMLElement} */ (rows.get(/** @type {SVGImageElement} */ (calibrating).dataset.layerId));
-    return /** @type {HTMLFormElement} */ (row.querySelector('[data-lens-layer-scale-form]'));
+    const row = rowOf(requiredData(/** @type {SVGImageElement} */ (calibrating), 'layerId'));
+    return /** @type {HTMLFormElement} */ (requiredElement(row, '[data-lens-layer-scale-form]'));
   }
 
   /* The only writer of `scaleStep`. */
@@ -317,10 +336,9 @@ export function setupLayers(editor) {
     begin();
     // The first point stays where it is on the room, and the drawing grows or shrinks about it.
     const at = centre(image);
-    const width = number(image, 'width') * factor;
-    const height = ratios.has(image.dataset.layerId)
-      ? width / /** @type {number} */ (ratios.get(image.dataset.layerId))
-      : number(image, 'height') * factor;
+    const width = requiredNumber(image, 'width') * factor;
+    const ratio = ratios.get(requiredData(image, 'layerId'));
+    const height = ratio ? width / ratio : requiredNumber(image, 'height') * factor;
     image.dataset.width = String(round(width, 1));
     image.dataset.height = String(round(height, 1));
     image.dataset.x = String(round(first.x + (at.x - first.x) * factor - width / 2, 1));
@@ -351,13 +369,17 @@ export function setupLayers(editor) {
       const sx = Number(handle.dataset.sx);
       const sy = Number(handle.dataset.sy);
       const corner = turn(
-        { x: (-sx * number(calibrating, 'width')) / 2, y: (-sy * number(calibrating, 'height')) / 2 },
-        number(calibrating, 'rotation'),
+        { x: (-sx * requiredNumber(calibrating, 'width')) / 2, y: (-sy * requiredNumber(calibrating, 'height')) / 2 },
+        requiredNumber(calibrating, 'rotation'),
         1
       );
       drag = { anchor: { x: at.x + corner.x, y: at.y + corner.y }, sx: sx, sy: sy, moved: false };
     } else {
-      drag = { offsetX: point.x - number(calibrating, 'x'), offsetY: point.y - number(calibrating, 'y'), moved: false };
+      drag = {
+        offsetX: point.x - requiredNumber(calibrating, 'x'),
+        offsetY: point.y - requiredNumber(calibrating, 'y'),
+        moved: false,
+      };
     }
     svg.setPointerCapture(event.pointerId);
     return true;
@@ -368,20 +390,20 @@ export function setupLayers(editor) {
     const point = editor.toRoom(event);
     if (!drag.moved) begin();
     drag.moved = true;
-    if (drag.anchor) {
+    if ('anchor' in drag) {
       const pulled = turn(
         { x: point.x - drag.anchor.x, y: point.y - drag.anchor.y },
-        number(calibrating, 'rotation'),
+        requiredNumber(calibrating, 'rotation'),
         -1
       );
-      const ratio = number(calibrating, 'width') / number(calibrating, 'height');
+      const ratio = requiredNumber(calibrating, 'width') / requiredNumber(calibrating, 'height');
       const width = Math.max(Math.abs(pulled.x), Math.abs(pulled.y) * ratio, SMALLEST);
       resize(calibrating, drag.anchor, width, { x: drag.sx / 2, y: drag.sy / 2 });
     } else {
       calibrating.dataset.x = String(round(point.x - drag.offsetX, 1));
       calibrating.dataset.y = String(round(point.y - drag.offsetY, 1));
     }
-    dirty.add(calibrating.dataset.layerId);
+    dirty.add(requiredData(calibrating, 'layerId'));
     apply(calibrating);
     editor.showPosition();
   });
@@ -414,8 +436,8 @@ export function setupLayers(editor) {
     event.preventDefault();
     begin(`nudge-${calibrating.dataset.layerId}`);
     const step = event.shiftKey ? 1 : editor.grid || 10;
-    calibrating.dataset.x = String(round(number(calibrating, 'x') + direction[0] * step, 1));
-    calibrating.dataset.y = String(round(number(calibrating, 'y') + direction[1] * step, 1));
+    calibrating.dataset.x = String(round(requiredNumber(calibrating, 'x') + direction[0] * step, 1));
+    calibrating.dataset.y = String(round(requiredNumber(calibrating, 'y') + direction[1] * step, 1));
     changed(calibrating);
   });
 
@@ -436,11 +458,11 @@ export function setupLayers(editor) {
     begin();
     order.splice(to, 0, order.splice(from, 1)[0]);
     order.forEach(function (item, index) {
-      const image = images.get(item.dataset.lensLayer);
+      const image = imageOfRow(item);
       const weight = String((index + 1) * 10);
       if (image.dataset.weight !== weight) {
         image.dataset.weight = weight;
-        dirty.add(image.dataset.layerId);
+        dirty.add(requiredData(image, 'layerId'));
       }
     });
     placeInOrder();
@@ -448,17 +470,15 @@ export function setupLayers(editor) {
   }
 
   function placeInOrder() {
-    /** @param {string} id */
-    const imageOf = (id) => /** @type {SVGImageElement} */ (images.get(id));
     /**
      * @param {string} a
      * @param {string} b
      */
-    const byWeight = (a, b) => number(imageOf(a), 'weight') - number(imageOf(b), 'weight');
+    const byWeight = (a, b) => requiredNumber(imageOf(a), 'weight') - requiredNumber(imageOf(b), 'weight');
     const ids = Array.from(images.keys()).sort(byWeight);
-    const list = /** @type {Element} */ (panel.querySelector('[data-lens-layer-list]'));
+    const list = requiredElement(panel, '[data-lens-layer-list]');
     ids.forEach(function (id) {
-      list.appendChild(/** @type {HTMLElement} */ (rows.get(id)));
+      list.appendChild(rowOf(id));
       const image = imageOf(id);
       /** @type {ParentNode} */ (image.parentNode).appendChild(image);
       apply(image);
@@ -469,7 +489,7 @@ export function setupLayers(editor) {
     const target = /** @type {Element} */ (event.target);
     const row = target.closest('[data-lens-layer]');
     if (!row || !editor.editable()) return;
-    const image = images.get(row.dataset.lensLayer);
+    const image = imageOfRow(row);
     if (target.closest('[data-lens-layer-calibrate]')) return calibrate(image === calibrating ? null : image);
     if (target.closest('[data-lens-layer-up]')) return reorder(row, -1);
     if (target.closest('[data-lens-layer-down]')) return reorder(row, 1);
@@ -480,7 +500,7 @@ export function setupLayers(editor) {
     const control = /** @type {HTMLInputElement} */ (event.target);
     const row = control.closest('[data-lens-layer]');
     if (!row) return;
-    const image = images.get(row.dataset.lensLayer);
+    const image = imageOfRow(row);
     // While the layout is written, the control goes back to the value the layer holds.
     if (!editor.editable()) return apply(image);
     if (control.matches('[data-lens-layer-enabled]')) {
@@ -519,7 +539,7 @@ export function setupLayers(editor) {
       /** @type {LayersSnapshot['layers']} */
       const state = new Map();
       images.forEach(function (image, id) {
-        state.set(id, Object.fromEntries(FIELDS.map((field) => [field, image.dataset[field]])));
+        state.set(id, Object.fromEntries(FIELDS.map((field) => [field, requiredData(image, field)])));
       });
       return { layers: state, dirty: new Set(dirty) };
     },
@@ -528,7 +548,7 @@ export function setupLayers(editor) {
     restore: function (state) {
       dirty.clear();
       state.dirty.forEach((id) => dirty.add(id));
-      state.layers.forEach((fields, id) => Object.assign(images.get(id).dataset, fields));
+      state.layers.forEach((fields, id) => Object.assign(imageOf(id).dataset, fields));
       setScaleStep(SCALE.OFF);
       placeInOrder();
     },
@@ -546,20 +566,20 @@ export function setupLayers(editor) {
 
     save: async function (failures) {
       for (const id of Array.from(dirty)) {
-        const image = images.get(id);
+        const image = imageOf(id);
         try {
-          await editor.request('PATCH', rows.get(id).dataset.url, {
-            x: number(image, 'x'),
-            y: number(image, 'y'),
-            width: number(image, 'width'),
-            height: number(image, 'height'),
-            rotation: number(image, 'rotation'),
-            opacity: number(image, 'opacity'),
-            weight: number(image, 'weight'),
+          await editor.request('PATCH', requiredData(rowOf(id), 'url'), {
+            x: requiredNumber(image, 'x'),
+            y: requiredNumber(image, 'y'),
+            width: requiredNumber(image, 'width'),
+            height: requiredNumber(image, 'height'),
+            rotation: requiredNumber(image, 'rotation'),
+            opacity: requiredNumber(image, 'opacity'),
+            weight: requiredNumber(image, 'weight'),
             enabled: image.dataset.enabled === 'true',
           });
           dirty.delete(id);
-          rows.get(id).classList.remove('is-dirty');
+          rowOf(id).classList.remove('is-dirty');
         } catch (error) {
           failures.push(`layer ${image.dataset.name}: ${errorText(error)}`);
         }
@@ -570,6 +590,6 @@ export function setupLayers(editor) {
   // A link from the layer form asks for the layer just made, which is the newest one.
   if (new URLSearchParams(window.location.hash.slice(1)).get('calibrate') === 'latest' && images.size) {
     const newest = String(Math.max(...Array.from(images.keys()).map(Number)));
-    calibrate(images.get(newest));
+    calibrate(imageOf(newest));
   }
 }

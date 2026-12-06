@@ -7,6 +7,7 @@
  *
  * Set up by the page before the drawings that register with it.
  */
+import { pngOf, requiredElement } from 'lens/core';
 
 /**
  * A drawing as a canvas, sized in CSS pixels, with what is missing from the image and whose data it shows.
@@ -197,11 +198,11 @@ export function setupExport() {
   /** @param {Element} list */
   function legendTitle(list) {
     const onMap = list.closest('.lens-map-legend');
-    if (onMap) return onMap.querySelector('.lens-map-legend__title').textContent.trim();
+    if (onMap) return requiredElement(onMap, '.lens-map-legend__title').textContent?.trim() ?? '';
     const card = list.closest('.card');
     const header = card ? card.querySelector('.card-header') : null;
     if (!header) return '';
-    return (header.firstElementChild || header).textContent.trim();
+    return (header.firstElementChild || header).textContent?.trim() ?? '';
   }
 
   /* The legends of the page. One folded away on the map still explains the map, so it is kept. */
@@ -211,13 +212,13 @@ export function setupExport() {
       .filter((list) => onShow(list) || list.closest('.lens-map-legends'))
       .map(function (list) {
         const rows = Array.from(list.querySelectorAll('.lens-legend__row')).map(function (row) {
-          const swatch = row.querySelector('.lens-swatch');
+          const swatch = requiredElement(row, '.lens-swatch');
           const style = getComputedStyle(swatch);
           return {
             colour: style.backgroundColor,
             border: swatch.classList.contains('lens-swatch--reserved') ? style.borderTopColor : '',
-            label: row.querySelector('.lens-legend__label').textContent.trim(),
-            count: row.querySelector('.lens-legend__count').textContent.trim(),
+            label: requiredElement(row, '.lens-legend__label').textContent?.trim() ?? '',
+            count: requiredElement(row, '.lens-legend__count').textContent?.trim() ?? '',
             picked: row.getAttribute('aria-pressed') === 'true',
           };
         });
@@ -278,7 +279,7 @@ export function setupExport() {
   /* The first background that is a colour, from `element` outwards. */
   /** @param {Element} element */
   function backgroundOf(element) {
-    for (let node = element; node; node = node.parentElement) {
+    for (let node = /** @type {Element | null} */ (element); node; node = node.parentElement) {
       const colour = getComputedStyle(node).backgroundColor;
       if (colour && colour !== 'transparent' && !/, 0\)$/.test(colour)) return colour;
     }
@@ -369,12 +370,13 @@ export function setupExport() {
     return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
   }
 
-  async function download() {
+  /** @param {HTMLButtonElement} control */
+  async function download(control) {
     const source = sources.find((candidate) => onShow(candidate.element));
     if (!source) return;
     const date = today();
-    const { lensTitle: title, lensColouring: colouring } = button.dataset;
-    button.disabled = true;
+    const { lensTitle: title = '', lensColouring: colouring = '' } = control.dataset;
+    control.disabled = true;
     try {
       const drawing = await source.capture();
       const canvas = compose(
@@ -382,18 +384,18 @@ export function setupExport() {
         { title, subtitle: [colouring, date].filter(Boolean).join(' · ') },
         source.element
       );
-      const blob = /** @type {Blob} */ (await new Promise((resolve) => canvas.toBlob(resolve, 'image/png')));
+      const blob = await pngOf(canvas);
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = `${[slug(title), slug(colouring || ''), date].filter(Boolean).join('-')}.png`;
+      link.download = `${[slug(title), slug(colouring), date].filter(Boolean).join('-')}.png`;
       link.click();
       URL.revokeObjectURL(link.href);
-      button.title = usualTitle;
+      control.title = usualTitle;
     } catch (error) {
       console.warn('netbox-spatial-lens could not export the drawing:', error);
-      button.title = 'The image could not be made. The browser console has the detail.';
+      control.title = 'The image could not be made. The browser console has the detail.';
     } finally {
-      button.disabled = false;
+      control.disabled = false;
     }
   }
 
@@ -410,7 +412,7 @@ export function setupExport() {
   };
 
   if (!button) return exporter;
-  button.addEventListener('click', download);
+  button.addEventListener('click', () => download(button));
   const plans = /** @type {NodeListOf<SVGSVGElement>} */ (document.querySelectorAll('[data-lens-plan] svg.lens-floor'));
   plans.forEach(function (svg) {
     exporter.register(svg, () => captureSvg(svg));

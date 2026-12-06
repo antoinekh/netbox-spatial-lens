@@ -5,12 +5,13 @@
  * page is drawn here with pdf.js and the PNG takes the place of the file in the form. pdf.js
  * loads from the `pdfjs_base` setting, and only when a PDF is chosen.
  */
-import { readConfig } from 'lens/core';
+import { pngOf, readConfig } from 'lens/core';
 
 /** @param {import('contracts/layer_upload_config').LayerUploadConfig} config */
 function setupLayerUpload(config) {
   const input = /** @type {HTMLInputElement | null} */ (document.querySelector('input[type="file"][name="file"]'));
-  if (!input) return;
+  const form = input?.form;
+  if (!input || !form) return;
 
   // The longer side of the PNG, in pixels: enough to read a drawing of a whole hall when zoomed
   // in, and inside what every browser can draw on one canvas.
@@ -44,18 +45,18 @@ function setupLayerUpload(config) {
     canvas.width = Math.round(viewport.width);
     canvas.height = Math.round(viewport.height);
     await page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    const blob = await pngOf(canvas);
     return { blob: blob, pages: pdf.numPages, width: canvas.width, height: canvas.height };
   }
 
   // Only the newest choice may write the file and the note, and Submit waits for it: a second
   // PDF chosen while the first converts would otherwise be overwritten by the slower one.
   let latest = 0;
-  const submit = /** @type {NodeListOf<HTMLButtonElement>} */ (input.form.querySelectorAll('button[type="submit"]'));
+  const submit = /** @type {NodeListOf<HTMLButtonElement>} */ (form.querySelectorAll('button[type="submit"]'));
 
   input.addEventListener('change', async function () {
     const mine = ++latest;
-    const file = input.files[0];
+    const file = input.files?.[0];
     say('');
     submit.forEach((button) => {
       button.disabled = false;

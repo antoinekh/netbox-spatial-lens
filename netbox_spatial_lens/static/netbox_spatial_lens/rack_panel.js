@@ -11,7 +11,7 @@
  * The page already holds every state the column can be in, so a selection costs no request. The
  * one exception is a trace, which is fetched once per port and cached.
  */
-import { escapeHtml, readConfig } from 'lens/core';
+import { escapeHtml, readConfig, requiredElement } from 'lens/core';
 import { startRack3d } from 'lens/rack3d';
 
 /**
@@ -59,11 +59,12 @@ export function setupRackPanel(state) {
   const reservationPanels = /** @type {NodeListOf<HTMLElement>} */ (
     document.querySelectorAll('[data-lens-reservation]')
   );
-  const traceCard = /** @type {HTMLElement} */ (document.querySelector('[data-lens-trace-card]'));
-  const traceBody = document.querySelector('[data-lens-trace]');
-  const traceSummary = document.querySelector('[data-lens-trace-summary]');
+  const traceCard = requiredElement(document, '[data-lens-trace-card]');
+  const traceBody = requiredElement(traceCard, '[data-lens-trace]');
+  const traceSummary = requiredElement(traceCard, '[data-lens-trace-summary]');
   const traceUrlTemplate = config.traceUrl;
 
+  /** @type {Map<string, import('contracts/trace').Trace>} */
   const traceCache = new Map();
   // Only the newest request may write to the panel. Clicking along a row of ports fires
   // several, and without this the slowest one wins and the panel shows the wrong path.
@@ -89,9 +90,9 @@ export function setupRackPanel(state) {
    * is still worth seeing as context. */
   /** @param {number | null} shown */
   function showCableCount(shown) {
-    const badge = document.querySelector('[data-lens-cable-count]');
+    const badge = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-cable-count]'));
     if (!badge) return;
-    const total = badge.dataset.lensCableCount;
+    const total = badge.dataset.lensCableCount ?? '';
     badge.textContent = shown === null ? total : `${shown} of ${total}`;
     badge.classList.toggle('text-bg-primary', shown !== null);
     badge.classList.toggle('text-bg-secondary', shown === null);
@@ -155,7 +156,7 @@ export function setupRackPanel(state) {
       row.classList.remove('is-selected', 'is-related', 'is-dimmed');
       if (!selection) return;
       const cableId = row.dataset.cableId;
-      if (!cableIds?.has(cableId)) {
+      if (!cableId || !cableIds?.has(cableId)) {
         row.classList.add('is-dimmed');
         return;
       }
@@ -260,8 +261,9 @@ export function setupRackPanel(state) {
     if (!termination || termination.endsWith('/None')) return hideTrace();
 
     const token = ++traceToken;
-    if (traceCache.has(termination)) {
-      renderTrace(traceCache.get(termination));
+    const known = traceCache.get(termination);
+    if (known) {
+      renderTrace(known);
       return revealTrace();
     }
 
@@ -290,7 +292,8 @@ export function setupRackPanel(state) {
 
   /** @param {Element} row */
   function pick(row) {
-    pickHandlers.forEach((handler) => handler('cable', row.dataset.cableId, row.dataset.termination));
+    const { cableId, termination = '' } = row.dataset;
+    if (cableId) pickHandlers.forEach((handler) => handler('cable', cableId, termination));
   }
 
   document.addEventListener('click', function (event) {

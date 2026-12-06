@@ -12,7 +12,7 @@
 - **CI:** lints with ruff 0.17.6 through `make lint`, which also checks `dev/`, `testing/` and `.github/scripts/`.
 - **CI:** ruff checks more rules: Django, timezone-aware datetimes and logging.
 - **CI:** the script tests run with Node's own test runner, through `make test-js`, and check that every script parses.
-- **CI:** the scripts are linted and format-checked with Biome and type-checked from their JSDoc types with TypeScript, which refuses a value with no type, through `make js-lint` and `make js-types`.
+- **CI:** the scripts are linted and format-checked with Biome and type-checked from their JSDoc types with TypeScript, which refuses a value with no type and a value that may be null used without a check, through `make js-lint` and `make js-types`.
 - **CI:** the JSON the pages and the API hand the scripts is checked against JSON Schemas, in the Python tests and, through types generated from the same schemas, in the scripts.
 - **CI:** every page with a drawing is opened in Chromium, which fails on a console error; `make test-browser` runs these tests against the dev stack.
 - **CI:** browser tests also hold what a link, a colouring switch, a reload and the way back keep of the view, the layout editor down to what Save writes, and the shader programs, texture sizes and draw calls of a 3D floor of 400 devices.

@@ -1,6 +1,7 @@
 /*
  * What the scripts of every page share: the names of the events they talk through, escaping text
- * for markup, reading the config a page hands them, and wording a failure.
+ * for markup, reading the config a page hands them, finding what its template always holds and
+ * reading its data attributes, a canvas as a PNG, and wording a failure.
  */
 
 // What a legend and a finder tell the rest of the page; `types/globals.d.ts` gives their details.
@@ -28,11 +29,66 @@ export function errorText(error) {
 }
 
 /**
+ * The element a page's template always holds at `selector`: a missing one is a template that no longer matches its
+ * script, which this names rather than failing later on a null.
+ * @template {Element} [T=HTMLElement]
+ * @param {ParentNode} root
+ * @param {string} selector
+ * @returns {T}
+ */
+export function requiredElement(root, selector) {
+  const element = root.querySelector(selector);
+  if (!element) throw new Error(`netbox-spatial-lens: this page has no ${selector}`);
+  return /** @type {T} */ (element);
+}
+
+/**
+ * A data attribute the template always writes on `element`, by its `dataset` name.
+ * @param {{ dataset: DOMStringMap }} element
+ * @param {string} name
+ * @returns {string}
+ */
+export function requiredData(element, name) {
+  const value = element.dataset[name];
+  if (value === undefined) throw new Error(`netbox-spatial-lens: an element has no data-${kebab(name)}`);
+  return value;
+}
+
+/**
+ * A number the template always writes in a data attribute of `element`.
+ * @param {{ dataset: DOMStringMap }} element
+ * @param {string} name
+ * @returns {number}
+ */
+export function requiredNumber(element, name) {
+  const value = Number.parseFloat(requiredData(element, name));
+  if (Number.isNaN(value)) throw new Error(`netbox-spatial-lens: data-${kebab(name)} is not a number`);
+  return value;
+}
+
+/** @param {string} name */
+const kebab = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+
+/**
+ * A canvas as a PNG. The browser gives null rather than an error for a canvas too large to encode.
+ * @param {Pick<HTMLCanvasElement, 'toBlob'>} canvas
+ * @returns {Promise<Blob>}
+ */
+export function pngOf(canvas) {
+  return new Promise(function (resolve, reject) {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('the browser could not encode the PNG'))),
+      'image/png'
+    );
+  });
+}
+
+/**
  * The JSON a page hands its scripts in `<script id="…">`, or null on a page without it.
  * @param {string} id
  * @returns {any}
  */
 export function readConfig(id) {
   const node = document.getElementById(id);
-  return node ? JSON.parse(node.textContent) : null;
+  return node ? JSON.parse(node.textContent || 'null') : null;
 }

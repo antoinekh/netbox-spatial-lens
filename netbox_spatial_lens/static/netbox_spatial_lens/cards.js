@@ -60,7 +60,7 @@ export function cardLines(card) {
       card.reading?.value,
       ...(card.facts || []).map(([label, value]) => `${label}: ${value}`),
       ...(card.notes || []),
-    ].filter(Boolean),
+    ].flatMap((line) => (line ? [line] : [])),
     action: card.action || null,
   };
 }
