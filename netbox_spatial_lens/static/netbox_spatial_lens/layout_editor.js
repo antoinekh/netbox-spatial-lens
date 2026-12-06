@@ -123,8 +123,9 @@ function setupEditor(svg, config) {
   /** @type {Mode} */
   let mode = MODE.IDLE;
   /** @typedef {{ id: string, name: string, node: HTMLElement }} PlacingRack */
+  // The rack picked from the panel, there exactly while the mode is PLACING.
   /** @type {PlacingRack | null} */
-  let pendingRack = null; // the rack picked from the panel, while placing
+  let pendingRack = null;
 
   // Editing waits while the layout is written, so no change lands between a request and the
   // moment its rack is marked saved.
@@ -323,18 +324,23 @@ function setupEditor(svg, config) {
     refreshControls();
   }
 
-  /* The only writer of `mode`. Leaving a mode undoes what it showed, and a rack stays selected
-     only while racks are what the plan edits. */
-  /** @param {Mode} next */
-  function setMode(next) {
-    if (next === mode) return;
+  /* The only writer of `mode` and of the rack it places. Leaving a mode undoes what it showed, and
+     a rack stays selected only while racks are what the plan edits. */
+  /**
+   * @param {Mode} next
+   * @param {PlacingRack | null} [rack] The rack to place, given with PLACING and only with it.
+   */
+  function setMode(next, rack = null) {
+    if ((next === MODE.PLACING) !== Boolean(rack)) {
+      throw new Error(`netbox-spatial-lens: the ${next} mode ${rack ? 'places no rack' : 'needs a rack'}`);
+    }
+    if (next === mode && rack === pendingRack) return;
     const previous = mode;
     mode = next;
-    if (previous === MODE.PLACING) {
-      pendingRack = null;
-      unplacedPanel.querySelectorAll('.is-selected').forEach((node) => node.classList.remove('is-selected'));
-    }
-    if (previous === MODE.CALIBRATING) parts.forEach((part) => part.leave());
+    pendingRack = rack;
+    unplacedPanel.querySelectorAll('.is-selected').forEach((node) => node.classList.remove('is-selected'));
+    if (rack) rack.node.classList.add('is-selected');
+    if (previous === MODE.CALIBRATING && next !== MODE.CALIBRATING) parts.forEach((part) => part.leave());
     if (next !== MODE.IDLE) select(null);
     refreshControls();
   }
@@ -386,8 +392,7 @@ function setupEditor(svg, config) {
     const prompt = parts.map((part) => part.prompt()).find(Boolean);
     let line = { text: changes ? `${changes} unsaved change${changes === 1 ? '' : 's'}` : '', danger: false };
     if (!editable()) line = { text: 'Saving...', danger: false };
-    else if (mode === MODE.PLACING && pendingRack)
-      line = { text: `Click the floor to place ${pendingRack.name}`, danger: false };
+    else if (pendingRack) line = { text: `Click the floor to place ${pendingRack.name}`, danger: false };
     else if (prompt) line = { text: prompt, danger: false };
     else if (notice) line = notice;
     status.textContent = line.text;
@@ -409,7 +414,7 @@ function setupEditor(svg, config) {
     }
     const node = /** @type {Element} */ (event.target).closest(RACK.selector);
     if (!node) {
-      if (mode === MODE.PLACING && pendingRack) placeRack(event, pendingRack);
+      if (pendingRack) placeRack(event, pendingRack);
       return;
     }
     setMode(MODE.IDLE);
@@ -520,12 +525,12 @@ function setupEditor(svg, config) {
       notice = { text: 'You may not place racks on this floor.', danger: true };
       return refreshControls();
     }
-    if (mode === MODE.PLACING && pendingRack?.id === rackId) return setMode(MODE.IDLE);
-    unplacedPanel.querySelectorAll('.is-selected').forEach((n) => n.classList.remove('is-selected'));
-    item.classList.add('is-selected');
-    pendingRack = { id: rackId, name: requiredData(item, 'rackName'), node: /** @type {HTMLElement} */ (item) };
-    setMode(MODE.PLACING);
-    refreshControls();
+    if (pendingRack?.id === rackId) return setMode(MODE.IDLE);
+    setMode(MODE.PLACING, {
+      id: rackId,
+      name: requiredData(item, 'rackName'),
+      node: /** @type {HTMLElement} */ (item),
+    });
   });
 
   /* A rack placed here is drawn at its own footprint, which the server resolved from the rack's
