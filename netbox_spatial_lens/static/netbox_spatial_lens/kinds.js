@@ -140,7 +140,9 @@ export const CABLE = Object.freeze({
   fromRun: (run) => ({ ends: run.rackIds.map(String), title: run.label, url: null }),
   /** @type {(exit: Pick<import('contracts/floor3d_config').FloorExit, 'title' | 'url' | 'rackId'>) => CableItem} */
   fromExit: (exit) => ({ ends: [String(exit.rackId)], title: exit.title, url: exit.url || null }),
-  key: () => /** @type {string | null} */ (null),
+  // Nothing joins a cable, so it has no key.
+  /** @type {(cable: CableItem) => string | null} */
+  key: () => null,
   findBy: none,
   /** @type {(cable: CableItem) => string[]} */
   ends: (cable) => cable.ends.map(rackKey),
