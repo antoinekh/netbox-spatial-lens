@@ -2,21 +2,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import {
-  CABLE,
-  CIRCUIT,
-  cardHtml,
-  cardLines,
-  DEVICE,
-  itemsIn,
-  kindOf,
-  PLAN_KINDS,
-  RACK,
-  SITE,
-} from '../../static/netbox_spatial_lens/kinds.js';
+import { cardHtml, cardLines } from '../../static/netbox_spatial_lens/cards.js';
+import { CABLE, CIRCUIT, DEVICE, itemsIn, kindOf, RACK, SITE } from '../../static/netbox_spatial_lens/kinds.js';
 
-function element(dataset) {
-  return { dataset };
+/** A stand-in element: its data attributes, its native title, and the link it sits in. */
+function element(dataset, { title = '', href = null } = {}) {
+  return {
+    dataset,
+    querySelector: (selector) => (selector === 'title' && title ? { textContent: title } : null),
+    closest: (selector) => (selector === 'a[href]' && href ? { getAttribute: () => href } : null),
+  };
 }
 
 const RACK_ELEMENT = element({
@@ -37,21 +32,30 @@ test('an element is of the kind its data-lens-kind names, and of none without on
   assert.equal(kindOf(element({})), null);
 });
 
-test('every kind on the plan is found by its data attribute, never by a class', () => {
-  assert.deepEqual(
-    PLAN_KINDS.map((kind) => kind.selector),
-    ['[data-lens-kind="rack"]', '[data-lens-kind="cable"]']
-  );
-  assert.ok(Object.isFrozen(PLAN_KINDS));
-});
-
 test('a rack is read from its element and found by its name or its asset tag', () => {
   const rack = RACK.read(RACK_ELEMENT);
   assert.equal(RACK.key(rack), 'rack:7');
   assert.deepEqual(RACK.findBy(rack), ['R<1>', 'TAG-7']);
   assert.deepEqual(RACK.ends(rack), []);
-  assert.equal(RACK.draggable, true);
-  assert.equal(RACK.hovered, true);
+});
+
+test('a rack in the room reads as the same item as on the plan, and wears the same card', () => {
+  const scene = {
+    id: 7,
+    name: 'R<1>',
+    assetTag: 'TAG-7',
+    colour: '#123456',
+    value: '38%',
+    facts: [
+      ['Role', 'Core'],
+      ['Devices', '4'],
+    ],
+    estimated: false,
+  };
+  const inRoom = RACK.fromScene(scene);
+  const onPlan = RACK.read(RACK_ELEMENT);
+  assert.equal(RACK.key(inRoom), RACK.key(onPlan));
+  assert.deepEqual(RACK.card(inRoom), RACK.card(onPlan));
 });
 
 test('a rack without facts or a reading is read without them', () => {
@@ -63,27 +67,35 @@ test('a rack without facts or a reading is read without them', () => {
   );
 });
 
-test('a cable joins the racks its element names, is found by nothing, and is not dragged', () => {
-  const run = CABLE.read(element({ lensKind: 'cable', rackA: '1', rackB: '2' }));
-  const exit = CABLE.read(element({ lensKind: 'cable', rackId: '3' }));
+test('a cable joins the racks its element names, is found by nothing, and wears its title and its link', () => {
+  const run = CABLE.read(element({ lensKind: 'cable', rackA: '1', rackB: '2' }, { title: 'R1 – R2 · 3 cables' }));
+  const exit = CABLE.read(element({ lensKind: 'cable', rackId: '3' }, { title: 'To ISP', href: '/circuits/1/' }));
   assert.deepEqual(CABLE.ends(run), ['rack:1', 'rack:2']);
   assert.deepEqual(CABLE.ends(exit), ['rack:3']);
   assert.deepEqual(CABLE.findBy(run), []);
-  assert.equal(CABLE.draggable, false);
-  assert.equal(CABLE.hovered, false);
+  assert.deepEqual(CABLE.card(run), { title: 'R1 – R2 · 3 cables', action: null });
+  assert.deepEqual(CABLE.card(exit), { title: 'To ISP', action: 'Click to open' });
 });
 
-test('the items of a part of the page are read once, with their kind and key', () => {
-  const cableElement = element({ lensKind: 'cable', rackA: '7', rackB: '9' });
-  const root = { querySelectorAll: () => [RACK_ELEMENT, cableElement] };
+test('a run and an exit in the room read as the same items as on the plan', () => {
+  const run = { label: 'R1 – R2 · 3 cables', rackIds: [1, 2] };
+  const exit = { title: 'To ISP', url: '/circuits/1/', rackId: 3 };
+  assert.deepEqual(CABLE.fromRun(run), { ends: ['1', '2'], title: 'R1 – R2 · 3 cables', url: null });
+  assert.deepEqual(CABLE.fromExit(exit), { ends: ['3'], title: 'To ISP', url: '/circuits/1/' });
+});
+
+test('the items of a part of the page are read once, with what their kind says of them', () => {
+  const cableElement = element({ lensKind: 'cable', rackA: '7', rackB: '9' }, { title: 'R7 – R9' });
+  const root = { querySelectorAll: () => [RACK_ELEMENT, cableElement, element({ lensKind: 'nothing' })] };
   const items = itemsIn(root);
   assert.deepEqual(
-    items.map(({ element, kind, key }) => [element, kind, key]),
+    items.map(({ element, key, findBy, ends, hovered }) => [element, key, findBy, ends, hovered]),
     [
-      [RACK_ELEMENT, RACK, 'rack:7'],
-      [cableElement, CABLE, null],
+      [RACK_ELEMENT, 'rack:7', ['R<1>', 'TAG-7'], [], true],
+      [cableElement, null, [], ['rack:7', 'rack:9'], false],
     ]
   );
+  assert.deepEqual(items[1].card(), { title: 'R7 – R9', action: null });
 });
 
 test('the plan card of a rack is the one the plan drew before', () => {
@@ -97,28 +109,37 @@ test('the plan card of a rack is the one the plan drew before', () => {
 });
 
 test('the 3D cards of a rack, a device, a run and an exit are the ones the room drew before', () => {
-  const rack = { id: 7, name: 'R1', value: '38%', facts: [['Role', 'Core']], estimated: true };
+  const rack = RACK.fromScene({
+    id: 7,
+    name: 'R1',
+    assetTag: '',
+    colour: '',
+    value: '38%',
+    facts: [['Role', 'Core']],
+    estimated: true,
+  });
   assert.deepEqual(cardLines(RACK.card(rack)), {
     title: 'R1',
     lines: ['38%', 'Role: Core', 'Footprint estimated'],
     action: 'Click to look inside',
   });
-  assert.deepEqual(cardLines(RACK.card({ id: 8, name: 'R2', value: '', facts: [], estimated: false })), {
+  const bare = RACK.fromScene({ id: 8, name: 'R2', assetTag: '', colour: '', value: '', facts: [], estimated: false });
+  assert.deepEqual(cardLines(RACK.card(bare)), {
     title: 'R2',
     lines: [],
     action: 'Click to look inside',
   });
-  assert.deepEqual(cardLines(DEVICE.card({ label: 'sw1', facts: ['Core switch', 'U12'], rackName: 'R1' })), {
+  assert.deepEqual(cardLines(DEVICE.card(DEVICE.fromScene({ label: 'sw1', facts: ['Core switch', 'U12'] }, 'R1'))), {
     title: 'sw1',
     lines: ['in R1', 'Core switch', 'U12'],
     action: 'Click to look inside its rack',
   });
-  assert.deepEqual(cardLines(CABLE.card({ title: 'R1 – R2 · 3 cables' })), {
+  assert.deepEqual(cardLines(CABLE.card(CABLE.fromRun({ label: 'R1 – R2 · 3 cables', rackIds: [1, 2] }))), {
     title: 'R1 – R2 · 3 cables',
     lines: [],
     action: null,
   });
-  assert.deepEqual(cardLines(CABLE.card({ title: 'To ISP', url: '/circuits/1/' })), {
+  assert.deepEqual(cardLines(CABLE.card(CABLE.fromExit({ title: 'To ISP', url: '/circuits/1/', rackId: 3 }))), {
     title: 'To ISP',
     lines: [],
     action: 'Click to open',

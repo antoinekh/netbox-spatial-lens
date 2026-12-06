@@ -12,10 +12,12 @@
  * The entry of the world page: the end of this file sets up what the page shares with the other
  * levels, then the map.
  */
+
+import { cardHtml } from 'lens/cards';
 import { EVENTS, errorText, readConfig } from 'lens/core';
 import { setupExport } from 'lens/export';
 import { setupFinders } from 'lens/finder';
-import { CIRCUIT, cardHtml, SITE } from 'lens/kinds';
+import { CIRCUIT, SITE } from 'lens/kinds';
 import { setupLegends } from 'lens/legend';
 import { startViewState } from 'lens/state';
 

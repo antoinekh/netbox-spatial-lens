@@ -13,9 +13,49 @@
  * hash is the layer form's `calibrate` request, not a view to restore.
  */
 import { errorText, readConfig } from 'lens/core';
-import { drawRack, RACK } from 'lens/kinds';
+import { RACK } from 'lens/kinds';
 import { setupLayers } from 'lens/layers';
 import { makeZoomable } from 'lens/zoom';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * A rack drawn as the plan template draws one, centred on its origin, for the layout editor to
+ * place: the cabinet, its front edge and its name, sized like the other names on `svg`.
+ *
+ * Built as nodes rather than as markup, so the name goes in as text: a rack name is free text
+ * somebody types, and interpolated into `innerHTML` a rack named after an <img> tag would run its
+ * onerror for everyone who opens the layout editor.
+ * @param {SVGSVGElement} svg
+ * @param {{ id: string, name: string, width: number, depth: number }} rack
+ * @returns {SVGGElement}
+ */
+export function drawRack(svg, { id, name, width, depth }) {
+  /** @param {string} tag @param {Record<string, string | number>} attributes */
+  const shape = (tag, attributes) => {
+    const node = /** @type {SVGElement} */ (document.createElementNS(SVG_NS, tag));
+    Object.entries(attributes).forEach(([key, value]) => node.setAttribute(key, String(value)));
+    return node;
+  };
+  const group = /** @type {SVGGElement} */ (shape('g', { class: 'lens-rack', 'data-lens-kind': RACK.name }));
+  Object.assign(group.dataset, { rackId: id, name, width: String(width), depth: String(depth) });
+  group.appendChild(
+    shape('rect', { class: 'lens-rack-body', x: -width / 2, y: -depth / 2, width, height: depth, rx: 4 })
+  );
+  group.appendChild(shape('rect', { class: 'lens-rack-front', x: -width / 2, y: -depth / 2, width, height: 7 }));
+  const label = shape('text', {
+    class: 'lens-rack-label',
+    x: 0,
+    y: 0,
+    'dominant-baseline': 'middle',
+    'text-anchor': 'middle',
+  });
+  const sibling = /** @type {SVGElement | null} */ (svg.querySelector('.lens-rack-label'));
+  if (sibling?.style.fontSize) label.style.fontSize = sibling.style.fontSize;
+  label.textContent = name;
+  group.appendChild(label);
+  return group;
+}
 
 // What a press on the plan does: select and drag a rack, put down the rack picked from the
 // panel, or work on the background layer being calibrated.

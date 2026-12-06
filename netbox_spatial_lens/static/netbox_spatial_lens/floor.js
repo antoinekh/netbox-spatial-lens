@@ -16,11 +16,13 @@
  * The entry of the floor page: the end of this file sets up, in order, what the page shares with
  * the other levels, the plan, and the 3D room.
  */
+
+import { cardHtml } from 'lens/cards';
 import { EVENTS, readConfig } from 'lens/core';
 import { setupExport } from 'lens/export';
 import { setupFinders } from 'lens/finder';
 import { startFloor3d } from 'lens/floor3d';
-import { ANY_KIND, cardHtml, itemsIn } from 'lens/kinds';
+import { ANY_KIND, itemsIn } from 'lens/kinds';
 import { setupLegends } from 'lens/legend';
 import { startViewState } from 'lens/state';
 import { makeZoomable } from 'lens/zoom';
@@ -55,9 +57,9 @@ function setupFloorPlan(state) {
   const drawnByElement = new Map(drawn.map((entry) => [entry.element, entry]));
   const drawnByKey = new Map(drawn.filter((entry) => entry.key).map((entry) => [entry.key, entry]));
   /** @param {import('lens/kinds').PlanItem[]} entries */
-  const findable = (entries) => entries.filter(({ kind, item }) => kind.findBy(item).length);
+  const findable = (entries) => entries.filter((entry) => entry.findBy.length);
   // What joins other objects on the plan, such as a cable run between two racks.
-  const joining = drawn.filter(({ kind, item }) => kind.ends(item).length);
+  const joining = drawn.filter((entry) => entry.ends.length);
 
   let term = '';
   /** @type {((term: string) => void)[]} */
@@ -74,8 +76,8 @@ function setupFloorPlan(state) {
 
   function applySearch() {
     svg.classList.toggle('lens-floor--filtering', Boolean(term));
-    findable([...drawn, ...listed]).forEach(function ({ element, kind, item }) {
-      element.classList.toggle('is-searched-out', !matches(kind.findBy(item)));
+    findable([...drawn, ...listed]).forEach(function ({ element, findBy }) {
+      element.classList.toggle('is-searched-out', !matches(findBy));
     });
     state.set('find', term ? [term] : []);
     searchHandlers.forEach((handler) => handler(term));
@@ -100,10 +102,10 @@ function setupFloorPlan(state) {
    * and the box has to say so or it looks like a plan that failed to load. */
   function report() {
     // A cable recedes unless every object it joins is on show, which is the rule the 3D room keeps.
-    joining.forEach(function ({ element, kind, item }) {
+    joining.forEach(function ({ element, ends }) {
       element.classList.toggle(
         'is-receded',
-        kind.ends(item).some((key) => !drawnByKey.has(key) || receded(drawnByKey.get(key).element))
+        ends.some((key) => !drawnByKey.has(key) || receded(drawnByKey.get(key).element))
       );
     });
     const found = findable(drawn).map(({ element }) => element);
@@ -209,8 +211,8 @@ function setupFloorPlan(state) {
   /** @param {import('lens/kinds').PlanItem | null} entry */
   function lightJoins(entry) {
     const key = entry ? entry.key : null;
-    joining.forEach(function ({ element, kind, item }) {
-      element.classList.toggle('is-lit', key !== null && kind.ends(item).includes(key));
+    joining.forEach(function ({ element, ends }) {
+      element.classList.toggle('is-lit', key !== null && ends.includes(key));
     });
   }
 
@@ -219,7 +221,7 @@ function setupFloorPlan(state) {
    * answered by a name. */
   /** @param {import('lens/kinds').PlanItem} entry */
   function show(entry) {
-    hover.innerHTML = cardHtml(entry.kind.card(entry.item));
+    hover.innerHTML = cardHtml(entry.card());
     hover.hidden = false;
     // Placed after the content is in, so the measurement is of the card that will be shown
     // rather than of the one before it.
@@ -243,7 +245,7 @@ function setupFloorPlan(state) {
     const element =
       target.closest(ANY_KIND) || (inside && target.querySelector ? target.querySelector(ANY_KIND) : null);
     const entry = element ? drawnByElement.get(element) : null;
-    return entry?.kind.hovered ? entry : null;
+    return entry?.hovered ? entry : null;
   }
 
   if (hover && plan) {

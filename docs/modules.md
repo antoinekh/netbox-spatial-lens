@@ -21,7 +21,8 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `geometry` | Footprints, the scale, and the one type size a drawing gets |
 | `templatetags/lens` | Static URLs that change whenever the file does, the palette as CSS variables, and the import map of every page with a script |
 | `core.js` | What every script shares: the event names, escaping text for markup, reading a page's config, wording a failure |
-| `kinds.js` | The kinds of object the drawings show (rack, cable, device, site, circuit): how a page finds each, what the find box matches, what it joins, and its hover card for every drawing |
+| `cards.js` | The hover card as data, and how the plan and the map show it as markup and a 3D stage as lines |
+| `kinds.js` | The kinds of object the drawings show (rack, cable, device, site, circuit): the item of each, read from an element or made from a 3D scene, how a page finds it, what the find box matches, what it joins, and its hover card |
 | `legend.js` | Picking bands, shared by all three levels |
 | `finder.js` | Searching and ticking a long list, shared by the map and the rack |
 | `state.js` | What a drawing is narrowed to, kept in the URL hash |
@@ -44,6 +45,6 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 
 The scripts are ES modules, with no build step and nothing shared through `window`. Each page writes `{% lens_scripts '<entry>' %}` in its head: a full page load under Turbo Drive, since a module runs once per document, an import map, which maps every script as `lens/<name>` at a URL that changes with the file, a `modulepreload` of every module the entry imports, read from `modules.json`, so the browser requests them all at once, and the entry module. No module does anything when it is imported: the entry calls each setup in order (`startViewState()`, `setupLegends(state)`, `setupFinders(state)`, `setupExport()`, then the page's own drawing) and hands each part what it needs, and calls `legend.restore()` and `finder.restore()` last, so the bands and ticks a link carries reach every listener like a click. A page that keeps no view state, such as the layout editor, does not start one.
 
-A drawn object is a kind. The plan template marks each one with `data-lens-kind`, and the plan, the editor, the zoom and the 3D room ask its kind in `kinds.js` rather than naming a class: a new object on a floor, such as an area or a power panel, is one more kind there and an element that carries its name. Its hover card is built there too, as data that the plan and the map show as markup and a 3D stage as lines, so a card reads the same in 2D and in 3D.
+A drawn object is a kind. The plan template marks each one with `data-lens-kind`, and the plan, the editor, the zoom and the 3D room ask its kind in `kinds.js` rather than naming a class: a new object on a floor, such as an area or a power panel, is one more kind there and an element that carries its name. Each kind has one item: a plan kind reads it from its element, and an adapter (`RACK.fromScene`, `CABLE.fromRun`, `CABLE.fromExit`, `DEVICE.fromScene`) makes the same item from a 3D scene, so its hover card, data that `cards.js` shows as markup on the plan and the map and as lines on a 3D stage, reads the same in 2D and in 3D.
 
 To add a colouring from another plugin, filter by custom fields, or read a floor through the REST API, see [extending.md](extending.md).

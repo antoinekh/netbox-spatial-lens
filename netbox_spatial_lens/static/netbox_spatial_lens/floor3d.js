@@ -16,8 +16,9 @@
  */
 
 import { chassisMaterial, drawCabinet, drawDeviceBatch, roomFaces } from 'lens/cabinet3d';
+import { cardLines } from 'lens/cards';
 import { EVENTS } from 'lens/core';
-import { CABLE, cardLines, DEVICE, RACK } from 'lens/kinds';
+import { CABLE, DEVICE, RACK } from 'lens/kinds';
 import { BOX_SIDE, boxIndices, CABINET_FINISH, follow, isDark, openStage, PICK_LAYER } from 'lens/stage3d';
 
 /**
@@ -41,6 +42,7 @@ import { BOX_SIDE, boxIndices, CABINET_FINISH, follow, isDark, openStage, PICK_L
  * for the Devices view, which `detailMaterials` and the materials of `devices` fade with it.
  * @typedef {object} RackView
  * @property {import('contracts/floor3d_config').FloorRack} rack
+ * @property {import('lens/kinds').RackItem} item The rack as its kind reads it, for its card and the find box.
  * @property {import('three').Mesh} mesh
  * @property {import('three').Material[]} materials
  * @property {import('three').LineSegments<import('three').EdgesGeometry, import('three').LineBasicMaterial>} outline
@@ -302,8 +304,9 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     cap.position.y = h - 13;
     detail.add(cap);
 
+    const item = RACK.fromScene(rack);
     /** @type {RackView} */
-    const view = { rack, mesh, materials, outline, name, solid, detail, detailMaterials: [], devices: null };
+    const view = { rack, item, mesh, materials, outline, name, solid, detail, detailMaterials: [], devices: null };
     mesh.userData.rack = view;
     return view;
   }
@@ -518,15 +521,15 @@ function build(stage, config, { element, state, plan, legend, finder }) {
   /* Whether a rack survives every narrowing: the colouring's legend, each finder that carries
      ids for it, and the find box. The same three the plan applies with classes. */
   /**
-   * @param {import('contracts/floor3d_config').FloorRack} rack
+   * @param {RackView} view
    * @param {Set<string>} bands
    */
-  function rackInFocus(rack, bands) {
+  function rackInFocus({ rack, item }, bands) {
     if (bands.size && !bands.has(rack.band)) return false;
     const kept = Object.entries(rack.filters).every(([group, ids]) =>
       finderKeeps(group, String(ids).split(/\s+/).filter(Boolean))
     );
-    return kept && plan.matchesSearch(RACK.findBy(rack));
+    return kept && plan.matchesSearch(RACK.findBy(item));
   }
 
   function apply() {
@@ -538,7 +541,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     // Hovering a device lights the rack it is in, as hovering the rack does.
     const hoveredRack = hovered?.box ? hovered.rack : hovered;
     rackViews.forEach(function (view) {
-      const kept = rackInFocus(view.rack, bands);
+      const kept = rackInFocus(view, bands);
       if (kept) inFocus.add(view.rack.id);
       const opacity = kept ? 1 : FILTERED_OPACITY;
       [...view.materials, ...view.detailMaterials, ...(view.devices?.materials ?? [])].forEach((material) =>
@@ -589,10 +592,10 @@ function build(stage, config, { element, state, plan, legend, finder }) {
       return data.rack || data.exit || data.run || null;
     },
     describe(target) {
-      if (target.box) return cardLines(DEVICE.card({ ...target.box.device, rackName: target.rack.rack.name }));
-      if (target.run) return cardLines(CABLE.card({ title: target.run.label }));
-      if (target.exit) return cardLines(CABLE.card({ title: target.exit.title, url: target.exit.url }));
-      return cardLines(RACK.card(target.rack));
+      if (target.box) return cardLines(DEVICE.card(DEVICE.fromScene(target.box.device, target.rack.rack.name)));
+      if (target.run) return cardLines(CABLE.card(CABLE.fromRun(target.run)));
+      if (target.exit) return cardLines(CABLE.card(CABLE.fromExit(target.exit)));
+      return cardLines(RACK.card(target.item));
     },
     hover: apply,
     // A rack leads inside it, as it does on the plan; an exit leads to what it reaches.
