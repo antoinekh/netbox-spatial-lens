@@ -54,17 +54,20 @@ function setupFloorPlan(state) {
   const listed = table ? itemsIn(table) : [];
   const drawnByElement = new Map(drawn.map((entry) => [entry.element, entry]));
   const drawnByKey = new Map(drawn.filter((entry) => entry.key).map((entry) => [entry.key, entry]));
+  /** @param {import('lens/kinds').PlanItem[]} entries */
   const findable = (entries) => entries.filter(({ kind, item }) => kind.findBy(item).length);
   // What joins other objects on the plan, such as a cable run between two racks.
   const joining = drawn.filter(({ kind, item }) => kind.ends(item).length);
 
   let term = '';
+  /** @type {((term: string) => void)[]} */
   const searchHandlers = [];
 
   /* ----------------------------------------------------------------------
    * Finding a rack
    * ------------------------------------------------------------------- */
 
+  /** @param {string[]} texts */
   function matches(texts) {
     return !term || texts.some((text) => text.toLowerCase().includes(term));
   }
@@ -80,10 +83,12 @@ function setupFloorPlan(state) {
   }
 
   // What survives all three narrowings: the legend band, the find box and the Tags finder.
+  /** @param {Element} node */
   function receded(node) {
     return ['is-filtered', 'is-searched-out', 'is-unfocused'].some((name) => node.classList.contains(name));
   }
 
+  /** @param {Element[]} nodes */
   function shown(nodes) {
     return nodes.filter((node) => !receded(node));
   }
@@ -144,14 +149,16 @@ function setupFloorPlan(state) {
    * "which is fullest" or "which is emptiest".
    * ------------------------------------------------------------------- */
 
+  /** @param {HTMLElement} header */
   function sortBy(header) {
-    const headers = Array.from(header.parentNode.children);
+    const headers = /** @type {HTMLElement[]} */ (Array.from(header.parentNode.children));
     const index = headers.indexOf(header);
     const direction = header.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
     const numeric = header.dataset.sort === 'number';
     headers.forEach((th) => th.dataset.sort && th.setAttribute('aria-sort', 'none'));
     header.setAttribute('aria-sort', direction);
 
+    /** @param {Element} row */
     const sortValueOf = (row) => row.children[index].dataset.sortValue || '';
     const sign = direction === 'ascending' ? 1 : -1;
     rows.sort(function (a, b) {
@@ -180,6 +187,7 @@ function setupFloorPlan(state) {
    * Measured against the plan rather than the page, so scrolling does not leave it behind, and
    * flipped to the other side when it would run off an edge: a rack against the right-hand wall
    * is exactly the one whose card would otherwise be half off screen. */
+  /** @param {Element} element */
   function place(element) {
     const box = element.getBoundingClientRect();
     const frame = plan.getBoundingClientRect();
@@ -198,6 +206,7 @@ function setupFloorPlan(state) {
   }
 
   /* Light what joins one object, or what joins none: a rack's runs to other racks and its exits. */
+  /** @param {import('lens/kinds').PlanItem | null} entry */
   function lightJoins(entry) {
     const key = entry ? entry.key : null;
     joining.forEach(function ({ element, kind, item }) {
@@ -208,6 +217,7 @@ function setupFloorPlan(state) {
   /* What hovering an object shows. The same card the world map uses, for the same reason: at plan
    * scale a cabinet is a box with a name in it, and "which of these is the one I want" is not
    * answered by a name. */
+  /** @param {import('lens/kinds').PlanItem} entry */
   function show(entry) {
     hover.innerHTML = cardHtml(entry.kind.card(entry.item));
     hover.hidden = false;
@@ -225,6 +235,10 @@ function setupFloorPlan(state) {
   /* The object an event is about, if the plan shows a card for it. Keyboard focus lands on the
    * link around a rack rather than on the rack itself, so a focus event is looked up inside its
    * target as well as above it. */
+  /**
+   * @param {Element} target
+   * @param {{ inside?: boolean }} [options]
+   */
   function hoveredOf(target, { inside = false } = {}) {
     const element =
       target.closest(ANY_KIND) || (inside && target.querySelector ? target.querySelector(ANY_KIND) : null);
@@ -265,6 +279,10 @@ function setupFloorPlan(state) {
 
   /* Show one view. `keep` records it in the URL; a view the page fell back to is not the
      reader's choice, and keeping it would open the plan again after 3D has been fixed. */
+  /**
+   * @param {string} name
+   * @param {{ keep?: boolean }} [options]
+   */
   function showView(name, { keep = true } = {}) {
     views.forEach((view) => (view.hidden = view.dataset.lensFloorPanel !== name));
     switches.forEach(function (button) {

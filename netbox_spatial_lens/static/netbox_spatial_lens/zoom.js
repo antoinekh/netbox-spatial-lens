@@ -58,6 +58,11 @@ export function makeZoomable(svg, { state = null } = {}) {
   }
 
   /* Keep the view inside the room's own box: zoomed in, it can move but not leave the plan. */
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} w
+   */
   function place(x, y, w) {
     const h = (w * home.h) / home.w;
     view = {
@@ -69,12 +74,21 @@ export function makeZoomable(svg, { state = null } = {}) {
     render();
   }
 
+  /**
+   * @param {number} factor
+   * @param {number} cx
+   * @param {number} cy
+   */
   function zoomAt(factor, cx, cy) {
     const w = Math.min(Math.max(view.w / factor, home.w / MAX_ZOOM), home.w);
     const k = w / view.w;
     place(cx - (cx - view.x) * k, cy - (cy - view.y) * k, w);
   }
 
+  /**
+   * @param {MouseEvent} event
+   * @param {DOMMatrix} [matrix]
+   */
   function toPlan(event, matrix) {
     const point = svg.createSVGPoint();
     point.x = event.clientX;
@@ -113,6 +127,7 @@ export function makeZoomable(svg, { state = null } = {}) {
     { passive: false }
   );
 
+  /** @type {{ id: number, startX: number, startY: number, matrix: DOMMatrix, origin: DOMPoint | null, view: typeof view, moved: boolean } | null} */
   let drag = null;
 
   svg.addEventListener('pointerdown', function (event) {
@@ -147,6 +162,7 @@ export function makeZoomable(svg, { state = null } = {}) {
     place(drag.view.x - (point.x - drag.origin.x), drag.view.y - (point.y - drag.origin.y), drag.view.w);
   });
 
+  /** @param {PointerEvent} event */
   function endDrag(event) {
     if (!drag || event.pointerId !== drag.id) return;
     if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);

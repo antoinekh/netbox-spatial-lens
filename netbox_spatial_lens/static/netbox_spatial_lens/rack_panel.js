@@ -19,13 +19,23 @@ import { escapeHtml, readConfig } from 'lens/core';
  */
 
 /**
+ * What the drawing lit for a selection: the cables, and the name and the link of a selected device.
+ * @typedef {{ cableIds?: Set<string> | null, label?: string, url?: string | null }} Related
+ */
+
+/**
+ * Told the cable a cabling row stands for, and the port to trace it from, when the row is clicked.
+ * @typedef {(type: Selection['type'], id: string, termination: string) => void} PickHandler
+ */
+
+/**
  * @typedef {object} RackPanel
- * @property {(selection: Selection | null, related?: any) => void} show
- * @property {(termination: any) => void} showTrace
+ * @property {(selection: Selection | null, related?: Related) => void} show
+ * @property {(termination: string) => void} showTrace
  * @property {() => void} hideTrace
  * @property {(target: Element) => boolean} ownsClick
  * @property {() => boolean} prefersReducedMotion
- * @property {(handler: (type: Selection['type'], id: string, termination: any) => void) => void} onPick
+ * @property {(handler: PickHandler) => void} onPick
  * @property {() => string} searchTerm
  * @property {(handler: (term: string) => void) => void} onSearch
  * @property {() => void} clearSearch
@@ -58,7 +68,9 @@ export function setupRackPanel(state) {
   // several, and without this the slowest one wins and the panel shows the wrong path.
   let traceToken = 0;
 
+  /** @type {PickHandler[]} */
   const pickHandlers = [];
+  /** @type {((term: string) => void)[]} */
   const searchHandlers = [];
 
   function prefersReducedMotion() {
@@ -74,6 +86,7 @@ export function setupRackPanel(state) {
    * Dimming alone was too quiet to notice: the list still looked like nineteen rows. Saying
    * "2 of 19" is what makes the selection legible without hiding the rest of the rack, which
    * is still worth seeing as context. */
+  /** @param {number | null} shown */
   function showCableCount(shown) {
     const badge = document.querySelector('[data-lens-cable-count]');
     if (!badge) return;
@@ -87,6 +100,7 @@ export function setupRackPanel(state) {
    *
    * Narrowing rather than dimming, because a faded list of nineteen rows still reads as
    * nineteen rows. A device with no block of its own falls back to the rack. */
+  /** @param {string} key */
   function showCabling(key) {
     const target = document.querySelector(`[data-lens-cabling="${key}"]`) ? key : 'rack';
     cablingBlocks.forEach(function (block) {
@@ -94,12 +108,18 @@ export function setupRackPanel(state) {
     });
   }
 
+  /** @param {string | null} id */
   function showReservation(id) {
     reservationPanels.forEach(function (panel) {
       panel.hidden = panel.dataset.lensReservation !== String(id);
     });
   }
 
+  /**
+   * @param {string} key
+   * @param {string} label
+   * @param {string | null} [url]
+   */
   function showAlloc(key, label, url) {
     // A device with no ports has no block of its own, so fall back rather than showing
     // an empty panel.
@@ -125,6 +145,10 @@ export function setupRackPanel(state) {
    * the devices lit by the selection, which includes the far end of every cable the selection
    * touches. In a top-of-rack layout that set holds the switch and the PDU, and every row in
    * the rack terminates on one of those, so selecting any server lit up the whole list. */
+  /**
+   * @param {Selection | null} selection
+   * @param {Set<string> | null} cableIds
+   */
   function markRows(selection, cableIds) {
     document.querySelectorAll('.lens-cable').forEach(function (row) {
       row.classList.remove('is-selected', 'is-related', 'is-dimmed');
@@ -144,6 +168,10 @@ export function setupRackPanel(state) {
    * `selection` is null, or { type: 'device' | 'cable' | 'reservation', id }. `cableIds` is the
    * set of cables the drawing lit for it, and `label` and `url` name and link a selected device
    * in the allocation card's header. */
+  /**
+   * @param {Selection | null} selection
+   * @param {Related} [related]
+   */
   function show(selection, { cableIds = null, label = 'device', url = null } = {}) {
     showReservation(selection && selection.type === 'reservation' ? selection.id : null);
     markRows(selection, cableIds);
@@ -162,6 +190,7 @@ export function setupRackPanel(state) {
    * Tracing
    * ------------------------------------------------------------------- */
 
+  /** @param {string} termination */
   function traceUrl(termination) {
     const [type, id] = termination.split('/');
     return traceUrlTemplate.replace('APP.MODEL', type).replace(/\/0\/$/, `/${id}/`);
@@ -225,6 +254,7 @@ export function setupRackPanel(state) {
           'pass-through port, so where it goes next is not recorded.</p>');
   }
 
+  /** @param {string} termination */
   async function showTrace(termination) {
     if (!termination || termination.endsWith('/None')) return hideTrace();
 
@@ -257,6 +287,7 @@ export function setupRackPanel(state) {
    * Clicks on the column
    * ------------------------------------------------------------------- */
 
+  /** @param {Element} row */
   function pick(row) {
     pickHandlers.forEach((handler) => handler('cable', row.dataset.cableId, row.dataset.termination));
   }
@@ -278,6 +309,7 @@ export function setupRackPanel(state) {
    *
    * `.lens-legend` is here because picking a band is an act on the drawing, not a click on
    * empty space beside it: left out, choosing a band cleared whatever was selected. */
+  /** @param {Element} target */
   function ownsClick(target) {
     return Boolean(target.closest('.lens-cables, .lens-alloc, .lens-legend, [data-lens-reservation]'));
   }
@@ -298,6 +330,7 @@ export function setupRackPanel(state) {
   let term = (state.get('find')[0] || '').trim().toLowerCase();
   if (find) find.value = term;
 
+  /** @param {string} value */
   function setTerm(value) {
     term = value;
     state.set('find', term ? [term] : []);
