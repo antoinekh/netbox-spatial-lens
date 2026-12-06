@@ -12,7 +12,7 @@
  *
  * Everything else on the page is the plan's: the legend, the finders, the find box and the
  * table narrow the plan's racks with classes, and this reads the same picks to fade its own.
- * `floor.js` owns the switch between the two views, and is told here when 3D cannot be drawn.
+ * `plan.js` owns the switch between the two views, and is told here when 3D cannot be drawn.
  */
 
 import { chassisMaterial, drawCabinet, drawDeviceBatch, roomFaces } from 'lens/cabinet3d';

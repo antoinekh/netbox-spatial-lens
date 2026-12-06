@@ -2,7 +2,7 @@
  * A drawing as a PNG: the drawing as it stands, under a title and over its legends.
  *
  * Each drawing registers how to capture itself: the 2D plan here, the 3D stages in stage3d.js
- * and the map in world.js. The button exports the one on show. The legends are read from the
+ * and the map in world_map.js. The button exports the one on show. The legends are read from the
  * page, so the image carries the counts and the picked bands the reader sees.
  *
  * Set up by the page before the drawings that register with it.
