@@ -3,7 +3,7 @@ Template tags.
 """
 
 import functools
-import re
+import json
 from pathlib import Path
 
 from django import template
@@ -15,10 +15,11 @@ from netbox_spatial_lens import __version__
 
 register = template.Library()
 
+PACKAGE = Path(__file__).resolve().parent.parent
 # The plugin's modules, each mapped as `lens/<name>` in every page's import map.
-SCRIPTS = Path(__file__).resolve().parent.parent / 'static' / 'netbox_spatial_lens'
-# A module's own imports of another plugin module, at the top of the file as every module writes them.
-STATIC_IMPORT = re.compile(r"""^import\s[^;]*?\sfrom\s*'lens/(\w+)'""", re.M)
+SCRIPTS = PACKAGE / 'static' / 'netbox_spatial_lens'
+# What each module imports, read by `make js-modules` with the browser's own parser, which no pattern matches as well.
+MODULES = PACKAGE / 'modules.json'
 
 
 @register.simple_tag
@@ -83,8 +84,6 @@ def json_facts(facts) -> str:
     the quotes and Django escapes the rest on its way into the attribute, so a rack named with
     an angle bracket stays a rack name.
     """
-    import json
-
     return json.dumps([[str(label), str(value)] for label, value in (facts or ())])
 
 
@@ -120,21 +119,22 @@ def static_imports(entry: str) -> list[str]:
     Every plugin module `entry` imports, directly or through another, before it runs; Three.js is
     imported on demand and is not among them.
     """
+    graph = _graph(MODULES, MODULES.stat().st_mtime_ns)
     found: list[str] = []
     todo = [entry]
     while todo:
-        source = SCRIPTS / f'{todo.pop()}.js'
-        for name in _imports_of(source, source.stat().st_mtime_ns):
+        # A module written after the graph is only not preloaded, until `make js-modules`, which CI asks for.
+        for name in graph.get(todo.pop(), ()):
             if name not in found:
                 found.append(name)
                 todo.append(name)
     return found
 
 
-# Keyed on the modification time too, so an edited module is read again and an unchanged one is not.
-@functools.lru_cache(maxsize=128)
-def _imports_of(source: Path, mtime_ns: int) -> tuple[str, ...]:
-    return tuple(STATIC_IMPORT.findall(source.read_text()))
+# Keyed on the modification time too, so a graph written again is read again and an unchanged one is not.
+@functools.lru_cache(maxsize=1)
+def _graph(path: Path, mtime_ns: int) -> dict[str, tuple[str, ...]]:
+    return {module: tuple(imports) for module, imports in json.loads(path.read_text()).items()}
 
 
 @register.simple_tag
@@ -150,8 +150,6 @@ def lens_scripts(entry: str) -> str:
     resolves module specifiers from `type="importmap"`. The escaping is the same as
     `json_script`'s, so a URL holding an angle bracket cannot end the tag early.
     """
-    import json
-
     from django.template.loader import render_to_string
     from django.utils.html import format_html, format_html_join
     from django.utils.safestring import mark_safe

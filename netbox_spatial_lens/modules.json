@@ -1,0 +1,78 @@
+{
+  "atlas": [],
+  "batch": [],
+  "cabinet3d": [
+    "atlas",
+    "batch",
+    "stage3d"
+  ],
+  "core": [],
+  "editor": [
+    "core",
+    "kinds",
+    "layers",
+    "zoom"
+  ],
+  "export": [],
+  "finder": [
+    "core"
+  ],
+  "floor": [
+    "core",
+    "export",
+    "finder",
+    "floor3d",
+    "kinds",
+    "legend",
+    "state",
+    "zoom"
+  ],
+  "floor3d": [
+    "cabinet3d",
+    "core",
+    "kinds",
+    "stage3d"
+  ],
+  "kinds": [
+    "core"
+  ],
+  "layer_upload": [
+    "core"
+  ],
+  "layers": [
+    "core"
+  ],
+  "legend": [
+    "core"
+  ],
+  "rack": [
+    "core",
+    "export",
+    "finder",
+    "legend",
+    "rack_panel",
+    "rack3d",
+    "state"
+  ],
+  "rack3d": [
+    "cabinet3d",
+    "core",
+    "stage3d"
+  ],
+  "rack_panel": [
+    "core"
+  ],
+  "stage3d": [],
+  "state": [],
+  "world": [
+    "core",
+    "export",
+    "finder",
+    "kinds",
+    "legend",
+    "state"
+  ],
+  "zoom": [
+    "kinds"
+  ]
+}

@@ -1,7 +1,11 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["netbox_spatial_lens/static/netbox_spatial_lens/*.js", "netbox_spatial_lens/tests/js/*.mjs"]
+    "includes": [
+      "netbox_spatial_lens/static/netbox_spatial_lens/*.js",
+      "netbox_spatial_lens/tests/js/*.mjs",
+      "dev/*.mjs"
+    ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
   "javascript": {

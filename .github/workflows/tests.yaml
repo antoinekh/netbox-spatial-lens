@@ -188,6 +188,9 @@ jobs:
       - name: Check the contract types match their schemas
         run: make js-contracts-check
 
+      - name: Check the module graph matches the scripts
+        run: make js-modules-check
+
       - name: Type-check
         run: make js-types
 

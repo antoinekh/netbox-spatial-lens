@@ -23,6 +23,8 @@ NODE_BIN := node_modules/.bin
 CONTRACTS := netbox_spatial_lens/contracts
 SCHEMAS = $(filter-out %/common.json,$(wildcard $(CONTRACTS)/*.json))
 JSON2TS = $(NODE_BIN)/json2ts --cwd $(CONTRACTS) --bannerComment '/* Written by make js-contracts from $(CONTRACTS)/: change the schema, then run it. */'
+# What each script imports, read by the server to preload a page's modules.
+MODULES := netbox_spatial_lens/modules.json
 SOURCES := netbox_spatial_lens dev/lens_examples dev/configuration testing .github/scripts
 
 .DEFAULT_GOAL := help
@@ -125,6 +127,15 @@ js-contracts:  ## Write types/contracts/ from the schemas of what the pages hand
 	for schema in $(SCHEMAS); do \
 	  $(JSON2TS) -i $$schema -o types/contracts/$$(basename $$schema .json).d.ts || exit 1; \
 	done
+
+.PHONY: js-modules
+js-modules:  ## Write modules.json, the plugin modules each script imports, which the pages preload
+	node --experimental-vm-modules --no-warnings dev/module_graph.mjs > $(MODULES)
+
+.PHONY: js-modules-check
+js-modules-check:  ## Fail when modules.json is not what the scripts import, as CI does
+	@node --experimental-vm-modules --no-warnings dev/module_graph.mjs | diff -q - $(MODULES) >/dev/null \
+	  || { echo "$(MODULES) is out of date: run make js-modules"; exit 1; }
 
 .PHONY: js-contracts-check
 js-contracts-check:  ## Fail when types/contracts/ is not what the schemas make, as CI does

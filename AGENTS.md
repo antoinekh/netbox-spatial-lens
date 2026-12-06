@@ -22,7 +22,7 @@ netbox-spatial-lens is a NetBox plugin that draws the estate at three focal leng
 
 ## Scripts
 
-- A page loads one ES module, its entry, with `{% lens_scripts '<entry>' %}`, which also writes the import map and preloads every module the entry reaches. Modules import each other as `lens/<name>`, and every value they share is an import or an argument that the entry hands on.
+- A page loads one ES module, its entry, with `{% lens_scripts '<entry>' %}`, which also writes the import map and preloads every module the entry reaches, from the `modules.json` that `make js-modules` writes. Modules import each other as `lens/<name>`, and every value they share is an import or an argument that the entry hands on.
 - Every module types its exports, its parameters and its state in JSDoc, and reads a page config through the types `make js-contracts` writes from the schemas in `contracts/`; `make js-types` checks them.
 - A drawn object is a kind in `kinds.js`: the template marks its element with `data-lens-kind`, and the plan, the editor, the zoom and the 3D room find it, match it and build its hover card through its kind.
 - In 3D, many small objects are one mesh grouped by material (`batch.js`) and many small pictures one texture (`atlas.js`). `test_browser_budgets.py` holds the shader programs, the texels and the draw calls; a change that needs more raises the budget in the same pull request and says why.

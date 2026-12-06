@@ -17,21 +17,27 @@ from django.test import SimpleTestCase
 from django.urls import reverse
 
 import netbox_spatial_lens
-from netbox_spatial_lens.templatetags.lens import _imports_of
+from netbox_spatial_lens.templatetags.lens import _graph
 from netbox_spatial_lens.tests.base import LensTestCase, make_floor, make_rack, place
 
-SCRIPTS = Path(netbox_spatial_lens.__file__).parent / 'static' / 'netbox_spatial_lens'
+PACKAGE = Path(netbox_spatial_lens.__file__).parent
+SCRIPTS = PACKAGE / 'static' / 'netbox_spatial_lens'
 # JSDoc blocks hold type imports, which only the type checker resolves.
 JSDOC = re.compile(r'/\*\*.*?\*/', re.S)
 BARE_IMPORT = re.compile(r"""(?:^import\s[^;]*?\sfrom\s*|\bimport\(\s*)'([^.'/][^']*)'""", re.M)
-STATIC_IMPORT = re.compile(r"""^import\s[^;]*?\sfrom\s*'lens/(\w+)'""", re.M)
+
+
+def module_graph() -> dict[str, list[str]]:
+    """What `make js-modules` read from each module with V8's parser, which CI keeps current."""
+    return json.loads((PACKAGE / 'modules.json').read_text())
 
 
 def reachable(entry: str) -> set[str]:
     """Every module `entry` imports, directly or not, before it runs."""
+    graph = module_graph()
     found, todo = set(), [entry]
     while todo:
-        for name in STATIC_IMPORT.findall((SCRIPTS / f'{todo.pop()}.js').read_text()):
+        for name in graph[todo.pop()]:
             if name not in found:
                 found.add(name)
                 todo.append(name)
@@ -75,6 +81,9 @@ class ImportMapTest(LensTestCase):
                 for name in modules:
                     self.assertIn('?v=', imports[name], name)
 
+    def test_the_module_graph_holds_every_module(self):
+        self.assertEqual(module_graph().keys(), {path.stem for path in SCRIPTS.glob('*.js')})
+
     def test_every_name_a_module_imports_is_mapped(self):
         imports = self.import_map(self.floor.get_absolute_url())
         for path in SCRIPTS.glob('*.js'):
@@ -103,12 +112,12 @@ class ImportMapTest(LensTestCase):
                 self.assertIn('<meta name="turbo-visit-control" content="reload">', html[: html.index('</head>')])
 
 
-class ModuleImportsTest(SimpleTestCase):
-    def test_an_edited_module_is_read_again(self):
+class ModuleGraphTest(SimpleTestCase):
+    def test_a_written_graph_is_read_again(self):
         with tempfile.TemporaryDirectory() as folder:
-            module = Path(folder) / 'entry.js'
-            module.write_text("import { a } from 'lens/core';\n")
-            self.assertEqual(_imports_of(module, module.stat().st_mtime_ns), ('core',))
-            module.write_text("import { a } from 'lens/core';\nimport { b } from 'lens/state';\n")
-            os.utime(module, ns=(module.stat().st_atime_ns, module.stat().st_mtime_ns + 1_000_000_000))
-            self.assertEqual(_imports_of(module, module.stat().st_mtime_ns), ('core', 'state'))
+            graph = Path(folder) / 'modules.json'
+            graph.write_text('{"entry": ["core"]}')
+            self.assertEqual(_graph(graph, graph.stat().st_mtime_ns), {'entry': ('core',)})
+            graph.write_text('{"entry": ["core", "state"]}')
+            os.utime(graph, ns=(graph.stat().st_atime_ns, graph.stat().st_mtime_ns + 1_000_000_000))
+            self.assertEqual(_graph(graph, graph.stat().st_mtime_ns), {'entry': ('core', 'state')})
