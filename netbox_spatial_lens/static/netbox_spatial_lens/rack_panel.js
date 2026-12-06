@@ -14,13 +14,18 @@
 import { escapeHtml, readConfig } from 'lens/core';
 
 /**
+ * What the reader has selected in the rack: a device, a cable or a reserved band, by its id.
+ * @typedef {{ type: 'device' | 'cable' | 'reservation', id: string }} Selection
+ */
+
+/**
  * @typedef {object} RackPanel
- * @property {(selection: any, related?: any) => void} show
+ * @property {(selection: Selection | null, related?: any) => void} show
  * @property {(termination: any) => void} showTrace
  * @property {() => void} hideTrace
  * @property {(target: Element) => boolean} ownsClick
  * @property {() => boolean} prefersReducedMotion
- * @property {(handler: (type: string, id: string, termination: any) => void) => void} onPick
+ * @property {(handler: (type: Selection['type'], id: string, termination: any) => void) => void} onPick
  * @property {() => string} searchTerm
  * @property {(handler: (term: string) => void) => void} onSearch
  * @property {() => void} clearSearch

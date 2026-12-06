@@ -14,6 +14,10 @@ import { buildAtlas } from 'lens/atlas';
 import { groupByMaterial } from 'lens/batch';
 import { CABINET_FINISH, PICK_LAYER, textOn } from 'lens/stage3d';
 
+/** @typedef {import('lens/stage3d').Stage} Stage */
+/** @typedef {import('contracts/floor_devices').SceneDevice} SceneDevice */
+/** @typedef {'front' | 'rear'} Side */
+
 // The cabinet's frame, in millimetres.
 const POST = 26;
 const FOOT = 50;
@@ -26,6 +30,12 @@ const FOOT = 50;
  *
  * The pieces of each material are merged into one mesh. A cabinet is some twenty boxes, and a
  * floor of eighty cabinets drawn one box at a time spent most of every frame on draw calls.
+ */
+/**
+ * @param {Stage} stage
+ * @param {import('three').Object3D} parent
+ * @param {import('contracts/floor_devices').CabinetFrame} cabinet
+ * @returns {{ materials: import('three').Material[] }}
  */
 export function drawCabinet(stage, parent, cabinet) {
   const { THREE } = stage;
@@ -40,14 +50,31 @@ export function drawCabinet(stage, parent, cabinet) {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
+  /** @type {import('three').BufferGeometry[]} */
   const frameParts = [];
+  /** @type {import('three').BufferGeometry[]} */
   const railParts = [];
+  /** @type {import('three').BufferGeometry[]} */
   const glassParts = [];
 
+  /**
+   * @param {import('three').BufferGeometry[]} parts
+   * @param {number} w
+   * @param {number} h
+   * @param {number} d
+   * @param {number} x
+   * @param {number} y
+   * @param {number} z
+   */
   function block(parts, w, h, d, x, y, z) {
     parts.push(new THREE.BoxGeometry(w, h, d).translate(x, y, z));
   }
 
+  /**
+   * @param {import('three').BufferGeometry[]} parts
+   * @param {import('three').Material} material
+   * @param {boolean} shadow
+   */
   function merged(parts, material, shadow) {
     const mesh = new THREE.Mesh(stage.mergeGeometries(parts), material);
     parts.forEach((part) => part.dispose());
@@ -98,6 +125,14 @@ export function drawCabinet(stage, parent, cabinet) {
 /* A face with no image: the colouring, and the device's name on it, painted into `place` of a
    canvas at the proportions of a face `faceWidth` millimetres wide, so the letters are not stretched.
    The sizes are for a face 1024 pixels wide and scale with the place. */
+/**
+ * @param {Stage} stage
+ * @param {CanvasRenderingContext2D} context
+ * @param {{ x: number, y: number, width: number, height: number }} place
+ * @param {string} text
+ * @param {string} colour
+ * @param {number} faceWidth
+ */
 function paintNameFace(stage, context, place, text, colour, faceWidth) {
   const { x, y, width, height } = place;
   const scale = width / 1024;
@@ -122,6 +157,13 @@ function paintNameFace(stage, context, place, text, colour, faceWidth) {
 }
 
 /* A device's own name face, for a drawing close enough to read it: one canvas per face. */
+/**
+ * @param {Stage} stage
+ * @param {string} text
+ * @param {string} colour
+ * @param {number} width
+ * @param {number} height
+ */
 function nameTexture(stage, text, colour, width, height) {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
@@ -134,11 +176,19 @@ function nameTexture(stage, text, colour, width, height) {
 /* A device's box, shared by every device of the same size on a stage. Three groups rather than
    BoxGeometry's six: the four sides of the chassis are one material, and six groups made each
    device six draw calls, twelve with its shadow. */
+/** @type {WeakMap<Stage, Map<string, import('three').BoxGeometry>>} */
 const deviceBoxes = new WeakMap();
 
+/**
+ * @param {Stage} stage
+ * @param {number} w
+ * @param {number} h
+ * @param {number} d
+ * @returns {import('three').BoxGeometry}
+ */
 function deviceBox(stage, w, h, d) {
   if (!deviceBoxes.has(stage)) deviceBoxes.set(stage, new Map());
-  const boxes = deviceBoxes.get(stage);
+  const boxes = /** @type {Map<string, import('three').BoxGeometry>} */ (deviceBoxes.get(stage));
   const key = `${w} ${h} ${d}`;
   if (!boxes.has(key)) {
     // BoxGeometry's groups run +x, -x, +y, -y, +z, -z, six indices each.
@@ -149,14 +199,19 @@ function deviceBox(stage, w, h, d) {
     geometry.addGroup(30, 6, 2);
     boxes.set(key, geometry);
   }
-  return boxes.get(key);
+  return /** @type {import('three').BoxGeometry} */ (boxes.get(key));
 }
 
+/**
+ * @param {Stage} stage
+ * @param {import('three').Texture | null} [map]
+ */
 function faceMaterial(stage, map = null) {
   return new stage.THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.15, map });
 }
 
 /* The chassis material, for a drawing that shares one between many devices. */
+/** @param {Stage} stage */
 export function chassisMaterial(stage) {
   return new stage.THREE.MeshStandardMaterial(CABINET_FINISH.chassis);
 }
@@ -165,6 +220,9 @@ export function chassisMaterial(stage) {
 // The names are the values of the rack's mode buttons.
 export const FACE = Object.freeze({ IMAGES: 'images', COLOUR: 'colour' });
 /** @typedef {typeof FACE[keyof typeof FACE]} Face */
+
+/** @type {readonly Side[]} */
+const SIDES = Object.freeze(['front', 'rear']);
 
 /*
  * One device: a box whose front and rear faces wear its device type images, and the colouring
@@ -181,10 +239,10 @@ export const FACE = Object.freeze({ IMAGES: 'images', COLOUR: 'colour' });
  * to the cabinet: a drawing of a whole room uses both, a single rack neither.
  */
 /**
- * @param {any} stage
- * @param {any} parent
- * @param {any} device
- * @param {{ onPaint?: (() => void) | null, body?: any, castShadow?: boolean, faceMode?: () => Face }} [options]
+ * @param {Stage} stage
+ * @param {import('three').Object3D} parent
+ * @param {SceneDevice} device
+ * @param {{ onPaint?: (() => void) | null, body?: import('three').Material | null, castShadow?: boolean, faceMode?: () => Face }} [options]
  */
 export function drawDevice(
   stage,
@@ -206,12 +264,14 @@ export function drawDevice(
   mesh.layers.enable(PICK_LAYER);
   parent.add(mesh);
 
+  /** @type {import('three').Texture | null} */
   let colourFace = null;
+  /** @type {Partial<Record<Side, import('three').Texture | null>>} */
   const images = {};
   const pending = { front: Boolean(device.images.front), rear: Boolean(device.images.rear) };
   function paint() {
     const mode = faceMode();
-    ['front', 'rear'].forEach(function (side) {
+    SIDES.forEach(function (side) {
       const material = faces[side];
       if (mode === FACE.IMAGES && images[side]) {
         material.map = images[side];
@@ -230,7 +290,7 @@ export function drawDevice(
   }
 
   paint();
-  ['front', 'rear'].forEach(function (side) {
+  SIDES.forEach(function (side) {
     const url = device.images[side];
     if (!url) return;
     stage.imageTexture(url).then(function (texture) {
@@ -264,8 +324,8 @@ const IMAGE_WAIT_MS = 3000;
 const WHOLE = /** @type {[number, number, number, number]} */ ([0, 0, 1, 1]);
 
 /**
- * @typedef {{ texture: any, uv: [number, number, number, number] }} DeviceFace
- * @typedef {(device: any, side: 'front' | 'rear') => DeviceFace} FaceOf
+ * @typedef {{ texture: import('three').Texture, uv: [number, number, number, number] }} DeviceFace
+ * @typedef {(device: SceneDevice, side: Side) => DeviceFace} FaceOf
  */
 
 /**
@@ -275,14 +335,15 @@ const WHOLE = /** @type {[number, number, number, number]} */ ([0, 0, 1, 1]);
  * Resolves once every image has loaded, failed or kept the room waiting `IMAGE_WAIT_MS`, so each
  * device is built once, with its final faces: a face that changed texture later would have to
  * move between batches.
- * @param {any} stage
- * @param {any[]} devices
+ * @param {Stage} stage
+ * @param {SceneDevice[]} devices
  * @returns {Promise<FaceOf>}
  */
 export async function roomFaces(stage, devices) {
   const urls = [...new Set(devices.flatMap((device) => [device.images.front, device.images.rear]).filter(Boolean))];
-  /** @type {Map<string, any>} */
+  /** @type {Map<string, import('three').Texture | null>} */
   const images = new Map();
+  /** @returns {Promise<null>} */
   const late = () => new Promise((resolve) => setTimeout(() => resolve(null), IMAGE_WAIT_MS));
   await Promise.all(urls.map(async (url) => images.set(url, await Promise.race([stage.imageTexture(url), late()]))));
   const named = devices.filter((device) => !images.get(device.images.front) || !images.get(device.images.rear));
@@ -317,24 +378,30 @@ export async function roomFaces(stage, devices) {
  * per texture their faces wear, as a draw costs the same for one device as for forty. The materials are
  * the rack's own, so the drawing fades a rack's devices with it. The mesh is pickable, and
  * `deviceAt` names the device a hit triangle belongs to. The shadow is left to the cabinet.
- * @param {any} stage
- * @param {any} parent
- * @param {any[]} devices
+ * @param {Stage} stage
+ * @param {import('three').Object3D} parent
+ * @param {SceneDevice[]} devices
  * @param {FaceOf} faceOf
- * @param {{ body: any }} options
- * @returns {{ mesh: any, materials: any[], deviceAt: (faceIndex: number) => number }}
+ * @param {{ body: import('three').Material }} options
+ * @returns {{ mesh: import('three').Mesh, materials: import('three').Material[], deviceAt: (faceIndex: number) => number }}
  */
 export function drawDeviceBatch(stage, parent, devices, faceOf, { body }) {
   const { THREE } = stage;
+  /** @type {number[]} */
   const positions = [];
+  /** @type {number[]} */
   const normals = [];
+  /** @type {number[]} */
   const uvs = [];
+  /** @type {{ owner: number, material: import('three').Material, indices: number[] }[]} */
   const pieces = [];
+  /** @type {Map<import('three').Texture, import('three').MeshStandardMaterial>} */
   const faceMaterials = new Map();
 
+  /** @param {import('three').Texture} texture */
   function materialOf(texture) {
     if (!faceMaterials.has(texture)) faceMaterials.set(texture, faceMaterial(stage, texture));
-    return faceMaterials.get(texture);
+    return /** @type {import('three').MeshStandardMaterial} */ (faceMaterials.get(texture));
   }
 
   devices.forEach(function (device, owner) {

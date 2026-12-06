@@ -31,6 +31,32 @@ import { CABINET_FINISH, follow, isDark, openStage, PICK_LAYER } from 'lens/stag
  * @property {import('lens/export').Exporter} exporter
  */
 
+/**
+ * A rack as the room draws it: its cabinet for the Cabinets view, and its open cabinet and devices
+ * for the Devices view, which `detailMaterials` fades with it.
+ * @typedef {object} RackView
+ * @property {import('contracts/floor3d_config').FloorRack} rack
+ * @property {import('three').Mesh} mesh
+ * @property {import('three').Material[]} materials
+ * @property {import('three').LineSegments<import('three').EdgesGeometry, import('three').LineBasicMaterial>} outline
+ * @property {import('three/addons/renderers/CSS2DRenderer.js').CSS2DObject} name
+ * @property {import('three').Group} solid
+ * @property {import('three').Group} detail
+ * @property {import('three').Material[]} detailMaterials
+ */
+
+/**
+ * A cable run between two racks, or an exit that leaves the floor from one.
+ * @typedef {object} CablingView
+ * @property {import('contracts/floor3d_config').FloorRun} [run]
+ * @property {import('contracts/floor3d_config').FloorExit} [exit]
+ * @property {import('three').MeshStandardMaterial} material
+ * @property {import('three/addons/renderers/CSS2DRenderer.js').CSS2DObject} [name]
+ * @property {import('three').Mesh[]} meshes
+ * @property {import('three').Mesh[]} pickables
+ * @property {number[]} rackIds
+ */
+
 // Opacity of a rack left out by a filter.
 const FILTERED_OPACITY = 0.3;
 // A run nobody is asking about: enough to show where the cabling is dense, not a mesh over the room.
@@ -51,7 +77,7 @@ const VIEWS = {
 };
 
 /**
- * @param {any} stage
+ * @param {import('lens/stage3d').Stage} stage
  * @param {import('contracts/floor3d_config').Floor3DConfig} config
  * @param {Floor3dParts} parts
  */
@@ -133,11 +159,12 @@ function build(stage, config, { element, state, plan, legend, finder }) {
   for (let x = 0; x <= room.width + 1; x += room.step) marks.push([x, -markSize, Math.round(x / 1000)]);
   for (let z = room.step; z <= room.depth + 1; z += room.step) marks.push([-markSize, z, Math.round(z / 1000)]);
 
+  /** @param {number} text */
   function markTexture(text) {
     const canvas = document.createElement('canvas');
     canvas.width = 128;
     canvas.height = 128;
-    const context = canvas.getContext('2d');
+    const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
     context.fillStyle = isDark() ? 'rgba(229, 231, 235, .8)' : 'rgba(33, 37, 41, .75)';
     context.font = '600 72px system-ui, -apple-system, "Segoe UI", sans-serif';
     context.textAlign = 'center';
@@ -173,6 +200,10 @@ function build(stage, config, { element, state, plan, legend, finder }) {
    * Racks
    * ------------------------------------------------------------------- */
 
+  /**
+   * @param {import('contracts/floor3d_config').FloorRack} rack
+   * @returns {RackView}
+   */
   function rackView(rack) {
     const group = new THREE.Group();
     group.position.set(rack.x, 0, rack.z);
@@ -198,7 +229,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     const box = new THREE.BoxGeometry(w, h, d);
     // BoxGeometry's groups run +x, -x, +y, -y, +z, -z, six indices each: the roof (+y) moves last,
     // so the cabinet is two draws, one a material.
-    const sides = Array.from(box.index.array);
+    const sides = Array.from(/** @type {import('three').BufferAttribute} */ (box.index).array);
     box.setIndex([...sides.slice(0, 12), ...sides.slice(18), ...sides.slice(12, 18)]);
     box.clearGroups();
     box.addGroup(0, 30, 0);
@@ -221,10 +252,10 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     const fraction = rack.fraction === null ? 1 : Math.max(0, Math.min(1, rack.fraction));
     const fillHeight = fraction * doorHeight;
     // The front and the rear panels of each material are one mesh, one draw.
-    [
+    /** @type {[import('three').Material, number, number][]} */ ([
       [filled, fillHeight, 100 + fillHeight / 2],
       [empty, doorHeight - fillHeight, 100 + fillHeight + (doorHeight - fillHeight) / 2],
-    ].forEach(function ([material, height, y]) {
+    ]).forEach(function ([material, height, y]) {
       if (height <= 0) return;
       const panels = [
         [-d / 2 - DOOR_OFFSET, Math.PI],
@@ -257,6 +288,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     cap.position.y = h - 13;
     detail.add(cap);
 
+    /** @type {RackView} */
     const view = { rack, mesh, materials, outline, name, solid, detail, detailMaterials: [] };
     mesh.userData.rack = view;
     return view;
@@ -273,7 +305,9 @@ function build(stage, config, { element, state, plan, legend, finder }) {
   // first use. The names are the values of the switch's buttons.
   const DISPLAY = Object.freeze({ CABINETS: 'cabinets', DEVICES: 'devices' });
   let display = state.get('racks')[0] === DISPLAY.DEVICES ? DISPLAY.DEVICES : DISPLAY.CABINETS;
+  /** @type {Promise<void> | null} */
   let devicesLoaded = null;
+  /** @type {import('three').Mesh[]} */
   const deviceMeshes = [];
 
   /* Fetch every rack's devices, once, and build them into each rack's open cabinet. */
@@ -292,13 +326,13 @@ function build(stage, config, { element, state, plan, legend, finder }) {
             entries.flatMap((entry) => entry.devices)
           );
           entries.forEach(function (entry) {
-            const view = byId.get(entry.id);
+            const view = /** @type {RackView} */ (byId.get(entry.id));
             view.detailMaterials.push(...drawCabinet(stage, view.detail, entry.cabinet).materials);
             const batch = drawDeviceBatch(stage, view.detail, entry.devices, faceOf, { body: chassisMaterial(stage) });
             view.detailMaterials.push(...batch.materials);
             // One target a device, kept, because the stage tells a new hover from the same one by identity.
             const targets = entry.devices.map((device) => ({ box: { device }, rack: view }));
-            batch.mesh.userData.targetAt = (faceIndex) => targets[batch.deviceAt(faceIndex)];
+            batch.mesh.userData.targetAt = (/** @type {number} */ faceIndex) => targets[batch.deviceAt(faceIndex)];
             deviceMeshes.push(batch.mesh);
           });
         });
@@ -325,6 +359,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
 
   /* The only writer of `display`. Devices show once they have loaded, and a failed load goes
      back to the cabinets. */
+  /** @param {typeof DISPLAY[keyof typeof DISPLAY]} next */
   function setDisplay(next) {
     display = next;
     state.set('racks', next === DISPLAY.DEVICES ? [DISPLAY.DEVICES] : []);
@@ -338,7 +373,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
         button.removeAttribute('title');
         showRacks();
       })
-      .catch(function (error) {
+      .catch(function (/** @type {unknown} */ error) {
         console.warn('netbox-spatial-lens could not load the devices:', error);
         devicesLoaded = null;
         button.title = 'The devices could not be loaded. The browser console has the detail.';
@@ -351,7 +386,8 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     const button = /** @type {HTMLElement | null} */ (
       /** @type {Element} */ (event.target).closest('[data-lens-rack-display]')
     );
-    if (button) setDisplay(button.dataset.lensRackDisplay);
+    const next = button?.dataset.lensRackDisplay;
+    if (next === DISPLAY.CABINETS || next === DISPLAY.DEVICES) setDisplay(next);
   });
 
   /* ----------------------------------------------------------------------
@@ -360,6 +396,11 @@ function build(stage, config, { element, state, plan, legend, finder }) {
 
   const pickMaterial = new THREE.MeshBasicMaterial();
 
+  /**
+   * @param {import('three').Curve<import('three').Vector3>} path
+   * @param {number} radius
+   * @param {string} colour
+   */
   function tube(path, radius, colour) {
     const material = new THREE.MeshStandardMaterial({
       color: new THREE.Color(colour),
@@ -385,6 +426,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
   const runViews = runs.map(function (run) {
     const [a, c, b] = run.points.map((p) => new THREE.Vector3(...p));
     const { mesh, material, pick } = tube(new THREE.QuadraticBezierCurve3(a, c, b), run.radius, run.colour);
+    /** @type {CablingView} */
     const view = { run, material, meshes: [mesh], pickables: [pick], rackIds: run.rackIds };
     pick.userData.run = view;
     return view;
@@ -401,6 +443,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     name.position.set(last[0], last[1] + exit.marker + 40, last[2]);
     name.center.set(0.5, 1);
     scene.add(name);
+    /** @type {CablingView} */
     const view = { exit, material, name, meshes: [mesh, marker], pickables: [pick, marker], rackIds: [exit.rackId] };
     pick.userData.exit = view;
     marker.userData.exit = view;
@@ -411,10 +454,15 @@ function build(stage, config, { element, state, plan, legend, finder }) {
    * Filters and the pointer
    * ------------------------------------------------------------------- */
 
+  /** @param {string} group */
   function legendBands(group) {
     return new Set(legend.bands(group));
   }
 
+  /**
+   * @param {string} group
+   * @param {string[]} ids
+   */
   function finderKeeps(group, ids) {
     const picked = finder.picked(group);
     return !picked.size || ids.some((id) => picked.has(id));
@@ -422,6 +470,10 @@ function build(stage, config, { element, state, plan, legend, finder }) {
 
   /* Whether a rack survives every narrowing: the colouring's legend, each finder that carries
      ids for it, and the find box. The same three the plan applies with classes. */
+  /**
+   * @param {import('contracts/floor3d_config').FloorRack} rack
+   * @param {Set<string>} bands
+   */
   function rackInFocus(rack, bands) {
     if (bands.size && !bands.has(rack.band)) return false;
     const kept = Object.entries(rack.filters).every(([group, ids]) =>

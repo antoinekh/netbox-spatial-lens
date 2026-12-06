@@ -31,6 +31,7 @@ const RELATED_DEVICE_OPACITY = 0.5;
 const DIMMED_CABLE_OPACITY = 0.1;
 // A cable is thin and hard to hit, so it is picked by an invisible tube this much fatter.
 const PICK_RADIUS = 11;
+/** @type {Record<string, number>} */
 const CABLE_RADIUS = { power: 4.2, default: 3.2 };
 // How far a cable's corners are rounded, in millimetres, where the segments are long enough.
 const CORNER_RADIUS = 18;
@@ -45,7 +46,7 @@ const VIEWS = {
 };
 
 /**
- * @param {any} stage
+ * @param {import('lens/stage3d').Stage} stage
  * @param {import('contracts/rack3d_config').Rack3DConfig} config
  * @param {Rack3dParts} parts
  */
@@ -53,7 +54,7 @@ function build(stage, config, { element, state, panel, legend, finder }) {
   const { THREE, scene } = stage;
   const { rack, devices, cables, reservations, free } = config.scene;
   const colours = config.colours;
-  const controlsBar = element.querySelector('[data-lens-3d-controls]');
+  const controlsBar = /** @type {HTMLElement} */ (element.querySelector('[data-lens-3d-controls]'));
 
   /* ----------------------------------------------------------------------
    * The cabinet
@@ -143,8 +144,10 @@ function build(stage, config, { element, state, panel, legend, finder }) {
     deviceViews.forEach((view) => view.outline.material.color.copy(highlight));
   }
 
+  /** @param {import('contracts/rack3d_config').SceneDevice} device */
   function deviceView(device) {
     const [x, y, z, w, h, d] = device.box;
+    /** @type {import('three').Mesh[]} */
     const tags = [];
     // The colouring, as a tag down the left ear of whichever face you are looking at, so it is
     // there in Images mode without painting over the photograph. Shown once an image is.
@@ -163,10 +166,10 @@ function build(stage, config, { element, state, panel, legend, finder }) {
     scene.add(outline);
 
     const tagMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(device.colour) });
-    [
+    /** @type {[number, number, number][]} */ ([
       [z + d / 2 + 0.6, -w / 2 + 5, 0],
       [z - d / 2 - 0.6, w / 2 - 5, Math.PI],
-    ].forEach(function ([tagZ, tagX, turn]) {
+    ]).forEach(function ([tagZ, tagX, turn]) {
       const tag = new THREE.Mesh(new THREE.PlaneGeometry(6, Math.max(4, h - 6)), tagMaterial);
       tag.position.set(x + tagX, y, tagZ);
       tag.rotation.y = turn;
@@ -297,13 +300,18 @@ function build(stage, config, { element, state, panel, legend, finder }) {
    * Selection and filters
    * ------------------------------------------------------------------- */
 
-  // { type: 'device' | 'cable' | 'reservation', id: string } or null
+  /** @type {import('lens/rack_panel').Selection | null} */
   let selection = null;
 
+  /** @param {string} group */
   function legendBands(group) {
     return new Set(legend.bands(group));
   }
 
+  /**
+   * @param {string} group
+   * @param {string[]} ids
+   */
   function finderKeeps(group, ids) {
     const picked = finder.picked(group);
     return !picked.size || ids.some((id) => picked.has(id));
@@ -312,6 +320,10 @@ function build(stage, config, { element, state, panel, legend, finder }) {
   /* Whether a device survives every narrowing: the colouring's legend, each finder that carries
      ids for it, and the find box. The drawing is a canvas, so it reads the picks from the legend
      and the finders rather than from the classes they set on the page. */
+  /**
+   * @param {import('contracts/rack3d_config').SceneDevice} device
+   * @param {Set<string>} bands
+   */
   function deviceInFocus(device, bands) {
     if (bands.size && !bands.has(device.band)) return false;
     const keptByFinders = Object.entries(device.filters).every(([group, ids]) =>
@@ -320,6 +332,10 @@ function build(stage, config, { element, state, panel, legend, finder }) {
     return keptByFinders && panel.matchesSearch(device.label, device.assetTag);
   }
 
+  /**
+   * @param {import('contracts/rack3d_config').SceneCable} cable
+   * @param {Set<string>} bands
+   */
   function cableInFocus(cable, bands) {
     return (!bands.size || bands.has(cable.kind)) && finderKeeps('cables', [String(cable.id)]);
   }
@@ -411,6 +427,7 @@ function build(stage, config, { element, state, panel, legend, finder }) {
   }
 
   // The only writer of `selection`: null, or the device, cable or reservation picked.
+  /** @param {import('lens/rack_panel').Selection | null} next */
   function setSelection(next) {
     selection = next;
     if (!next) panel.hideTrace();
@@ -418,6 +435,10 @@ function build(stage, config, { element, state, panel, legend, finder }) {
   }
 
   // A target state, so a double click or a second click on the same object keeps it selected.
+  /**
+   * @param {import('lens/rack_panel').Selection['type']} type
+   * @param {string} id
+   */
   function select(type, id) {
     if (selection && selection.type === type && selection.id === id) return;
     setSelection({ type, id });
@@ -512,6 +533,7 @@ function build(stage, config, { element, state, panel, legend, finder }) {
   }
 
   /* The only writer of `mode`; the devices read it at every paint. */
+  /** @param {typeof FACE[keyof typeof FACE]} next */
   function setMode(next) {
     mode = next;
     state.set('mode', mode === FACE.COLOUR ? [FACE.COLOUR] : []);
@@ -524,7 +546,8 @@ function build(stage, config, { element, state, panel, legend, finder }) {
     const modeButton = /** @type {HTMLElement | null} */ (
       /** @type {Element} */ (event.target).closest('[data-lens-mode]')
     );
-    if (modeButton) setMode(modeButton.dataset.lensMode);
+    const next = modeButton?.dataset.lensMode;
+    if (next === FACE.IMAGES || next === FACE.COLOUR) setMode(next);
   });
 
   // A band is a colour, so picking one over the device images shows the colours it is read by.
