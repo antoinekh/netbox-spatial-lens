@@ -19,6 +19,20 @@ import { CIRCUIT, cardHtml, SITE } from 'lens/kinds';
 import { setupLegends } from 'lens/legend';
 import { startViewState } from 'lens/state';
 
+/** @typedef {import('contracts/map_config').MapNode} MapNode */
+/** @typedef {import('contracts/map_config').MapLink} MapLink */
+
+/**
+ * A circuit with both of its ends on the map.
+ * @typedef {{ link: MapLink, a: MapNode, z: MapNode }} Line
+ */
+
+/**
+ * What the reader has selected on the map: a site or a circuit, by its key, and where on the map
+ * they clicked, if they did.
+ * @typedef {{ type: 'node' | 'link', id: string, at?: import('maplibre-gl').LngLatLike }} WorldSelection
+ */
+
 /**
  * @param {import('contracts/map_config').MapConfig} config
  * @param {{ finder: import('lens/finder').Finders, exporter: import('lens/export').Exporter }} page
@@ -34,10 +48,12 @@ function setupWorld(config, { finder, exporter }) {
 
   // The estate, indexed once: node key -> node, and circuit id -> { link, a, z } for every
   // circuit with both ends on the map.
+  /** @type {Record<string, MapNode>} */
   const byKey = {};
   config.nodes.forEach((node) => {
     byKey[node.key] = node;
   });
+  /** @type {Map<string, Line>} */
   const lines = new Map();
   config.links.forEach((link) => {
     const a = byKey[link.a];
@@ -45,20 +61,24 @@ function setupWorld(config, { finder, exporter }) {
     if (a && z) lines.set(String(link.id), { link, a, z });
   });
 
+  /** @type {import('maplibre-gl').Map | null} */
   let map = null;
 
   // How long to wait for MapLibre, its style or the estate before saying the map failed.
   const ASSET_TIMEOUT = 8000;
 
   const status = document.querySelector('[data-lens-world-status]');
+  /** @type {WorldSelection | null} */
   let selection = null;
   // The site bands picked out, empty for all of them. Kept here rather than read back off the DOM
   // because a map feature has no DOM node of its own to carry the answer.
+  /** @type {string[]} */
   let bands = [];
 
   // The picked provider bands, empty for all of them. A second, independent narrowing: the site
   // legend answers "which of these places" and this one "whose circuits", and a reader wanting
   // "which of my branches does Level 3 reach" needs both to hold at once.
+  /** @type {string[]} */
   let circuitBands = [];
 
   // What the picked site bands leave on the map, or '' for nothing; one half of the status line.
@@ -74,6 +94,7 @@ function setupWorld(config, { finder, exporter }) {
 
   /* Move the camera to the points the picked bands leave on the map, or to the whole estate when
      no band is picked, so narrowing to four sites shows the four and not the ocean between them. */
+  /** @param {{ animate: boolean }} options */
   function fitToBands({ animate }) {
     if (!mapReady) return;
     const kept = config.nodes.filter(inBand);
@@ -97,16 +118,22 @@ function setupWorld(config, { finder, exporter }) {
    * Two filters act on this map and they compose rather than replace: picking a group narrows
    * the map to it, and selecting a site or a circuit then lights the paths inside that group.
    * A node failing the band is receded whatever the selection says about it. */
+  /** @param {MapNode} node */
   function inBand(node) {
     return !bands.length || bands.includes(node.band);
   }
 
   /* Whether a circuit survives the provider filter. The provider legend keys its bands on the
    * provider names. */
+  /** @param {MapLink} link */
   function inCircuitBand(link) {
     return !circuitBands.length || circuitBands.includes(link.band);
   }
 
+  /**
+   * @param {string} group
+   * @param {string} id
+   */
   function inFocus(group, id) {
     return finder.inFocus(group, id);
   }
@@ -117,6 +144,11 @@ function setupWorld(config, { finder, exporter }) {
    * paint properties are expressions written once at layer creation and each feature carries
    * `dim` and `lit` for them to read. Setting a flag on a feature is also far cheaper than
    * rebuilding a source, which is what a naive filter would do on every click. */
+  /**
+   * @param {'sites' | 'links'} kind
+   * @param {string} key
+   * @param {Record<string, boolean>} state
+   */
   function paint(kind, key, state) {
     if (!map?.getSource('estate')) return;
     const id = (kind === 'sites' ? siteIds : linkIds).get(key);
@@ -145,6 +177,7 @@ function setupWorld(config, { finder, exporter }) {
 
   /* The only writer of the status line, which says what the bands leave and what the selection
      reaches, so neither message can wipe the other. */
+  /** @param {string} selectionText */
   function writeStatus(selectionText) {
     status.textContent = [bandStatus, selectionText].filter(Boolean).join(' · ');
   }
@@ -195,12 +228,18 @@ function setupWorld(config, { finder, exporter }) {
 
   /* The only writer of `selection`: null, or the site or circuit picked, with `at`, where on the
      map the reader clicked, if they did, so the card of a selected circuit opens there. */
+  /** @param {WorldSelection | null} next */
   function setSelection(next) {
     selection = next;
     apply();
   }
 
   // A target state, so a second click on the selected site or circuit keeps it and its card.
+  /**
+   * @param {WorldSelection['type']} type
+   * @param {string} id
+   * @param {WorldSelection['at']} [at]
+   */
   function select(type, id, at) {
     if (selection && selection.type === type && selection.id === id) return;
     setSelection({ type, id, at });
@@ -277,6 +316,7 @@ function setupWorld(config, { finder, exporter }) {
 
   // The card of the selected circuit, drawn from `selection` and never written back to it except
   // by its own close button.
+  /** @type {import('maplibre-gl').Popup | null} */
   let pinned = null;
 
   function closedByReader() {
@@ -309,7 +349,12 @@ function setupWorld(config, { finder, exporter }) {
    * that finishes first: the promise then never settles and the page waits for a map that has
    * already arrived. The timeout covers the other end, a host that accepts the connection and
    * never answers, so a slow network ends in a message instead of a page that waits for ever. */
-  /** @returns {Promise<void>} */
+  /**
+   * @param {'link' | 'script'} tag
+   * @param {string} url
+   * @param {Record<string, string>} attrs
+   * @returns {Promise<void>}
+   */
   function loadAsset(tag, url, attrs) {
     return new Promise(function (resolve, reject) {
       const el = document.createElement(tag);
@@ -322,7 +367,8 @@ function setupWorld(config, { finder, exporter }) {
       el.addEventListener('error', settle);
       document.head.appendChild(el);
       // Last, so nothing can complete before the listeners above are in place.
-      el[tag === 'link' ? 'href' : 'src'] = url;
+      if (el instanceof HTMLLinkElement) el.href = url;
+      else el.src = url;
     });
   }
 
@@ -450,6 +496,12 @@ function setupWorld(config, { finder, exporter }) {
 
   /* Read as: dimmed by a filter, lit by a selection, or the ordinary state. Written as an
      expression because MapLibre evaluates paint on the GPU, per feature, per frame. */
+  /**
+   * @param {import('maplibre-gl').ExpressionInputType | import('maplibre-gl').ExpressionSpecification} dim
+   * @param {import('maplibre-gl').ExpressionInputType | import('maplibre-gl').ExpressionSpecification} lit
+   * @param {import('maplibre-gl').ExpressionInputType | import('maplibre-gl').ExpressionSpecification} ordinary
+   * @returns {import('maplibre-gl').ExpressionSpecification}
+   */
   function byState(dim, lit, ordinary) {
     return [
       'case',
@@ -572,6 +624,7 @@ function setupWorld(config, { finder, exporter }) {
     });
 
     // A circuit ends under its site's marker, and there the pointer is on the site.
+    /** @param {import('maplibre-gl').MapMouseEvent} event */
     const onSite = (event) => map.queryRenderedFeatures(event.point, { layers: ['sites'] }).length > 0;
 
     map.on('mousemove', 'links', function (event) {
@@ -707,6 +760,7 @@ function setupWorld(config, { finder, exporter }) {
 
   /* The map as a canvas. Read inside the frame that draws it: the map keeps no copy of a frame
      once the browser has shown it. */
+  /** @returns {Promise<import('lens/export').Capture>} */
   function captureMap() {
     return new Promise(function (resolve) {
       map.once('render', function () {
@@ -716,7 +770,8 @@ function setupWorld(config, { finder, exporter }) {
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(width * scale);
         canvas.height = Math.round(height * scale);
-        canvas.getContext('2d').drawImage(map.getCanvas(), 0, 0, canvas.width, canvas.height);
+        const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+        context.drawImage(map.getCanvas(), 0, 0, canvas.width, canvas.height);
         const credit = document.createElement('span');
         credit.innerHTML = config.tileUrl ? config.attribution || '' : '';
         resolve({ canvas, width, height, credit: credit.textContent.trim() });
