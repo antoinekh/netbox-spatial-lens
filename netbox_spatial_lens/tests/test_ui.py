@@ -3,10 +3,12 @@ The floor's rack table and zoom, the list filters, and the pages carrying less t
 """
 
 import re
+from pathlib import Path
 
 from dcim.models import Location
 from django.urls import reverse
 
+import netbox_spatial_lens
 from netbox_spatial_lens.colouring import Level, registry
 from netbox_spatial_lens.filtersets import FloorFilterSet, RackPlacementFilterSet
 from netbox_spatial_lens.layout import build_layout, rack_rows
@@ -33,6 +35,14 @@ class FloorPageTest(ViewTestCase):
         response = self._get()
         self.assertContains(response, 'data-lens-zoomable')
         self.assertContains(response, 'data-lens-zoom="in"')
+
+    def test_the_zoom_buttons_have_a_strip_of_their_own_beside_the_plan(self):
+        # They are a fixed size on screen, about 30 px wide and .5rem in from the edge: a margin in the
+        # drawing's own units narrows with the plan, so on a small one they covered the far wall.
+        css = (Path(netbox_spatial_lens.__file__).parent / 'static/netbox_spatial_lens/lens.css').read_text()
+        rule = re.search(r'\.lens-plan:has\(> \.lens-zoom\) \{[^}]*padding-right: ([\d.]+)rem', css)
+        self.assertIsNotNone(rule)
+        self.assertGreaterEqual(float(rule.group(1)) * 16, 30 + 8)
 
     def test_the_racks_are_a_table_that_sorts(self):
         response = self._get('?colour=space')
