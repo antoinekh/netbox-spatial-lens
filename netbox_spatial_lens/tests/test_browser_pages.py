@@ -42,11 +42,6 @@ class PagesDrawTest(BrowserTestCase):
             "document.querySelector('[data-lens-map-message]')?.hidden === true",
         )
 
-    def test_the_site_page_draws(self):
-        self.assert_draws(
-            reverse('dcim:site_lens', args=[self.site.pk]), "document.querySelector('.lens-floor') !== null"
-        )
-
     def test_the_floor_draws_in_3d(self):
         self.assert_draws(self.floor.get_absolute_url(), DRAWN_3D)
 

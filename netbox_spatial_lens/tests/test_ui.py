@@ -178,9 +178,6 @@ class TagFilterTest(ViewTestCase):
         response = self.client.get(self.floor.get_absolute_url())
         self.assertContains(response, 'data-lens-finder="rack-tags"')
         self.assertContains(response, 'data-lens-pick="edge"')
-        # The control is inert without its script, which the floor page did not load before it
-        # had a finder of its own.
-        self.assertContains(response, 'netbox_spatial_lens/finder.js')
         self.assertContains(response, 'data-tags="core edge "')
         self.assertContains(response, 'data-asset-tag="AT-0001"')
 

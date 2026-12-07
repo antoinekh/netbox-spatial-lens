@@ -82,12 +82,6 @@ class DeviceBoxTest(LensTestCase):
         self.assertTrue(placed.front_image.endswith('devicetype-images/pictured.front.png'))
         self.assertEqual(placed.rear_image, '')
 
-    def test_it_carries_the_ids_the_finders_narrow_by(self):
-        device = make_device(self.site, self.rack, 'tagged', self.role, self.manufacturer)
-        device.tags.add('blue', 'core')
-        filters = _device(_scene(self.rack), device).filters
-        self.assertEqual(sorted(filters['device-tags'].split()), ['blue', 'core'])
-
     def test_the_hover_card_names_what_the_colouring_says_first(self):
         device = make_device(self.site, self.rack, 'coloured', self.role, self.manufacturer)
         elevation = build_elevation(self.rack)

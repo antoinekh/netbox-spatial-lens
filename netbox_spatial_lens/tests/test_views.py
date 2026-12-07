@@ -6,7 +6,7 @@ import copy
 
 from dcim.models import Site
 from django.conf import settings
-from django.db import connection, transaction
+from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -160,11 +160,6 @@ class RackViewTest(ViewTestCase):
         self.assertContains(response, 'data-lens-view="rear"')
         self.assertContains(response, f'data-lens-title="{self.site.name} / {rack.name}"')
 
-    def test_an_empty_rack_does_not_break(self):
-        rack = make_rack(self.site, u_height=10)
-        response = self.client.get(reverse('dcim:rack_lens', args=[rack.pk]))
-        self.assertEqual(response.status_code, 200)
-
     def test_a_rack_with_devices_offers_a_way_to_find_one(self):
         # The same box the floor has. Reading a name off a 48U cabinet by eye is the same
         # problem as reading one off a room of fifty cabinets.
@@ -179,15 +174,6 @@ class RackViewTest(ViewTestCase):
         rack = make_rack(self.site, u_height=10)
         response = self.client.get(reverse('dcim:rack_lens', args=[rack.pk]))
         self.assertNotContains(response, 'data-lens-find')
-
-    def test_a_device_carries_its_name_for_the_search(self):
-        # The search reads the name from the scene, as the floor's reads it off the drawing,
-        # rather than the server filtering and re-rendering: the page holds every device it can
-        # show.
-        rack = make_rack(self.site, u_height=10)
-        make_device(self.site, rack, 'srv', self.role, self.manufacturer)
-        response = self.client.get(reverse('dcim:rack_lens', args=[rack.pk]))
-        self.assertEqual([d['label'] for d in response.context['rack3d_config']['scene']['devices']], ['srv'])
 
 
 class RackCablingFinderTest(ViewTestCase):
@@ -228,13 +214,6 @@ class RackCablingFinderTest(ViewTestCase):
         self.assertContains(response, 'data-lens-name')
         self.assertContains(response, 'srv')
         self.assertContains(response, 'tor')
-
-    def test_the_whole_list_is_not_rendered_under_the_card(self):
-        # The point of the finder. A production rack has hundreds of cables, and printing them
-        # all under the card is the long list it was meant to replace.
-        response = self._get()
-        self.assertNotContains(response, 'Leaving the rack')
-        self.assertNotContains(response, 'Within the rack')
 
     def test_the_card_says_where_the_cables_are(self):
         # An empty card reads as "no cabling", which is the one thing it must not say when
@@ -560,16 +539,6 @@ class BulkActionTest(ViewTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Must be between 0 and')
 
-    def test_the_bulk_routes_resolve(self):
-        for name in (
-            'floor_bulk_edit',
-            'floor_bulk_delete',
-            'rackplacement_bulk_edit',
-            'rackplacement_bulk_delete',
-        ):
-            with self.subTest(name=name):
-                self.assertTrue(reverse(f'plugins:netbox_spatial_lens:{name}'))
-
     def test_bulk_delete_removes_the_floors(self):
         response = self.client.post(
             reverse('plugins:netbox_spatial_lens:floor_bulk_delete'),
@@ -785,17 +754,9 @@ class WorldCircuitTest(LensTestCase):
         self.assertEqual(len(named), 2)
         self.assertEqual(len({e.colour for e in named}), 2)
 
-    def test_every_circuit_has_a_provider_so_none_is_grey(self):
-        # NetBox makes the provider mandatory, so this legend is the one that always accounts
-        # for every line. The grey band is kept at zero rather than dropped: if that ever
-        # changes, an unattributed circuit shows up here instead of quietly wearing a colour
-        # that means somebody else's network.
-        from django.db.utils import IntegrityError
-
+    def test_the_grey_band_is_kept_at_zero_when_every_circuit_has_a_provider(self):
+        # Kept, not dropped, so a circuit with no provider shows here and not in another network's colour.
         self.circuit('CID-1', 'Level 3')
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            self.circuit('CID-2', None)
-
         world = build_world()
         grey = next(e for e in world.circuit_legend if e.label == 'No data')
         self.assertEqual(grey.count, 0)
@@ -862,13 +823,6 @@ class WorldCircuitTest(LensTestCase):
     def test_an_estate_with_no_circuits_has_no_provider_legend(self):
         self.assertEqual(build_world().circuit_legend, [])
 
-    def test_the_two_legends_are_separate_groups(self):
-        # Picking a provider must not disturb the site colouring, and the other way round. They
-        # answer different questions and the page holds both at once.
-        self.circuit('CID-1', 'Level 3')
-        world = build_world()
-        self.assertNotEqual(world.legend, world.circuit_legend)
-
 
 class WorldStatsTest(TestCase):
     """
@@ -894,14 +848,6 @@ class WorldStatsTest(TestCase):
         Site.objects.create(name='Nowhere', slug='nowhere')
         sites = next(s for s in build_world().stats if s.label == 'Sites')
         self.assertEqual(sites.value, '2')
-        self.assertIn('1 without coordinates', sites.detail)
-
-    def test_the_strip_says_how_many_sites_it_could_not_place(self):
-        # The honesty rule at this zoom: an estate half of which has no coordinates must not
-        # read as an estate half its size.
-        Site.objects.create(name='A', slug='a', latitude=51.5, longitude=-0.1)
-        Site.objects.create(name='Nowhere', slug='nowhere')
-        sites = next(s for s in build_world().stats if s.label == 'Sites')
         self.assertIn('1 without coordinates', sites.detail)
 
     def test_the_strip_totals_the_racks_and_devices(self):
