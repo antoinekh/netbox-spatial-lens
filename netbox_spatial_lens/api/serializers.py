@@ -70,6 +70,8 @@ class FloorLayerSerializer(NetBoxModelSerializer):
     # Where the browser actually fetches the image, whether it was uploaded or linked. A
     # client should not have to know which of the two fields was filled in.
     source = serializers.CharField(read_only=True)
+    # Declared, because DRF reads a box a form leaves out as False and an upload is always a form.
+    enabled = serializers.BooleanField(default=True)
 
     class Meta:
         model = FloorLayer
