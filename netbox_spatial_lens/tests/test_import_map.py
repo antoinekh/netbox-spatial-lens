@@ -12,12 +12,13 @@ import os
 import re
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from django.test import SimpleTestCase
 from django.urls import reverse
 
 import netbox_spatial_lens
-from netbox_spatial_lens.templatetags.lens import _graph
+from netbox_spatial_lens.templatetags.lens import _graph, lens_scripts
 from netbox_spatial_lens.tests.base import LensTestCase, make_floor, make_rack, place
 
 PACKAGE = Path(netbox_spatial_lens.__file__).parent
@@ -108,3 +109,18 @@ class ModuleGraphTest(SimpleTestCase):
             graph.write_text('{"entry": ["core", "state"]}')
             os.utime(graph, ns=(graph.stat().st_atime_ns, graph.stat().st_mtime_ns + 1_000_000_000))
             self.assertEqual(_graph(graph, graph.stat().st_mtime_ns), {'entry': ('core', 'state')})
+
+    def test_a_module_the_graph_names_but_no_file_holds_is_not_preloaded(self):
+        with tempfile.TemporaryDirectory() as folder:
+            graph = Path(folder) / 'modules.json'
+            graph.write_text('{"floor": ["core", "removed"]}')
+            with mock.patch('netbox_spatial_lens.templatetags.lens.MODULES', graph):
+                html = lens_scripts('floor')
+        self.assertEqual(re.findall(r'rel="modulepreload" href="[^"]*/(\w+)\.js', html), ['core'])
+
+    def test_a_missing_graph_preloads_nothing_and_still_loads_the_entry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch('netbox_spatial_lens.templatetags.lens.MODULES', Path(folder) / 'modules.json'):
+                html = lens_scripts('floor')
+        self.assertNotIn('modulepreload', html)
+        self.assertRegex(html, r'<script type="module" src="[^"]*/floor\.js')

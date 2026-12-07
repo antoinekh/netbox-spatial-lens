@@ -119,7 +119,12 @@ def static_imports(entry: str) -> list[str]:
     Every plugin module `entry` imports, directly or through another, before it runs; Three.js is
     imported on demand and is not among them.
     """
-    graph = _graph(MODULES, MODULES.stat().st_mtime_ns)
+    try:
+        written = MODULES.stat().st_mtime_ns
+    except FileNotFoundError:
+        # Without the graph a page still runs, only without preloads.
+        return []
+    graph = _graph(MODULES, written)
     found: list[str] = []
     todo = [entry]
     while todo:
@@ -157,9 +162,9 @@ def lens_scripts(entry: str) -> str:
     imports = script_imports()
     payload = json.dumps({'imports': imports})
     payload = payload.replace('<', '\\u003C').replace('>', '\\u003E').replace('&', '\\u0026')
-    preloads = format_html_join(
-        '', '<link rel="modulepreload" href="{}">', ((imports[f'lens/{name}'],) for name in static_imports(entry))
-    )
+    # A module removed after the graph is only not preloaded, until `make js-modules`, as one written after it is.
+    preloaded = [imports[key] for name in static_imports(entry) if (key := f'lens/{name}') in imports]
+    preloads = format_html_join('', '<link rel="modulepreload" href="{}">', ((url,) for url in preloaded))
     return (
         mark_safe(render_to_string('netbox_spatial_lens/inc/full_page_load.html'))
         + mark_safe(f'<script type="importmap">{payload}</script>')
