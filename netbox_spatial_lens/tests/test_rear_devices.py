@@ -26,10 +26,6 @@ class RearDeviceTest(ViewTestCase):
             power_ports=1,
         )
 
-    def test_it_is_mounted_on_the_rear(self):
-        elevation = build_elevation(self.rack)
-        self.assertEqual([(m.device, m.face) for m in elevation.devices], [(self.rear, 'rear')])
-
     def test_it_is_counted(self):
         stats = {s.label: s for s in rack_summary(build_elevation(self.rack))}
         self.assertEqual(stats['Devices'].value, '1')

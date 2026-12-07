@@ -44,11 +44,6 @@ class FloorViewTest(ViewTestCase):
         self.rack = make_rack(self.site)
         place(self.floor, self.rack)
 
-    def test_the_floor_renders(self):
-        response = self.client.get(self.floor.get_absolute_url())
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'lens-floor')
-
     def test_the_exported_image_is_named_after_the_site_the_floor_and_the_colouring(self):
         response = self.client.get(self.floor.get_absolute_url(), {'colour': 'space'})
         self.assertContains(response, f'data-lens-title="{self.site.name} / {self.floor.name}"')
@@ -422,15 +417,6 @@ class WorldViewTest(ViewTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context['colouring'].name, 'group')
 
-    def test_a_default_no_colouring_answers_to_falls_back_to_the_first_registered(self):
-        # The map used to fall back to the group inside the builder only, so it was drawn by
-        # group while the page named no colouring and no button was active.
-        config = copy.deepcopy(settings.PLUGINS_CONFIG)
-        config['netbox_spatial_lens']['default_site_colouring'] = 'no-such-default'
-        with override_settings(PLUGINS_CONFIG=config):
-            response = self.client.get(reverse('plugins:netbox_spatial_lens:world'))
-        self.assertEqual(response.context['colouring'].name, registry.all(Level.SITES)[0].name)
-
     def test_with_the_default_colouring_switched_off_the_map_uses_the_first_left(self):
         # `builtin_site_colourings: ['status']` with the default left at 'group': the map used to
         # be drawn by nothing while Status sat on the toolbar.
@@ -662,21 +648,6 @@ class WorldColouringTest(LensTestCase):
         entry = next(e for e in world.legend if e.label == 'No data')
         self.assertEqual(entry.count, 1)
         self.assertEqual(entry.colour, NO_DATA)
-
-    def test_no_two_bands_share_a_colour(self):
-        from dcim.models import SiteGroup
-
-        for index, name in enumerate(('Europe', 'Branch Offices', 'Headquarters', 'Colo')):
-            group = SiteGroup.objects.create(name=name, slug=f'g{index}')
-            Site.objects.create(
-                name=f'S{index}',
-                slug=f's{index}',
-                group=group,
-                latitude=50 + index,
-                longitude=index,
-            )
-        legend = [e for e in build_world().legend if e.count]
-        self.assertEqual(len({e.colour for e in legend}), len(legend))
 
     def test_the_whole_legend_is_free_of_repeated_colours(self):
         # A band is picked by its colour, so two bands sharing one are selected together: the

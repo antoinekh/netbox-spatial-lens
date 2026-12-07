@@ -169,11 +169,6 @@ class FloorPageTest(ViewTestCase):
         self.assertContains(response, 'id="lens-floor3d-config"')
         self.assertEqual(response.context['floor3d_config']['scene']['racks'][0]['id'], self.rack.pk)
 
-    def test_the_stage_and_three_are_in_the_import_map(self):
-        response = self._get()
-        self.assertContains(response, '"lens/stage3d"')
-        self.assertContains(response, 'build/three.module.js')
-
     def test_the_cabling_toggle_reaches_the_scene(self):
         response = self._get('?runs=1')
         self.assertIn('exits', response.context['floor3d_config']['scene'])

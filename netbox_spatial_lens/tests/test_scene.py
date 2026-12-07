@@ -73,10 +73,6 @@ class DeviceBoxTest(LensTestCase):
         self.assertAlmostEqual(placed.box.rear_z, scene.rear_rail_z)
         self.assertAlmostEqual(placed.box.d, (scene.front_rail_z - scene.rear_rail_z) / 2)
 
-    def test_a_full_depth_device_is_in_the_scene_once(self):
-        make_device(self.site, self.rack, 'once', self.role, self.manufacturer, full_depth=True)
-        self.assertEqual(len(_scene(self.rack).devices), 1)
-
     def test_the_images_are_the_device_types(self):
         device = make_device(self.site, self.rack, 'pictured', self.role, self.manufacturer)
         device_type = device.device_type

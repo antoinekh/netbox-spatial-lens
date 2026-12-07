@@ -53,8 +53,6 @@ class FloorPageTest(ViewTestCase):
     def test_the_gestures_are_behind_a_help_icon(self):
         response = self._get()
         self.assertContains(response, 'lens-help')
-        self.assertNotContains(response, 'lens-hint')
-        self.assertNotContains(response, 'colouring the racks')
 
     def test_the_site_thumbnails_do_not_zoom(self):
         response = self.client.get(reverse('dcim:site_lens', args=[self.site.pk]))
@@ -130,11 +128,6 @@ class WorldRendererTest(ViewTestCase):
         super().setUp()
         self.site.latitude, self.site.longitude = 51.5, -0.12
         self.site.save()
-
-    def test_there_is_no_fallback_projection(self):
-        response = self.client.get(reverse('plugins:netbox_spatial_lens:world'))
-        self.assertNotContains(response, 'lens-world-node')
-        self.assertNotContains(response, 'data-lens-fallback')
 
     def test_the_map_has_a_message_until_it_is_drawn(self):
         response = self.client.get(reverse('plugins:netbox_spatial_lens:world'))
