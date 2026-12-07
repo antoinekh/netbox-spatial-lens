@@ -1,7 +1,8 @@
 /*
  * What the scripts of every page share: the names of the events they talk through, escaping text
  * for markup, reading the config a page hands them, finding what its template always holds and
- * reading its data attributes, a canvas as a PNG, and wording a failure.
+ * reading its data attributes, a canvas as a PNG, wording a failure, following a click as a link would, and
+ * what the browser and NetBox say of the theme, the motion and WebGL.
  */
 
 // What a legend and a finder tell the rest of the page; `types/globals.d.ts` gives their details.
@@ -91,4 +92,42 @@ export function pngOf(canvas) {
 export function readConfig(id) {
   const node = document.getElementById(id);
   return node ? JSON.parse(node.textContent || 'null') : null;
+}
+
+/* Go to a URL the way a link would: in a new tab for a middle click or with Ctrl or Cmd held,
+   since a drawing on a canvas has no link for the browser to do that itself. */
+/**
+ * @param {string | null | undefined} url
+ * @param {Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey'>} [event]
+ */
+export function follow(url, event) {
+  if (!url) return;
+  if (event && (event.button === 1 || event.ctrlKey || event.metaKey)) window.open(url, '_blank', 'noopener');
+  else window.location.href = url;
+}
+
+/**
+ * Whether NetBox shows its dark theme, which it marks on the root element.
+ * @returns {boolean}
+ */
+export function isDark() {
+  return document.documentElement.getAttribute('data-bs-theme') === 'dark';
+}
+
+/** @returns {boolean} */
+export function prefersReducedMotion() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * Whether this browser can draw in WebGL at all, asked before anything is downloaded.
+ * @returns {boolean}
+ */
+export function hasWebGL() {
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
+  } catch {
+    return false;
+  }
 }

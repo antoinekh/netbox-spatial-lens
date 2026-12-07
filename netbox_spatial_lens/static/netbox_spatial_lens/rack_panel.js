@@ -12,7 +12,7 @@
  * The page already holds every state the column can be in, so a selection costs no request. The
  * one exception is a trace, which is fetched once per port and cached.
  */
-import { escapeHtml, readConfig, requiredElement } from 'lens/core';
+import { escapeHtml, prefersReducedMotion, readConfig, requiredElement } from 'lens/core';
 import { startRack3d } from 'lens/rack3d';
 
 /**
@@ -36,7 +36,6 @@ import { startRack3d } from 'lens/rack3d';
  * @property {(termination: string) => void} showTrace
  * @property {() => void} hideTrace
  * @property {(target: Element) => boolean} ownsClick
- * @property {() => boolean} prefersReducedMotion
  * @property {(handler: PickHandler) => void} onPick
  * @property {() => string} searchTerm
  * @property {(handler: (term: string) => void) => void} onSearch
@@ -75,10 +74,6 @@ export function setupRackPanel(state) {
   const pickHandlers = [];
   /** @type {((term: string) => void)[]} */
   const searchHandlers = [];
-
-  function prefersReducedMotion() {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }
 
   /* ----------------------------------------------------------------------
    * What a selection shows
@@ -351,7 +346,6 @@ export function setupRackPanel(state) {
     showTrace: showTrace,
     hideTrace: hideTrace,
     ownsClick: ownsClick,
-    prefersReducedMotion: prefersReducedMotion,
     // fn('cable', cableId, termination) when a cabling row is clicked.
     onPick: (handler) => pickHandlers.push(handler),
 

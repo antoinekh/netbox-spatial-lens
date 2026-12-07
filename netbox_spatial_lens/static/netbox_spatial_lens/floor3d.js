@@ -17,9 +17,9 @@
 
 import { chassisMaterial, drawCabinet, drawDeviceBatch, roomFaces } from 'lens/cabinet3d';
 import { cardLines } from 'lens/cards';
-import { EVENTS, requiredElement } from 'lens/core';
+import { EVENTS, follow, isDark, requiredElement } from 'lens/core';
 import { CABLE, DEVICE, RACK } from 'lens/kinds';
-import { BOX_SIDE, boxIndices, CABINET_FINISH, follow, isDark, openStage, PICK_LAYER } from 'lens/stage3d';
+import { BOX_SIDE, boxIndices, CABINET_FINISH, openStage, PICK_LAYER } from 'lens/stage3d';
 
 /**
  * What the floor page hands its 3D room.

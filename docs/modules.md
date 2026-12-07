@@ -21,7 +21,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `geometry` | Footprints, the scale, and the one type size a drawing gets |
 | `templatetags/lens` | Static URLs that change whenever the file does, the palette as CSS variables, and the import map of every page with a script |
 | `page.js` | What every level starts alike, in order: the view state, the legends, the finders and the export, the page's own drawing, then what the link asked for (`startPage`) |
-| `core.js` | What every script shares: the event names, escaping text for markup, reading a page's config, reading what a template always writes (an element, a data attribute), a canvas as a PNG, wording a failure |
+| `core.js` | What every script shares: the event names, escaping text for markup, reading a page's config, reading what a template always writes (an element, a data attribute), a canvas as a PNG, wording a failure, following a click as a link would, and whether the page is dark, the reader asks for less motion and the browser has WebGL |
 | `cards.js` | The hover card as data, and how the plan and the map show it as markup and a 3D stage as lines |
 | `kinds.js` | The kinds of object the drawings show (rack, cable, device, site, circuit): the item of each, read from an element or made from a 3D scene, how a page finds it, what the find box matches, what it joins, and its hover card |
 | `legend.js` | Picking bands, shared by all three levels |

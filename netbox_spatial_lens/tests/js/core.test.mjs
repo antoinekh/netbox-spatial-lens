@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   errorText,
   escapeHtml,
+  follow,
   pngOf,
   readConfig,
   requiredData,
@@ -65,4 +66,22 @@ test('a data attribute the template always writes is read, and a missing one is 
   assert.equal(requiredNumber(rack, 'x'), 120.5);
   assert.throws(() => requiredData(rack, 'depth'), /data-depth/);
   assert.throws(() => requiredNumber(rack, 'name'), /data-name/);
+});
+
+test('a click on a drawing goes where a link would: a new tab with Ctrl, Cmd or the middle button', () => {
+  /** @type {string[]} */
+  const opened = [];
+  globalThis.window = { location: { href: '/here/' }, open: (url, target) => opened.push(`${target} ${url}`) };
+  try {
+    follow('/racks/1/', { button: 0, ctrlKey: true, metaKey: false });
+    follow('/racks/2/', { button: 0, ctrlKey: false, metaKey: true });
+    follow('/racks/3/', { button: 1, ctrlKey: false, metaKey: false });
+    assert.deepEqual(opened, ['_blank /racks/1/', '_blank /racks/2/', '_blank /racks/3/']);
+    follow(null, { button: 0, ctrlKey: false, metaKey: false });
+    assert.equal(window.location.href, '/here/');
+    follow('/racks/4/', { button: 0, ctrlKey: false, metaKey: false });
+    assert.equal(window.location.href, '/racks/4/');
+  } finally {
+    delete globalThis.window;
+  }
 });

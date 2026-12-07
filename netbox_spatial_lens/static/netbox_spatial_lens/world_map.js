@@ -11,7 +11,16 @@
  */
 
 import { cardHtml } from 'lens/cards';
-import { EVENTS, errorText, readConfig, requiredElement } from 'lens/core';
+import {
+  EVENTS,
+  errorText,
+  follow,
+  hasWebGL,
+  isDark,
+  prefersReducedMotion,
+  readConfig,
+  requiredElement,
+} from 'lens/core';
 import { CIRCUIT, SITE } from 'lens/kinds';
 
 /** @typedef {import('contracts/map_config').MapNode} MapNode */
@@ -102,7 +111,7 @@ function setupWorld(mapEl, config, { finder, exporter }) {
     map.fitBounds(box, {
       padding: { top: 60, bottom: 60, left: 60, right: 60 + covered },
       maxZoom: 9,
-      animate: animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      animate: animate && !prefersReducedMotion(),
     });
   }
 
@@ -375,20 +384,6 @@ function setupWorld(mapEl, config, { finder, exporter }) {
     return config.tileUrl.replace('{theme}', isDark() ? 'dark' : 'light');
   }
 
-  function isDark() {
-    return document.documentElement.dataset.bsTheme === 'dark' || document.documentElement.classList.contains('dark');
-  }
-
-  /* Whether this browser can draw the map at all, asked before anything is downloaded. */
-  function hasWebGL() {
-    try {
-      const canvas = document.createElement('canvas');
-      return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
-    } catch {
-      return false;
-    }
-  }
-
   /* A style built here rather than fetched from a style server.
    *
    * The plugin's one basemap setting is a raster tile URL, which is what a deployment already
@@ -615,11 +610,7 @@ function setupWorld(mapEl, config, { finder, exporter }) {
       const node = byKey[propertiesOf(event)?.key];
       if (!node) return;
       if (node.url) {
-        // Ctrl or Cmd opens a new tab, as on a link and in the 3D views, whose helper is in a module
-        // that loads Three.js.
-        const pointer = event.originalEvent;
-        if (pointer.ctrlKey || pointer.metaKey) window.open(node.url, '_blank', 'noopener');
-        else window.location.href = node.url;
+        follow(node.url, event.originalEvent);
         return;
       }
       select('node', node.key);

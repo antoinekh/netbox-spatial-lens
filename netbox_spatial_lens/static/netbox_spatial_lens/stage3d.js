@@ -16,7 +16,7 @@
  * asks for one, and not otherwise, so a stage nobody is moving costs nothing.
  */
 
-import { requiredElement } from 'lens/core';
+import { hasWebGL, prefersReducedMotion, requiredElement } from 'lens/core';
 
 /**
  * A hover card as a stage shows it: a title, plain lines, and what a click does.
@@ -129,37 +129,8 @@ export const CABINET_FINISH = {
   door: { color: 0x4b535e, metalness: 0.2, roughness: 0.5 },
 };
 
-/* Go to a URL the way a link would: in a new tab for a middle click or with Ctrl or Cmd held,
-   since a drawing on a canvas has no link for the browser to do that itself. */
-/**
- * @param {string | null | undefined} url
- * @param {MouseEvent} [event]
- */
-export function follow(url, event) {
-  if (!url) return;
-  if (event && (event.button === 1 || event.ctrlKey || event.metaKey)) window.open(url, '_blank', 'noopener');
-  else window.location.href = url;
-}
-
 /* A failure the reader can act on, shown on the stage as it is worded. */
 export class ReaderError extends Error {}
-
-function hasWebGL() {
-  try {
-    const canvas = document.createElement('canvas');
-    return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
-
-export function isDark() {
-  return document.documentElement.getAttribute('data-bs-theme') === 'dark';
-}
-
-export function prefersReducedMotion() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 /* Whether white or near-black text reads better on a colour, by its relative luminance. */
 /** @param {string} hex */

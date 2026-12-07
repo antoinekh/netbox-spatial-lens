@@ -9,8 +9,8 @@
  */
 
 import { drawCabinet, drawDevice, FACE } from 'lens/cabinet3d';
-import { EVENTS, requiredElement } from 'lens/core';
-import { follow, isDark, openStage, PICK_LAYER } from 'lens/stage3d';
+import { EVENTS, follow, isDark, requiredElement } from 'lens/core';
+import { openStage, PICK_LAYER } from 'lens/stage3d';
 
 /**
  * What the rack page hands its 3D drawing.
