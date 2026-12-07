@@ -617,6 +617,11 @@ a.lens-card__action:hover {
   position: relative;
 }
 
+/* The zoom buttons keep a strip beside the drawing, because a margin in its own units narrows with the plan and they do not. */
+.lens-plan:has(> .lens-zoom) {
+  padding-right: 2.75rem;
+}
+
 .lens-floor {
   display: block;
   width: 100%;
@@ -1064,13 +1069,24 @@ a.lens-card__action:hover {
   gap: .5rem;
 }
 
-.lens-editor-status {
+/* A fixed line under the toolbar, so a status or a position appearing never moves the plan. */
+.lens-editor-statusbar {
+  display: flex;
+  justify-content: space-between;
+  gap: .75rem;
   min-height: 1.5rem;
+  margin: -.25rem 0 .5rem;
   font-size: .875rem;
 }
 
+.lens-editor-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .lens-editor-position {
-  font-size: .875rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

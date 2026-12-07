@@ -2,12 +2,9 @@
 
 ## Unreleased
 
-### Upgrade notes
-
-- **Extending:** `Level` is a `StrEnum`, so `str(Level.RACKS)` and `f'{Level.RACKS}'` give `racks`, not `Level.RACKS`. A comparison with `'racks'` is unchanged.
-
 ### Changed
 
+- **Extending:** `Level` is a `StrEnum`, so `str(Level.RACKS)` and `f'{Level.RACKS}'` give `racks`, not `Level.RACKS`. A comparison with `'racks'` is unchanged.
 - **Extending:** the support example reads today's date in NetBox's time zone (`timezone.localdate()`).
 - **CI:** lints with ruff 0.17.6 through `make lint`, which also checks `dev/`, `testing/` and `.github/scripts/`.
 - **CI:** ruff checks more rules: Django, timezone-aware datetimes and logging.
@@ -32,6 +29,10 @@
 - **Layout editor:** the "Not yet placed" panel no longer says that every rack is placed while it lists a removed rack.
 - **Find boxes and editor fields:** each field has a name, so Chrome no longer reports a form field with no id or name.
 - **Rack view:** a search for "None" in the cabling list no longer finds every cable that stays inside the rack.
+- **Layout editor:** the position and the status stand on a line of their own under the toolbar, so the plan no longer moves under the pointer when they appear. ([#18](https://github.com/antoinekh/netbox-spatial-lens/pull/18) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **Floor and layout editor:** the zoom buttons stand in a strip of their own beside the 2D plan, so they no longer cover a rack or a wall in its bottom-right corner. ([#17](https://github.com/antoinekh/netbox-spatial-lens/pull/17) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **3D views:** the camera stops where the pointer lets go, and a turn of the camera no longer draws the shadow again: about 480 draws less per frame on a floor of 80 racks. ([#16](https://github.com/antoinekh/netbox-spatial-lens/pull/16) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **REST API:** a background layer uploaded as a form without `enabled` is drawn, as one sent as JSON is. ([#19](https://github.com/antoinekh/netbox-spatial-lens/pull/19) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 
 ## v0.7.0 (2026-11-30)
 

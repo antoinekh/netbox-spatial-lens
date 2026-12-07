@@ -392,6 +392,8 @@ function build(stage, config, { element, state, panel, legend, finder }) {
       const outline = view.outline.material;
       outline.opacity = primary ? 1 : hovered === view ? 0.6 : 0;
       outline.depthTest = !primary;
+      // A line drawn at no opacity still costs a draw at every frame.
+      view.outline.visible = outline.opacity > 0;
 
       // The name painted on a colour face is too small to read from the opening camera, so Names
       // adds the labels on either face.

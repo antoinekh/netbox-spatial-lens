@@ -3,10 +3,12 @@ The floor's rack table and zoom, the list filters, and the pages carrying less t
 """
 
 import re
+from pathlib import Path
 
 from dcim.models import Location, Site
 from django.urls import reverse
 
+import netbox_spatial_lens
 from netbox_spatial_lens.colouring import Level, registry
 from netbox_spatial_lens.filtersets import FloorFilterSet, RackPlacementFilterSet
 from netbox_spatial_lens.layout import build_layout, rack_rows
@@ -33,6 +35,14 @@ class FloorPageTest(ViewTestCase):
         response = self._get()
         self.assertContains(response, 'data-lens-zoomable')
         self.assertContains(response, 'data-lens-zoom="in"')
+
+    def test_the_zoom_buttons_have_a_strip_of_their_own_beside_the_plan(self):
+        # They are a fixed size on screen, about 30 px wide and .5rem in from the edge: a margin in the
+        # drawing's own units narrows with the plan, so on a small one they covered the far wall.
+        css = (Path(netbox_spatial_lens.__file__).parent / 'static/netbox_spatial_lens/lens.css').read_text()
+        rule = re.search(r'\.lens-plan:has\(> \.lens-zoom\) \{[^}]*padding-right: ([\d.]+)rem', css)
+        self.assertIsNotNone(rule)
+        self.assertGreaterEqual(float(rule.group(1)) * 16, 30 + 8)
 
     def test_the_racks_are_a_table_that_sorts(self):
         response = self._get('?colour=space')
@@ -117,6 +127,20 @@ class EditorFootprintTest(ViewTestCase):
         make_rack(self.site, name='Wide', outer_width=800, outer_depth=1200, outer_unit='mm')
         response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[floor.pk]))
         self.assertContains(response, 'data-width="80.0" data-depth="120.0"')
+
+
+class EditorStatusTest(ViewTestCase):
+    def test_the_editors_changing_texts_keep_a_line_of_their_own(self):
+        # The position and the status come and go as the reader works: on the toolbar's line they
+        # wrapped it, and the plan moved 40 px under the pointer in the middle of a drag.
+        floor = make_floor(self.site)
+        html = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[floor.pk])).content
+        bar = re.search(r'<div class="lens-editor-statusbar">(.*?)</div>', html.decode(), re.S)
+        self.assertIsNotNone(bar)
+        self.assertIn('data-lens-status', bar.group(1))
+        self.assertIn('data-lens-position', bar.group(1))
+        css = (Path(netbox_spatial_lens.__file__).parent / 'static/netbox_spatial_lens/lens.css').read_text()
+        self.assertRegex(css, r'\.lens-editor-statusbar \{[^}]*min-height')
 
 
 class WorldRendererTest(ViewTestCase):

@@ -103,6 +103,21 @@ class FloorLayerViewTest(LensTestCase):
         )
         self.assertNotIn('https://example.invalid/old.png', self.floor_page().content.decode())
 
+    def test_a_layer_posted_as_a_form_is_drawn_unless_it_is_switched_off(self):
+        # Multipart, as an upload always is: a form leaves out a field it does not set, and names a
+        # nested object's fields one by one.
+        url = reverse('plugins-api:netbox_spatial_lens-api:floorlayer-list')
+        plan = {
+            'floor.id': self.floor.pk,
+            'external_url': 'https://example.invalid/plan.png',
+            'width': 2000,
+            'height': 2000,
+        }
+        for fields, drawn in (({'name': 'Plan'}, True), ({'name': 'Old plan', 'enabled': 'false'}, False)):
+            response = self.client.post(url, {**plan, **fields})
+            self.assertEqual(response.status_code, 201, response.content)
+            self.assertEqual(FloorLayer.objects.get(pk=response.json()['id']).enabled, drawn)
+
     def test_the_3d_floor_is_given_the_enabled_layers_in_millimetres(self):
         # The plan places a layer in centimetres and the 3D scene is built in millimetres.
         FloorLayer.objects.create(
