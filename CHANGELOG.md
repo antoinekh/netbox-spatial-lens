@@ -4,6 +4,7 @@
 
 ### Upgrade notes
 
+- **REST API:** a background layer uploaded as a form without `enabled` is now switched on. Send `enabled=false` to create it switched off, as before. ([#19](https://github.com/antoinekh/netbox-spatial-lens/pull/19) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **3D views:** the camera no longer glides on after the button is let go, and no setting brings the glide back. ([#16](https://github.com/antoinekh/netbox-spatial-lens/pull/16) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Extending:** `Level` is a `StrEnum`, so `str(Level.RACKS)` and `f'{Level.RACKS}'` give `racks`, not `Level.RACKS`. A comparison with `'racks'` is unchanged.
 
@@ -21,6 +22,7 @@
 - **Layout editor:** the position and the status stand on a line of their own under the toolbar, so the plan no longer moves under the pointer when they appear. ([#18](https://github.com/antoinekh/netbox-spatial-lens/pull/18) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Floor and layout editor:** the zoom buttons stand in a strip of their own beside the 2D plan, so they no longer cover a rack or a wall in its bottom-right corner. ([#17](https://github.com/antoinekh/netbox-spatial-lens/pull/17) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **3D views:** the camera stops where the pointer lets go, and a turn of the camera no longer draws the shadow again: about 480 draws less per frame on a floor of 80 racks. ([#16](https://github.com/antoinekh/netbox-spatial-lens/pull/16) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **REST API:** a background layer uploaded as a form without `enabled` is drawn, as one sent as JSON is. ([#19](https://github.com/antoinekh/netbox-spatial-lens/pull/19) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 
 ## v0.7.0 (2026-11-30)
 
