@@ -356,6 +356,8 @@ function build(stage, config) {
       const outline = view.outline.material;
       outline.opacity = primary ? 1 : hovered === view ? 0.6 : 0;
       outline.depthTest = !primary;
+      // A line drawn at no opacity still costs a draw at every frame.
+      view.outline.visible = outline.opacity > 0;
 
       // On a colour face the name is already painted on, so the label is only added for the
       // device under the pointer or the one selected.

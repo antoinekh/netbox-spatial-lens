@@ -13,7 +13,8 @@
  * rather than staying blank.
  *
  * It draws on demand: a frame is rendered when the camera moves, a texture arrives or a drawing
- * asks for one, and not otherwise, so a stage nobody is moving costs nothing.
+ * asks for one, and not otherwise, so a stage nobody is moving costs nothing. The shadow is drawn
+ * again only when the drawing changes, since a turn of the camera leaves it where it was.
  */
 
 // The key of the URL hash the camera is kept under.
@@ -157,6 +158,9 @@ function createStage(element, lib) {
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // The light is fixed to the drawing and not to the camera, so only `redraw` asks for the shadow
+  // again: redrawn at every frame, it cost a second pass over every cabinet.
+  renderer.shadowMap.autoUpdate = false;
   host.appendChild(renderer.domElement);
 
   const labelRenderer = new CSS2DRenderer();
@@ -197,8 +201,9 @@ function createStage(element, lib) {
   const camera = new THREE.PerspectiveCamera(32, 1, 10, 80000);
 
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.09;
+  // Not eased: OrbitControls eases by a share of the rest at every frame, not over time, so on a
+  // slow frame the camera went on turning for seconds after the button was let go.
+  controls.enableDamping = false;
   controls.screenSpacePanning = true;
 
   /* ----------------------------------------------------------------------
@@ -225,6 +230,15 @@ function createStage(element, lib) {
   }
 
   controls.addEventListener('change', requestRender);
+
+  // A frame for a change to what is drawn, the one writer of the request for a new shadow.
+  function redraw() {
+    renderer.shadowMap.needsUpdate = true;
+    requestRender();
+  }
+
+  // A lost and restored context comes back with an empty shadow map.
+  renderer.domElement.addEventListener('webglcontextrestored', redraw);
 
   /* ----------------------------------------------------------------------
    * Materials, textures and labels
@@ -405,6 +419,7 @@ function createStage(element, lib) {
     camera.far = size * 40;
     camera.updateProjectionMatrix();
     controls.target.copy(boundsCentre);
+    redraw();
   }
 
   /* Where the camera stands to fit every corner when looking along `direction`.
@@ -697,7 +712,8 @@ function createStage(element, lib) {
     scene,
     camera,
     controls,
-    requestRender,
+    // For any change to what is drawn, since a turn of the camera keeps the shadow it has.
+    requestRender: redraw,
     finishTexture,
     imageTexture,
     shade,
@@ -738,3 +754,6 @@ function createStage(element, lib) {
     },
   };
 }
+
+// Exported for the tests, which hand it a Three.js of their own.
+export { createStage };
