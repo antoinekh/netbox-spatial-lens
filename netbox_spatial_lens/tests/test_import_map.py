@@ -92,13 +92,6 @@ class ImportMapTest(LensTestCase):
                 )
                 self.assertIn(f'<script type="module" src="{imports[f"lens/{entry}"]}">', head)
 
-    def test_every_page_with_a_script_asks_turbo_for_a_full_page_load(self):
-        # A module runs once per document, so a page Turbo swaps in would never start its entry again.
-        for url in self.pages():
-            with self.subTest(url=url):
-                html = self.client.get(url).content.decode()
-                self.assertIn('<meta name="turbo-visit-control" content="reload">', html[: html.index('</head>')])
-
 
 class ModuleGraphTest(SimpleTestCase):
     def test_a_written_graph_is_read_again(self):

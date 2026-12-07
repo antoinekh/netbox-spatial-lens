@@ -463,10 +463,12 @@ class FullPageLoadTest(ViewTestCase):
             'rack': reverse('dcim:rack_lens', args=[rack.pk]),
             'site': reverse('dcim:site_lens', args=[self.site.pk]),
             'world map': reverse('plugins:netbox_spatial_lens:world'),
+            'layer upload': reverse('plugins:netbox_spatial_lens:floorlayer_add'),
         }
         for page, url in urls.items():
             with self.subTest(page=page):
-                self.assertContains(self.client.get(url), '<meta name="turbo-visit-control" content="reload">')
+                html = self.client.get(url).content.decode()
+                self.assertIn('<meta name="turbo-visit-control" content="reload">', html[: html.index('</head>')])
 
 
 class TraceViewTest(ViewTestCase):
