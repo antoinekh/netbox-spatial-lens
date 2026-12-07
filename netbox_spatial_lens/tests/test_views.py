@@ -3,6 +3,7 @@ The pages render, and they tell the truth about what they could not answer.
 """
 
 import copy
+import re
 
 from dcim.models import Site
 from django.conf import settings
@@ -210,10 +211,11 @@ class RackCablingFinderTest(ViewTestCase):
         self.assertContains(response, f'data-lens-pick="{cable_id}"')
 
     def test_a_row_names_both_ends_so_it_can_be_searched_for(self):
-        response = self._get()
-        self.assertContains(response, 'data-lens-name')
-        self.assertContains(response, 'srv')
-        self.assertContains(response, 'tor')
+        cable_id = self.server.interfaces.first().cable_id
+        rows = re.findall(rf'data-lens-pick="{cable_id}"\s+data-lens-name="([^"]*)"', self._get().content.decode())
+        self.assertTrue(rows)
+        for row in rows:
+            self.assertLessEqual({'srv', 'tor'}, set(row.split()), row)
 
     def test_the_card_says_where_the_cables_are(self):
         # An empty card reads as "no cabling", which is the one thing it must not say when
