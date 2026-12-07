@@ -48,7 +48,7 @@ import { startRack3d } from 'lens/rack3d';
  * @param {import('lens/state').ViewState} state
  * @returns {RackPanel | null}
  */
-export function setupRackPanel(state) {
+function setupRackPanel(state) {
   /** @type {import('contracts/rack_panel_config').RackPanelConfig | null} */
   const config = readConfig('lens-rack-config');
   if (!config) return null;

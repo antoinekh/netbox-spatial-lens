@@ -201,7 +201,7 @@ export const CIRCUIT = Object.freeze({
  * The kinds a plan draws as elements.
  * @type {readonly AnyPlanKind[]}
  */
-export const PLAN_KINDS = Object.freeze([RACK, CABLE]);
+const PLAN_KINDS = Object.freeze([RACK, CABLE]);
 
 const BY_NAME = new Map(PLAN_KINDS.map((kind) => [kind.name, kind]));
 
