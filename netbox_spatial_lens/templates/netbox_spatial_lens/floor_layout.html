@@ -46,13 +46,20 @@ page's title, so it is not said again here.
           <button type="button" class="btn btn-sm btn-outline-danger" data-lens-remove disabled>
             <i class="mdi mdi-close"></i> Remove
           </button>
-          <span class="lens-editor-position text-muted" data-lens-position></span>
           <span class="lens-toolbar__spacer"></span>
-          <span class="lens-editor-status text-muted" data-lens-status></span>
           {% include 'netbox_spatial_lens/inc/help.html' with text='Drag a rack to move it. Click a rack to select it, then rotate or remove it, or move it with the arrow keys: one grid step, or one centimetre with Shift. Pick a rack under Not yet placed, then click the floor to put it down. Ctrl + Z undoes and Ctrl + Shift + Z redoes, until Save. Ctrl + wheel zooms; drag the floor to move it when zoomed. To put a background layer to scale, choose Calibrate: drag the layer, pull a corner, or use Set scale. Nothing is written until Save.' %}
           <button type="button" class="btn btn-sm btn-primary" data-lens-save disabled>
             <i class="mdi mdi-content-save"></i> Save
           </button>
+        </div>
+
+        {% comment %}
+        What the reader is doing, in a line of its own: on the toolbar's line, a status appearing
+        wrapped it and moved the plan under the pointer in the middle of a drag.
+        {% endcomment %}
+        <div class="lens-editor-statusbar">
+          <span class="lens-editor-position text-muted" data-lens-position></span>
+          <span class="lens-editor-status text-muted" data-lens-status></span>
         </div>
 
         <div class="lens-plan">

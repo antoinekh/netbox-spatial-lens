@@ -1059,13 +1059,24 @@ a.lens-card__action:hover {
   gap: .5rem;
 }
 
-.lens-editor-status {
+/* A fixed line under the toolbar, so a status or a position appearing never moves the plan. */
+.lens-editor-statusbar {
+  display: flex;
+  justify-content: space-between;
+  gap: .75rem;
   min-height: 1.5rem;
+  margin: -.25rem 0 .5rem;
   font-size: .875rem;
 }
 
+.lens-editor-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .lens-editor-position {
-  font-size: .875rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
