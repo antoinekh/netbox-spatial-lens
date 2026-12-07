@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.8.0 (2026-12-07)
+
 ### Changed
 
 - **Extending:** `Level` is a `StrEnum`, so `str(Level.RACKS)` and `f'{Level.RACKS}'` give `racks`, not `Level.RACKS`. A comparison with `'racks'` is unchanged.
