@@ -18,6 +18,7 @@
 - **Rack view and floor:** another colouring picked from the toolbar keeps the Colour face, the 2D view, the names, the find box, the ticked rows and the picked cable bands, in a new tab too. ([#10](https://github.com/antoinekh/netbox-spatial-lens/pull/10) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Floor and rack view:** another colouring, a reload or a copied link keeps the 3D camera and the zoom of the 2D plan. ([#14](https://github.com/antoinekh/netbox-spatial-lens/pull/14) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Layout editor:** the position and the status stand on a line of their own under the toolbar, so the plan no longer moves under the pointer when they appear. ([#18](https://github.com/antoinekh/netbox-spatial-lens/pull/18) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **Floor and layout editor:** the zoom buttons stand in a strip of their own beside the 2D plan, so they no longer cover a rack or a wall in its bottom-right corner. ([#17](https://github.com/antoinekh/netbox-spatial-lens/pull/17) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 
 ## v0.7.0 (2026-11-30)
 
