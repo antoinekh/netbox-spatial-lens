@@ -3,10 +3,12 @@ The floor's rack table and zoom, the list filters, and the pages carrying less t
 """
 
 import re
+from pathlib import Path
 
 from dcim.models import Location
 from django.urls import reverse
 
+import netbox_spatial_lens
 from netbox_spatial_lens.colouring import Level, registry
 from netbox_spatial_lens.filtersets import FloorFilterSet, RackPlacementFilterSet
 from netbox_spatial_lens.layout import build_layout, rack_rows
@@ -116,6 +118,20 @@ class EditorFootprintTest(ViewTestCase):
         make_rack(self.site, name='Wide', outer_width=800, outer_depth=1200, outer_unit='mm')
         response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[floor.pk]))
         self.assertContains(response, 'data-width="80.0" data-depth="120.0"')
+
+
+class EditorStatusTest(ViewTestCase):
+    def test_the_editors_changing_texts_keep_a_line_of_their_own(self):
+        # The position and the status come and go as the reader works: on the toolbar's line they
+        # wrapped it, and the plan moved 40 px under the pointer in the middle of a drag.
+        floor = make_floor(self.site)
+        html = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[floor.pk])).content
+        bar = re.search(r'<div class="lens-editor-statusbar">(.*?)</div>', html.decode(), re.S)
+        self.assertIsNotNone(bar)
+        self.assertIn('data-lens-status', bar.group(1))
+        self.assertIn('data-lens-position', bar.group(1))
+        css = (Path(netbox_spatial_lens.__file__).parent / 'static/netbox_spatial_lens/lens.css').read_text()
+        self.assertRegex(css, r'\.lens-editor-statusbar \{[^}]*min-height')
 
 
 class WorldRendererTest(ViewTestCase):
