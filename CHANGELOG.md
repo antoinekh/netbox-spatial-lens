@@ -2,14 +2,9 @@
 
 ## Unreleased
 
-### Upgrade notes
-
-- **REST API:** a background layer uploaded as a form without `enabled` is now switched on. Send `enabled=false` to create it switched off, as before. ([#19](https://github.com/antoinekh/netbox-spatial-lens/pull/19) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
-- **3D views:** the camera no longer glides on after the button is let go, and no setting brings the glide back. ([#16](https://github.com/antoinekh/netbox-spatial-lens/pull/16) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
-- **Extending:** `Level` is a `StrEnum`, so `str(Level.RACKS)` and `f'{Level.RACKS}'` give `racks`, not `Level.RACKS`. A comparison with `'racks'` is unchanged.
-
 ### Changed
 
+- **Extending:** `Level` is a `StrEnum`, so `str(Level.RACKS)` and `f'{Level.RACKS}'` give `racks`, not `Level.RACKS`. A comparison with `'racks'` is unchanged.
 - **Extending:** the support example reads today's date in NetBox's time zone (`timezone.localdate()`).
 - **CI:** lints with ruff 0.17.6 through `make lint`, which also checks `dev/`, `testing/` and `.github/scripts/`.
 - **CI:** ruff checks more rules: Django, timezone-aware datetimes and logging.
