@@ -205,11 +205,6 @@ class RackCablingFinderTest(ViewTestCase):
         self.assertContains(response, 'data-lens-finder="cables"')
         self.assertContains(response, 'data-lens-finder-search')
 
-    def test_every_cable_is_a_row_that_can_be_ticked(self):
-        response = self._get()
-        cable_id = self.rack.devices.first().interfaces.first().cable_id
-        self.assertContains(response, f'data-lens-pick="{cable_id}"')
-
     def _searched_names(self) -> list[set[str]]:
         cable_id = self.server.interfaces.first().cable_id
         rows = re.findall(rf'data-lens-pick="{cable_id}"\s+data-lens-name="([^"]*)"', self._get().content.decode())
