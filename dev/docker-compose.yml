@@ -57,3 +57,16 @@ services:
   postgres:
     ports:
       - "5435:5432"
+  browser:
+    # Chromium for `make test-browser`. The tests run in the netbox container and drive this
+    # browser over Playwright's protocol, so the netbox image needs no browser of its own. It
+    # shares the netbox container's network, so each reaches the other at localhost: an origin
+    # Chromium trusts and that no proxy given to the containers intercepts. The profile keeps it
+    # out of `make up`; the image and the server are the Playwright version the Makefile pins.
+    image: mcr.microsoft.com/playwright:v${PLAYWRIGHT:?run the stack through make}-noble
+    profiles: [browser]
+    network_mode: service:netbox
+    init: true
+    user: pwuser
+    working_dir: /home/pwuser
+    command: ["npx", "-y", "playwright@${PLAYWRIGHT:?run the stack through make}", "run-server", "--port", "3000", "--host", "0.0.0.0"]

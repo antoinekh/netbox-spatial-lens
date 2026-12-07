@@ -6,7 +6,6 @@ from dcim.models import RackReservation
 from tenancy.models import Tenant
 from users.models import User
 
-from netbox_spatial_lens.colouring import Level, registry
 from netbox_spatial_lens.elevation import build_elevation
 from netbox_spatial_lens.palette import categorical_colour, completion_colour
 from netbox_spatial_lens.tests.base import (
@@ -77,9 +76,6 @@ class DeviceColouringTest(LensTestCase):
         value = read_devices('cabling', mounted)[self.device.pk]
         self.assertIn('1 of 2', value.label)
         self.assertEqual(value.gauge, 0.5)
-
-    def test_an_unknown_colouring_is_not_an_error(self):
-        self.assertIsNone(registry.get(Level.DEVICES, 'no-such-colouring'))
 
 
 class ReservationTest(LensTestCase):

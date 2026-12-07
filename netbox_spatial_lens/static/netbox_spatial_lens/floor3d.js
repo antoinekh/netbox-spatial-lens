@@ -12,14 +12,58 @@
  *
  * Everything else on the page is the plan's: the legend, the finders, the find box and the
  * table narrow the plan's racks with classes, and this reads the same picks to fade its own.
- * `floor.js` owns the switch between the two views, and is told here when 3D cannot be drawn.
+ * `plan.js` owns the switch between the two views, and is told here when 3D cannot be drawn.
  */
 
-import { chassisMaterial, drawCabinet, drawDevice } from 'lens/cabinet3d';
-import { CABINET_FINISH, PICK_LAYER, follow, isDark, openStage } from 'lens/stage3d';
+import { chassisMaterial, drawCabinet, drawDeviceBatch, roomFaces } from 'lens/cabinet3d';
+import { cardLines } from 'lens/cards';
+import { EVENTS, follow, isDark, requiredElement } from 'lens/core';
+import { CABLE, DEVICE, RACK } from 'lens/kinds';
+import { BOX_SIDE, boxIndices, CABINET_FINISH, openStage, PICK_LAYER } from 'lens/stage3d';
 
-const element = document.querySelector('[data-lens-3d]');
-const configNode = document.getElementById('lens-floor3d-config');
+/**
+ * What the floor page hands its 3D room.
+ * @typedef {object} Floor3dParts
+ * @property {Element} element The stage's container, `[data-lens-3d]`.
+ * @property {import('lens/state').ViewState} state
+ * @property {import('lens/plan').FloorPlan} plan
+ * @property {import('lens/legend').Legends} legend
+ * @property {import('lens/finder').Finders} finder
+ * @property {import('lens/export').Exporter} exporter
+ */
+
+/**
+ * A rack's devices as one mesh, kept so that it can be drawn again when their images arrive.
+ * @typedef {ReturnType<typeof drawDeviceBatch>} DeviceBatch
+ */
+
+/**
+ * A rack as the room draws it: its cabinet for the Cabinets view, and its open cabinet and devices
+ * for the Devices view, which `detailMaterials` and the materials of `devices` fade with it.
+ * @typedef {object} RackView
+ * @property {import('contracts/floor3d_config').FloorRack} rack
+ * @property {import('lens/kinds').RackItem} item The rack as its kind reads it, for its card and the find box.
+ * @property {import('three').Mesh} mesh
+ * @property {import('three').Material[]} materials
+ * @property {import('three').LineSegments<import('three').EdgesGeometry, import('three').LineBasicMaterial>} outline
+ * @property {import('three/addons/renderers/CSS2DRenderer.js').CSS2DObject} name
+ * @property {import('three').Group} solid
+ * @property {import('three').Group} detail
+ * @property {import('three').Material[]} detailMaterials
+ * @property {DeviceBatch | null} devices
+ */
+
+/**
+ * A cable run between two racks, or an exit that leaves the floor from one.
+ * @typedef {object} CablingView
+ * @property {import('contracts/floor3d_config').FloorRun} [run]
+ * @property {import('contracts/floor3d_config').FloorExit} [exit]
+ * @property {import('three').MeshStandardMaterial} material
+ * @property {import('three/addons/renderers/CSS2DRenderer.js').CSS2DObject} [name]
+ * @property {import('three').Mesh[]} meshes
+ * @property {import('three').Mesh[]} pickables
+ * @property {number[]} rackIds
+ */
 
 // Opacity of a rack left out by a filter.
 const FILTERED_OPACITY = 0.3;
@@ -40,7 +84,12 @@ const VIEWS = {
   side: [0, 0.28, 1],
 };
 
-function build(stage, config) {
+/**
+ * @param {import('lens/stage3d').Stage} stage
+ * @param {import('contracts/floor3d_config').Floor3DConfig} config
+ * @param {Floor3dParts} parts
+ */
+function build(stage, config, { element, state, plan, legend, finder }) {
   const { THREE, scene } = stage;
   const { room, racks, runs, exits, layers } = config.scene;
   const colours = config.colours;
@@ -103,7 +152,10 @@ function build(stage, config) {
   scene.add(new THREE.LineSegments(gridGeometry, gridMaterial));
 
   const edgeMaterial = new THREE.LineBasicMaterial({ transparent: true });
-  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(room.width, 20, room.depth)), edgeMaterial);
+  const edge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(room.width, 20, room.depth)),
+    edgeMaterial
+  );
   edge.position.copy(slab.position);
   scene.add(edge);
 
@@ -115,11 +167,12 @@ function build(stage, config) {
   for (let x = 0; x <= room.width + 1; x += room.step) marks.push([x, -markSize, Math.round(x / 1000)]);
   for (let z = room.step; z <= room.depth + 1; z += room.step) marks.push([-markSize, z, Math.round(z / 1000)]);
 
+  /** @param {number} text */
   function markTexture(text) {
     const canvas = document.createElement('canvas');
     canvas.width = 128;
     canvas.height = 128;
-    const context = canvas.getContext('2d');
+    const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
     context.fillStyle = isDark() ? 'rgba(229, 231, 235, .8)' : 'rgba(33, 37, 41, .75)';
     context.font = '600 72px system-ui, -apple-system, "Segoe UI", sans-serif';
     context.textAlign = 'center';
@@ -155,6 +208,10 @@ function build(stage, config) {
    * Racks
    * ------------------------------------------------------------------- */
 
+  /**
+   * @param {import('contracts/floor3d_config').FloorRack} rack
+   * @returns {RackView}
+   */
   function rackView(rack) {
     const group = new THREE.Group();
     group.position.set(rack.x, 0, rack.z);
@@ -177,7 +234,23 @@ function build(stage, config) {
     // room reads like the plan.
     const body = new THREE.MeshStandardMaterial(CABINET_FINISH.frame);
     const roof = new THREE.MeshStandardMaterial({ color: colour, metalness: 0.1, roughness: 0.6 });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [body, body, roof, body, body, body]);
+    const box = new THREE.BoxGeometry(w, h, d);
+    // The roof last, so the cabinet is two draws, one a material.
+    const index = /** @type {import('three').BufferAttribute} */ (box.index).array;
+    box.setIndex(
+      boxIndices(index, [
+        BOX_SIDE.PLUS_X,
+        BOX_SIDE.MINUS_X,
+        BOX_SIDE.MINUS_Y,
+        BOX_SIDE.PLUS_Z,
+        BOX_SIDE.MINUS_Z,
+        BOX_SIDE.PLUS_Y,
+      ])
+    );
+    box.clearGroups();
+    box.addGroup(0, 30, 0);
+    box.addGroup(30, 6, 1);
+    const mesh = new THREE.Mesh(box, [body, roof]);
     mesh.position.y = h / 2;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -194,30 +267,32 @@ function build(stage, config) {
     const materials = [body, roof, empty, filled];
     const fraction = rack.fraction === null ? 1 : Math.max(0, Math.min(1, rack.fraction));
     const fillHeight = fraction * doorHeight;
-    [
-      [-d / 2 - DOOR_OFFSET, Math.PI],
-      [d / 2 + DOOR_OFFSET, 0],
-    ].forEach(function ([z, turn]) {
-      [
-        [filled, fillHeight, 100 + fillHeight / 2],
-        [empty, doorHeight - fillHeight, 100 + fillHeight + (doorHeight - fillHeight) / 2],
-      ].forEach(function ([material, height, y]) {
-        if (height <= 0) return;
-        const panel = new THREE.Mesh(new THREE.PlaneGeometry(doorWidth, height), material);
-        panel.position.set(0, y, z);
-        panel.rotation.y = turn;
-        solid.add(panel);
-      });
+    // The front and the rear panels of each material are one mesh, one draw.
+    /** @type {[import('three').Material, number, number][]} */ ([
+      [filled, fillHeight, 100 + fillHeight / 2],
+      [empty, doorHeight - fillHeight, 100 + fillHeight + (doorHeight - fillHeight) / 2],
+    ]).forEach(function ([material, height, y]) {
+      if (height <= 0) return;
+      const panels = [
+        [-d / 2 - DOOR_OFFSET, Math.PI],
+        [d / 2 + DOOR_OFFSET, 0],
+      ].map(([z, turn]) => new THREE.PlaneGeometry(doorWidth, height).rotateY(turn).translate(0, y, z));
+      solid.add(new THREE.Mesh(stage.mergeGeometries(panels), material));
+      panels.forEach((panel) => panel.dispose());
     });
 
+    // Drawn only while lit: a line at no opacity still costs its draw.
     const outline = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 8, h + 8, d + 8)),
-      new THREE.LineBasicMaterial({ transparent: true, opacity: 0 })
+      new THREE.LineBasicMaterial()
     );
     outline.position.y = h / 2;
+    outline.visible = false;
     group.add(outline);
 
-    const name = stage.label(rack.gauge ? `${rack.name} · ${rack.gauge}` : rack.name, 'lens-3d__name', { spaced: true });
+    const name = stage.label(rack.gauge ? `${rack.name} · ${rack.gauge}` : rack.name, 'lens-3d__name', {
+      spaced: true,
+    });
     name.position.set(rack.x, h + 60, rack.z);
     name.center.set(0.5, 1);
     scene.add(name);
@@ -229,7 +304,9 @@ function build(stage, config) {
     cap.position.y = h - 13;
     detail.add(cap);
 
-    const view = { rack, mesh, materials, outline, name, solid, detail, devices: [], detailMaterials: [] };
+    const item = RACK.fromScene(rack);
+    /** @type {RackView} */
+    const view = { rack, item, mesh, materials, outline, name, solid, detail, detailMaterials: [], devices: null };
     mesh.userData.rack = view;
     return view;
   }
@@ -240,14 +317,33 @@ function build(stage, config) {
    * Devices
    * ------------------------------------------------------------------- */
 
-  const rackSwitch = element.querySelector('[data-lens-3d-controls]');
+  const rackSwitch = requiredElement(element, '[data-lens-3d-controls]');
   // What each rack shows: its cabinet, or the devices inside it, which are fetched once, on
   // first use. The names are the values of the switch's buttons.
   const DISPLAY = Object.freeze({ CABINETS: 'cabinets', DEVICES: 'devices' });
-  let display =
-    window.lensState && window.lensState.get('racks')[0] === DISPLAY.DEVICES ? DISPLAY.DEVICES : DISPLAY.CABINETS;
+  let display = state.get('racks')[0] === DISPLAY.DEVICES ? DISPLAY.DEVICES : DISPLAY.CABINETS;
+  /** @type {Promise<void> | null} */
   let devicesLoaded = null;
-  const deviceMeshes = [];
+
+  /**
+   * Draw a rack's devices, in place of the batch they wore before, which goes with its own materials.
+   * @param {RackView} view
+   * @param {import('three').Object3D} parent
+   * @param {import('contracts/floor_devices').SceneDevice[]} devices
+   * @param {import('lens/cabinet3d').FaceOf} faceOf
+   * @param {import('three').Material} body
+   * @param {{ box: { device: import('contracts/floor_devices').SceneDevice }, rack: RackView }[]} targets
+   */
+  function drawDevices(view, parent, devices, faceOf, body, targets) {
+    const before = view.devices;
+    const batch = drawDeviceBatch(stage, parent, devices, faceOf, { body });
+    batch.mesh.userData.targetAt = (/** @type {number} */ faceIndex) => targets[batch.deviceAt(faceIndex)];
+    view.devices = batch;
+    if (!before) return;
+    before.mesh.removeFromParent();
+    before.mesh.geometry.dispose();
+    before.materials.filter((material) => material !== body).forEach((material) => material.dispose());
+  }
 
   /* Fetch every rack's devices, once, and build them into each rack's open cabinet. */
   function loadDevices() {
@@ -256,22 +352,38 @@ function build(stage, config) {
       devicesLoaded = fetch(config.devicesUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
         .then(function (response) {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          return response.json();
+          return /** @type {Promise<import('contracts/floor_devices').FloorDevices>} */ (response.json());
         })
         .then(function (data) {
-          data.racks.forEach(function (entry) {
-            const view = byId.get(entry.id);
-            if (!view) return;
-            // One chassis for the rack's devices, faded with its cabinet, and the shadow left to
-            // the cabinet: a room of a thousand devices each casting its own is too many draws.
+          const entries = data.racks.filter((entry) => byId.has(entry.id));
+          const faces = roomFaces(
+            stage,
+            entries.flatMap((entry) => entry.devices)
+          );
+          // Every rack is built before any is shown, so a load that fails part way leaves none to draw twice on a retry.
+          const built = entries.map(function (entry) {
+            const view = /** @type {RackView} */ (byId.get(entry.id));
+            const group = new THREE.Group();
             const body = chassisMaterial(stage);
-            view.detailMaterials.push(...drawCabinet(stage, view.detail, entry.cabinet).materials, body);
-            entry.devices.forEach(function (device) {
-              const box = drawDevice(stage, view.detail, device, { body, castShadow: false });
-              box.mesh.userData.device = { box, rack: view };
-              view.devices.push(box);
-              deviceMeshes.push(box.mesh);
-            });
+            // One target a device, kept, because the stage tells a new hover from the same one by identity.
+            const targets = entry.devices.map((device) => ({ box: { device }, rack: view }));
+            const cabinet = drawCabinet(stage, group, entry.cabinet);
+            drawDevices(view, group, entry.devices, faces.faceOf, body, targets);
+            return { entry, view, group, body, targets, cabinet };
+          });
+          built.forEach(function ({ view, group, cabinet }) {
+            view.detail.add(group);
+            view.detailMaterials.push(...cabinet.materials);
+          });
+          faces.onImages(function (urls) {
+            built
+              .filter(({ entry }) =>
+                entry.devices.some((device) => urls.has(device.images.front) || urls.has(device.images.rear))
+              )
+              .forEach(({ entry, view, group, body, targets }) =>
+                drawDevices(view, group, entry.devices, faces.faceOf, body, targets)
+              );
+            apply();
           });
         });
     }
@@ -297,18 +409,21 @@ function build(stage, config) {
 
   /* The only writer of `display`. Devices show once they have loaded, and a failed load goes
      back to the cabinets. */
+  /** @param {typeof DISPLAY[keyof typeof DISPLAY]} next */
   function setDisplay(next) {
     display = next;
-    if (window.lensState) window.lensState.set('racks', next === DISPLAY.DEVICES ? [DISPLAY.DEVICES] : []);
+    state.set('racks', next === DISPLAY.DEVICES ? [DISPLAY.DEVICES] : []);
     if (next === DISPLAY.CABINETS) return showRacks();
-    const button = rackSwitch.querySelector(`[data-lens-rack-display="${DISPLAY.DEVICES}"]`);
+    const button = /** @type {HTMLButtonElement} */ (
+      requiredElement(rackSwitch, `[data-lens-rack-display="${DISPLAY.DEVICES}"]`)
+    );
     button.disabled = true;
     loadDevices()
       .then(function () {
         button.removeAttribute('title');
         showRacks();
       })
-      .catch(function (error) {
+      .catch(function (/** @type {unknown} */ error) {
         console.warn('netbox-spatial-lens could not load the devices:', error);
         devicesLoaded = null;
         button.title = 'The devices could not be loaded. The browser console has the detail.';
@@ -318,8 +433,11 @@ function build(stage, config) {
   }
 
   rackSwitch.addEventListener('click', function (event) {
-    const button = event.target.closest('[data-lens-rack-display]');
-    if (button) setDisplay(button.dataset.lensRackDisplay);
+    const button = /** @type {HTMLElement | null} */ (
+      /** @type {Element} */ (event.target).closest('[data-lens-rack-display]')
+    );
+    const next = button?.dataset.lensRackDisplay;
+    if (next === DISPLAY.CABINETS || next === DISPLAY.DEVICES) setDisplay(next);
   });
 
   /* ----------------------------------------------------------------------
@@ -328,6 +446,11 @@ function build(stage, config) {
 
   const pickMaterial = new THREE.MeshBasicMaterial();
 
+  /**
+   * @param {import('three').Curve<import('three').Vector3>} path
+   * @param {number} radius
+   * @param {string} colour
+   */
   function tube(path, radius, colour) {
     const material = new THREE.MeshStandardMaterial({
       color: new THREE.Color(colour),
@@ -341,7 +464,10 @@ function build(stage, config) {
     // the floor, and the copy is the louder of the two.
     const mesh = new THREE.Mesh(new THREE.TubeGeometry(path, segments, radius, 10, false), material);
     scene.add(mesh);
-    const pick = new THREE.Mesh(new THREE.TubeGeometry(path, Math.ceil(segments / 3), Math.max(radius, MIN_PICK_RADIUS), 6, false), pickMaterial);
+    const pick = new THREE.Mesh(
+      new THREE.TubeGeometry(path, Math.ceil(segments / 3), Math.max(radius, MIN_PICK_RADIUS), 6, false),
+      pickMaterial
+    );
     pick.layers.set(PICK_LAYER);
     scene.add(pick);
     return { mesh, material, pick };
@@ -350,6 +476,7 @@ function build(stage, config) {
   const runViews = runs.map(function (run) {
     const [a, c, b] = run.points.map((p) => new THREE.Vector3(...p));
     const { mesh, material, pick } = tube(new THREE.QuadraticBezierCurve3(a, c, b), run.radius, run.colour);
+    /** @type {CablingView} */
     const view = { run, material, meshes: [mesh], pickables: [pick], rackIds: run.rackIds };
     pick.userData.run = view;
     return view;
@@ -366,6 +493,7 @@ function build(stage, config) {
     name.position.set(last[0], last[1] + exit.marker + 40, last[2]);
     name.center.set(0.5, 1);
     scene.add(name);
+    /** @type {CablingView} */
     const view = { exit, material, name, meshes: [mesh, marker], pickables: [pick, marker], rackIds: [exit.rackId] };
     pick.userData.exit = view;
     marker.userData.exit = view;
@@ -376,45 +504,53 @@ function build(stage, config) {
    * Filters and the pointer
    * ------------------------------------------------------------------- */
 
+  /** @param {string} group */
   function legendBands(group) {
-    return new Set(window.lensLegendFilter ? window.lensLegendFilter.bands(group) : []);
+    return new Set(legend.bands(group));
   }
 
+  /**
+   * @param {string} group
+   * @param {string[]} ids
+   */
   function finderKeeps(group, ids) {
-    if (!window.lensFinder) return true;
-    const picked = window.lensFinder.picked(group);
+    const picked = finder.picked(group);
     return !picked.size || ids.some((id) => picked.has(id));
   }
 
   /* Whether a rack survives every narrowing: the colouring's legend, each finder that carries
      ids for it, and the find box. The same three the plan applies with classes. */
-  function rackInFocus(rack, bands) {
+  /**
+   * @param {RackView} view
+   * @param {Set<string>} bands
+   */
+  function rackInFocus({ rack, item }, bands) {
     if (bands.size && !bands.has(rack.band)) return false;
     const kept = Object.entries(rack.filters).every(([group, ids]) =>
       finderKeeps(group, String(ids).split(/\s+/).filter(Boolean))
     );
-    return kept && (!window.lensFloor || window.lensFloor.matchesSearch(rack.name, rack.assetTag));
+    return kept && plan.matchesSearch(RACK.findBy(item));
   }
 
   function apply() {
     const bands = legendBands('racks');
     const hovered = stage.hovered();
     const showNames = stage.showNames();
+    /** @type {Set<number>} */
     const inFocus = new Set();
 
     // Hovering a device lights the rack it is in, as hovering the rack does.
-    const hoveredRack = hovered && hovered.box ? hovered.rack : hovered;
+    const hoveredRack = hovered?.box ? hovered.rack : hovered;
     rackViews.forEach(function (view) {
-      const kept = rackInFocus(view.rack, bands);
+      const kept = rackInFocus(view, bands);
       if (kept) inFocus.add(view.rack.id);
       const opacity = kept ? 1 : FILTERED_OPACITY;
-      view.materials.concat(view.detailMaterials).forEach((material) => stage.setOpacity(material, opacity));
-      view.devices.forEach(function (box) {
-        [box.faces.front, box.faces.rear].forEach((material) => stage.setOpacity(material, opacity));
-      });
+      [...view.materials, ...view.detailMaterials, ...(view.devices?.materials ?? [])].forEach((material) =>
+        stage.setOpacity(material, opacity)
+      );
       view.mesh.castShadow = kept;
       const lit = hoveredRack === view;
-      view.outline.material.opacity = lit ? 1 : 0;
+      view.outline.visible = lit;
       view.name.visible = kept && (showNames || lit);
       view.name.userData.priority = lit;
     });
@@ -423,8 +559,8 @@ function build(stage, config) {
     // filter takes its cabling with it. Hidden rather than faded, because cabling to the same
     // place off the floor ends on the same corner of the room, and six faded tubes drawn on one
     // path stack back up to a solid one.
-    const hoveredRackId = hoveredRack && hoveredRack.rack ? hoveredRack.rack.id : null;
-    runViews.concat(exitViews).forEach(function (view) {
+    const hoveredRackId = hoveredRack?.rack ? hoveredRack.rack.id : null;
+    [...runViews, ...exitViews].forEach(function (view) {
       const kept = view.rackIds.every((id) => inFocus.has(id));
       view.meshes.concat(view.pickables).forEach((mesh) => (mesh.visible = kept));
       const lit = hovered === view || view.rackIds.includes(hoveredRackId);
@@ -437,45 +573,37 @@ function build(stage, config) {
     stage.requestRender();
   }
 
-  document.addEventListener('lens:filter', apply);
-  document.addEventListener('lens:finder', apply);
-  if (window.lensFloor) window.lensFloor.onSearch(apply);
+  document.addEventListener(EVENTS.FILTER, apply);
+  document.addEventListener(EVENTS.FINDER, apply);
+  plan.onSearch(apply);
   stage.onNames(apply);
 
-  const pickable = [...rackViews.map((v) => v.mesh), ...runViews.concat(exitViews).flatMap((v) => v.pickables)];
+  const pickable = [...rackViews.map((v) => v.mesh), ...[...runViews, ...exitViews].flatMap((v) => v.pickables)];
 
   stage.setPicking({
-    objects: () => (display === DISPLAY.DEVICES ? pickable.concat(deviceMeshes) : pickable),
+    objects: () =>
+      display === DISPLAY.DEVICES
+        ? pickable.concat(rackViews.flatMap((view) => (view.devices ? [view.devices.mesh] : [])))
+        : pickable,
     choose(hits) {
       const first = hits[0];
       if (!first) return null;
       const data = first.object.userData;
-      return data.device || data.rack || data.exit || data.run || null;
+      if (data.targetAt) return data.targetAt(first.faceIndex);
+      return data.rack || data.exit || data.run || null;
     },
     describe(target) {
-      if (target.box) {
-        const device = target.box.device;
-        return {
-          title: device.label,
-          lines: [`in ${target.rack.rack.name}`, ...device.facts],
-          action: 'Click to look inside its rack',
-        };
-      }
-      if (target.run) return { title: target.run.label };
-      if (target.exit) return { title: target.exit.title, action: target.exit.url ? 'Click to open' : null };
-      const rack = target.rack;
-      const lines = [];
-      if (rack.value) lines.push(rack.value);
-      rack.facts.forEach(([label, value]) => lines.push(`${label}: ${value}`));
-      if (rack.estimated) lines.push('Footprint estimated');
-      return { title: rack.name, lines, action: 'Click to look inside' };
+      if (target.box) return cardLines(DEVICE.card(DEVICE.fromScene(target.box.device, target.rack.rack.name)));
+      if (target.run) return cardLines(CABLE.card(CABLE.fromRun(target.run)));
+      if (target.exit) return cardLines(CABLE.card(CABLE.fromExit(target.exit)));
+      return cardLines(RACK.card(target.item));
     },
     hover: apply,
     // A rack leads inside it, as it does on the plan; an exit leads to what it reaches.
     click(target, event) {
-      if (target && target.box) follow(target.rack.rack.url, event);
-      else if (target && target.rack) follow(target.rack.url, event);
-      else if (target && target.exit) follow(target.exit.url, event);
+      if (target?.box) follow(target.rack.rack.url, event);
+      else if (target?.rack) follow(target.rack.url, event);
+      else if (target?.exit) follow(target.exit.url, event);
     },
   });
 
@@ -490,7 +618,7 @@ function build(stage, config) {
   let highX = room.width;
   let highZ = room.depth;
   let top = racks.reduce((high, rack) => Math.max(high, rack.height), 0);
-  runs.concat(exits).forEach(function (cabling) {
+  [...runs, ...exits].forEach(function (cabling) {
     cabling.points.forEach(function ([x, y, z]) {
       lowX = Math.min(lowX, x);
       highX = Math.max(highX, x);
@@ -509,11 +637,19 @@ function build(stage, config) {
   else markRacks();
 }
 
-if (element && configNode) {
-  const config = JSON.parse(configNode.textContent);
-  openStage(element, config, 'floor', (stage) => build(stage, config)).then(function (drawn) {
-    if (drawn || !window.lensFloor) return;
-    const message = element.querySelector('[data-lens-3d-message]');
-    window.lensFloor.unavailable(message.textContent);
-  });
+/**
+ * Draws the floor in 3D in `[data-lens-3d]`, or hands the floor to the plan when it cannot.
+ * @param {import('contracts/floor3d_config').Floor3DConfig} config
+ * @param {Omit<Floor3dParts, 'element'>} parts
+ */
+export function startFloor3d(config, parts) {
+  const element = document.querySelector('[data-lens-3d]');
+  if (!element) return;
+  const { state, exporter, plan } = parts;
+  openStage(element, config, 'floor', (stage) => build(stage, config, { ...parts, element }), { state, exporter }).then(
+    function (drawn) {
+      if (drawn) return;
+      plan.unavailable(requiredElement(element, '[data-lens-3d-message]').textContent);
+    }
+  );
 }

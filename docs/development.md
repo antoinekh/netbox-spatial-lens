@@ -94,13 +94,31 @@ The dev stack leaves [netbox-branching](https://github.com/netboxlabs/netbox-bra
 ## Tests
 
 ```bash
-make test        # the whole suite, inside the container
+make test        # the whole suite, inside the container, without the browser tests
+make test-browser  # the browser tests, in Chromium (make test-browser ARGS="-k floor" for some)
 make test-js     # the script tests, with Node's own test runner (Node 22 or later)
 make lint        # ruff check and format --diff, as CI does
 make format      # apply ruff fixes
+make js-lint     # Biome: lint the scripts and check their format, as CI does
+make js-types    # tsc: type-check the scripts from their JSDoc types, as CI does
+make js-format   # apply Biome's format and safe fixes
+make js-contracts        # write types/contracts/ from the contract schemas
+make js-contracts-check  # fail when types/contracts/ is out of date, as CI does
+make js-modules          # write modules.json, the plugin modules each script imports
+make js-modules-check    # fail when modules.json is out of date, as CI does
 ```
 
-A rule that lives only in a script, such as what `state.js` carries on a link, is tested in `tests/js/` against a stand-in page, without a browser and without an npm dependency.
+A rule that lives only in a script, such as what `state.js` carries on a link, is tested in `tests/js/` against a stand-in page, without a browser; `box.test.mjs` also reads the npm copy of Three.js (`npm ci`), to hold the layout of its `BoxGeometry` that the 3D drawings take sides from. `make test-js` loads `tests/js/import_map.mjs` first, which resolves `lens/<name>` as a page's import map does, so a module that imports another runs in Node as it is served.
+
+The scripts are served as they are written: there is no build step, and nobody needs Node to install or change the plugin. Node is only a tool for the checks. `npm ci` installs Biome, TypeScript, the Three.js and MapLibre types and the schema tools at the versions `package-lock.json` pins; `@types/three` and `maplibre-gl` follow the versions the `three_base` and `map_js` defaults load, so change them together.
+
+The JSON the pages and the API hand the scripts is a contract written once, as JSON Schemas in `contracts/`: the six page configs (`lens-floor3d-config`, `lens-rack3d-config`, `lens-map-config`, `lens-editor-config`, `lens-rack-config`, `lens-layer-upload-config`), the answer of `floors/<id>/devices/` and the trace. `tests/test_contracts.py` checks what Python sends against them, for a superuser and for a reader who may see only part of the estate; `make js-contracts` turns them into `types/contracts/`, which the scripts read their configs with, so `make js-types` fails when a script reads a field Python does not send. Change a config in three places: the Python that builds it, its schema, then `make js-contracts`.
+
+TypeScript checks the plain JavaScript through `jsconfig.json`, whose `paths` mirror the page's import map and which refuses a parameter or a variable whose type it cannot tell (`noImplicitAny`) a caught value read as an `Error` without a check (`useUnknownInCatchVariables`), and a value that may be null or undefined used without a check (`strictNullChecks`). An element or a data attribute the template always writes is read with `requiredElement` or `requiredData` and `requiredNumber` (`core.js`), which name what is missing, rather than cast; `types/globals.d.ts` declares MapLibre, which loads as a classic script, and the details of the `lens:filter` and `lens:finder` events. A page preloads the modules its entry imports from `modules.json`, which `make js-modules` writes with V8's own parser (`dev/module_graph.mjs`): run it after you change what a script imports. `tests/test_import_map.py` checks that every page maps every module at a versioned URL and preloads exactly the modules its entry imports.
+
+A script that throws leaves a page that renders on the server and stays blank in the browser, so the tests tagged `browser` open the pages in Chromium: `BrowserTestCase` in `tests/base.py` runs Django's live server, logs a page in, keeps every console error, waits for a JavaScript condition (`wait_for`) and counts the WebGL shader programs, the texels sent to the GPU and the draw calls of the last frame (`webgl_counts`). `make test-browser` starts the dev stack's `browser` service, a Playwright server that shares the netbox container's network so each reaches the other at `localhost`, installs the Playwright client in the container (and `libatomic1`, which its Node driver needs and the NetBox image leaves out), then runs those tests; the Playwright version is `PLAYWRIGHT` in the Makefile, which the `browser` service in `dev/docker-compose.yml` and the CI step read (`make playwright-version`). A page loads Three.js and MapLibre from their CDN, and the tests serve those URLs from `node_modules` instead (`serve_local_copies`), so an outage there cannot fail a run: run `npm ci` first. `tests/test_pins.py` holds the npm copies to the releases the settings load by default. CI runs them in one more job of the test matrix, which installs the npm copies and Chromium on the runner. That job runs beside the others, so a pull request waits no longer for it: on 2026-12-05 it took 357 s against 413 s for the slowest suite job, 20 s of which installs Playwright and Chromium.
+
+What they cover: every page with a drawing opens with no console error, including with 3D turned off (`test_browser_pages.py`); what a link, a colouring switch, a reload, the way back and a new tab keep of the view (`test_browser_state.py`); the layout editor from placing a rack to what Save writes (`test_browser_editor.py`); and the 3D budgets (`test_browser_budgets.py`). The budgets count, on `budget_floor` (20 racks of 20 devices), the shader programs made, the texels of the textures sent to the GPU and the draw calls of a frame, for the Cabinets and Devices views: counts are the same on CI's software renderer as on a real GPU, where a time would not be. A change that needs more raises the budget in the same pull request and says why.
 
 The suite reuses its database between runs. A test that changes a migration needs it dropped: `make demo-data`.
 
@@ -117,7 +135,7 @@ Three GitHub Actions workflows live in `.github/workflows/`:
 | Workflow | Runs on | Does |
 |---|---|---|
 | `lint.yaml` | every pull request and push to `master` | `make lint`: `ruff check` and `ruff format --diff` |
-| `tests.yaml` | every pull request and push to `master` | the suite on NetBox 4.7.0 with Python 3.12, 3.13 and 3.14, and once more on 3.12 with netbox-branching, against PostgreSQL 17 and Redis 7; also fails on a missing migration; and `make test-js` on Node 24 |
+| `tests.yaml` | every pull request and push to `master` | the suite on NetBox 4.7.0 with Python 3.12, 3.13 and 3.14, once more on 3.12 with netbox-branching, and the browser tests in Chromium on 3.12, against PostgreSQL 17 and Redis 7; also fails on a missing migration; and, on Node 24, `make js-lint`, `make js-contracts-check`, `make js-modules-check`, `make js-types` and `make test-js` |
 | `release.yaml` | a published GitHub release, or by hand | builds the wheel and sdist, runs `twine check`, and publishes to PyPI; a manual run only builds and checks |
 
 The tests job configures NetBox with `testing/configuration.py`. `LENS_BRANCHING=true` adds netbox-branching to it.

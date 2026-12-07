@@ -6,8 +6,6 @@ and rotate, and saves through the REST API rather than through a private endpoin
 so there is one way to write a placement and one set of permissions guarding it.
 """
 
-from dataclasses import dataclass
-
 from circuits.models import Circuit, ProviderNetwork
 from dcim.models import Device, Rack, Site
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -49,7 +47,7 @@ from netbox_spatial_lens.palette import (
 from netbox_spatial_lens.ports import rack_allocation
 from netbox_spatial_lens.scene import build_scene
 from netbox_spatial_lens.tags import tags_in_use
-from netbox_spatial_lens.templatetags.lens import lens_static
+from netbox_spatial_lens.templatetags.lens import three_base
 from netbox_spatial_lens.tracing import trace_from
 from netbox_spatial_lens.world import build_world
 
@@ -79,36 +77,13 @@ __all__ = (
 )
 
 
-@dataclass
-class ThreeStage:
+def three_stage_config() -> dict:
     """
-    What a page drawing on a 3D stage (`stage3d.js`) needs from the server.
-
-    `imports` is the page's import map: Three.js from the `three_base` setting, and the stage
-    module itself under a name, so the drawing imports it by that name and still gets the URL
-    that changes whenever the file does. `config` is merged into the drawing's own config, and
-    tells the stage whether it may load Three.js at all.
+    What a page drawing on a 3D stage (`stage3d.js`) tells it about Three.js: whether it may load
+    it at all, and from where. Merged into the drawing's own config.
     """
-
-    imports: dict[str, str]
-    config: dict
-
-
-def three_stage() -> ThreeStage:
-    # A copy of the `three` npm package, laid out as published. `three/addons/` is how Three.js's
-    # own examples import their controls, so the files under it load unchanged from any copy.
-    base = get_plugin_config('netbox_spatial_lens', 'three_base') or ''
-    if base and not base.endswith('/'):
-        base = f'{base}/'
-    # The stage module is always mapped, even with Three.js turned off, so the page can still
-    # load it and say on the stage why nothing is drawn.
-    imports = {
-        'lens/stage3d': lens_static('netbox_spatial_lens/stage3d.js'),
-        'lens/cabinet3d': lens_static('netbox_spatial_lens/cabinet3d.js'),
-    }
-    if base:
-        imports.update({'three': f'{base}build/three.module.js', 'three/addons/': f'{base}examples/jsm/'})
-    return ThreeStage(imports=imports, config={'enabled': bool(base), 'threeBase': base})
+    base = three_base()
+    return {'enabled': bool(base), 'threeBase': base}
 
 
 class FloorListView(generic.ObjectListView):
@@ -161,11 +136,9 @@ class FloorView(generic.ObjectView):
         for p in placed:
             if p.rack.pk in cabled:
                 p.rack_facts.append(('Cabling', cabled[p.rack.pk]))
-        stage = three_stage()
         return {
-            'three_imports': stage.imports,
             'floor3d_config': {
-                **stage.config,
+                **three_stage_config(),
                 'scene': build_floor_scene(instance, placed, runs, exits).as_json(),
                 # The devices in each rack, fetched only when the reader switches to them.
                 'devicesUrl': reverse('plugins-api:netbox_spatial_lens-api:floor-devices', args=[instance.pk]),
@@ -386,8 +359,6 @@ class RackLensView(generic.ObjectView):
             if run.peer_device is not None and run.peer_device.pk != run.local_device.pk:
                 runs_by_device.setdefault(run.peer_device.pk, []).append(run)
 
-        stage = three_stage()
-
         return {
             'elevation': elevation,
             'device_tags': tags_in_use(m.device for m in devices),
@@ -404,9 +375,8 @@ class RackLensView(generic.ObjectView):
             'cable_legend': kind_legend(elevation.runs),
             'internal_runs': [r for r in elevation.runs if r.internal],
             'external_runs': [r for r in elevation.runs if not r.internal],
-            'three_imports': stage.imports,
             'rack3d_config': {
-                **stage.config,
+                **three_stage_config(),
                 'scene': build_scene(elevation).as_json(),
                 # The drawing lights and tints its own meshes, so it needs the colours a
                 # stylesheet would otherwise have painted: the selection in both themes, and

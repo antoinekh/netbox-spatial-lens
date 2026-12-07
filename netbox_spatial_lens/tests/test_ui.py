@@ -5,14 +5,14 @@ The floor's rack table and zoom, the list filters, and the pages carrying less t
 import re
 from pathlib import Path
 
-from dcim.models import Location
+from dcim.models import Location, Site
 from django.urls import reverse
 
 import netbox_spatial_lens
 from netbox_spatial_lens.colouring import Level, registry
 from netbox_spatial_lens.filtersets import FloorFilterSet, RackPlacementFilterSet
 from netbox_spatial_lens.layout import build_layout, rack_rows
-from netbox_spatial_lens.models import Floor, RackPlacement
+from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement
 from netbox_spatial_lens.tables import FloorTable
 from netbox_spatial_lens.tests.base import make_device, make_floor, make_rack, place
 from netbox_spatial_lens.tests.test_views import ViewTestCase
@@ -48,9 +48,12 @@ class FloorPageTest(ViewTestCase):
         response = self._get('?colour=space')
         self.assertContains(response, 'data-lens-rack-table')
         self.assertContains(response, 'data-sort="number"')
-        # The same band and name the plan carries, so the legend and the find box reach the rows.
+        # The same kind, band and name the plan carries, so the legend and the find box reach the rows.
         for row in response.context['rack_rows']:
-            self.assertContains(response, f'<tr data-lens-filterable="racks rack-tags" data-band="{row.placed.band}"')
+            row_start = (
+                f'<tr data-lens-kind="rack" data-lens-filterable="racks rack-tags" data-band="{row.placed.band}"'
+            )
+            self.assertContains(response, row_start)
 
     def test_a_rack_is_one_tab_stop(self):
         # The link around a rack takes focus; the rack inside it used to take a second one.
@@ -60,8 +63,6 @@ class FloorPageTest(ViewTestCase):
     def test_the_gestures_are_behind_a_help_icon(self):
         response = self._get()
         self.assertContains(response, 'lens-help')
-        self.assertNotContains(response, 'lens-hint')
-        self.assertNotContains(response, 'colouring the racks')
 
     def test_the_site_thumbnails_do_not_zoom(self):
         response = self.client.get(reverse('dcim:site_lens', args=[self.site.pk]))
@@ -152,11 +153,6 @@ class WorldRendererTest(ViewTestCase):
         self.site.latitude, self.site.longitude = 51.5, -0.12
         self.site.save()
 
-    def test_there_is_no_fallback_projection(self):
-        response = self.client.get(reverse('plugins:netbox_spatial_lens:world'))
-        self.assertNotContains(response, 'lens-world-node')
-        self.assertNotContains(response, 'data-lens-fallback')
-
     def test_the_map_has_a_message_until_it_is_drawn(self):
         response = self.client.get(reverse('plugins:netbox_spatial_lens:world'))
         self.assertContains(response, 'data-lens-map-message')
@@ -206,9 +202,6 @@ class TagFilterTest(ViewTestCase):
         response = self.client.get(self.floor.get_absolute_url())
         self.assertContains(response, 'data-lens-finder="rack-tags"')
         self.assertContains(response, 'data-lens-pick="edge"')
-        # The control is inert without its script, which the floor page did not load before it
-        # had a finder of its own.
-        self.assertContains(response, 'netbox_spatial_lens/finder.js')
         self.assertContains(response, 'data-tags="core edge "')
         self.assertContains(response, 'data-asset-tag="AT-0001"')
 
@@ -265,3 +258,54 @@ class ColouringSwitchKeepsStateTest(ViewTestCase):
         self.assertNotIn('data-lens-drop-bands', others[0])
         for link in links:
             self.assertIn('data-lens-keep-state', link)
+
+    def test_a_world_colouring_drops_only_the_bands_of_the_legend_it_recolours(self):
+        from circuits.models import Circuit, CircuitTermination, CircuitType, Provider
+
+        self.site.latitude, self.site.longitude = 51.5, -0.1
+        self.site.save()
+        other = Site.objects.create(name='Far', slug='far', latitude=48.9, longitude=2.3)
+        circuit = Circuit.objects.create(
+            cid='CID-1',
+            provider=Provider.objects.create(name='Level 3', slug='level-3'),
+            type=CircuitType.objects.create(name='Transit', slug='transit'),
+            status='active',
+        )
+        CircuitTermination.objects.create(circuit=circuit, term_side='A', termination=self.site)
+        CircuitTermination.objects.create(circuit=circuit, term_side='Z', termination=other)
+        html = self.client.get(reverse('plugins:netbox_spatial_lens:world')).content.decode()
+        for legend in ('sites', 'circuits'):
+            with self.subTest(legend=legend):
+                group = re.search(rf'aria-labelledby="lens-colour-{legend}">(.*?)</div>', html, re.S)
+                links = re.findall(r'<a [^>]*>', group.group(1))
+                self.assertTrue(links)
+                for link in links:
+                    self.assertIn('data-lens-keep-state', link)
+                    self.assertIn(f'data-lens-drop-bands="{legend}"', link)
+
+
+class FieldNameTest(ViewTestCase):
+    """
+    A field with neither an id nor a name cannot be autofilled, and Chrome reports it in the console.
+    """
+
+    FIELD = re.compile(r'<(?:input|select|textarea)\b[^>]*>')
+
+    def test_every_field_of_a_drawing_has_an_id_or_a_name(self):
+        floor = make_floor(self.site)
+        rack = make_rack(self.site)
+        place(floor, rack)
+        FloorLayer.objects.create(
+            floor=floor, name='Plan', external_url='https://example.invalid/plan.png', width=1000, height=800
+        )
+        pages = (
+            floor.get_absolute_url(),
+            reverse('plugins:netbox_spatial_lens:floor_layout', args=[floor.pk]),
+            reverse('dcim:rack_lens', args=[rack.pk]),
+            reverse('plugins:netbox_spatial_lens:world'),
+        )
+        fields = [(url, field) for url in pages for field in self.FIELD.findall(self.client.get(url).content.decode())]
+        self.assertTrue(any('data-lens-finder-search' in field for _, field in fields))
+        self.assertTrue(any('data-lens-layer-opacity' in field for _, field in fields))
+        unnamed = [(url, field) for url, field in fields if not re.search(r'\s(?:id|name)="', field)]
+        self.assertEqual(unnamed, [])

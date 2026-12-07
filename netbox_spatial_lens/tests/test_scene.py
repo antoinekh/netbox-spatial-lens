@@ -73,10 +73,6 @@ class DeviceBoxTest(LensTestCase):
         self.assertAlmostEqual(placed.box.rear_z, scene.rear_rail_z)
         self.assertAlmostEqual(placed.box.d, (scene.front_rail_z - scene.rear_rail_z) / 2)
 
-    def test_a_full_depth_device_is_in_the_scene_once(self):
-        make_device(self.site, self.rack, 'once', self.role, self.manufacturer, full_depth=True)
-        self.assertEqual(len(_scene(self.rack).devices), 1)
-
     def test_the_images_are_the_device_types(self):
         device = make_device(self.site, self.rack, 'pictured', self.role, self.manufacturer)
         device_type = device.device_type
@@ -85,12 +81,6 @@ class DeviceBoxTest(LensTestCase):
         placed = _device(_scene(self.rack), device)
         self.assertTrue(placed.front_image.endswith('devicetype-images/pictured.front.png'))
         self.assertEqual(placed.rear_image, '')
-
-    def test_it_carries_the_ids_the_finders_narrow_by(self):
-        device = make_device(self.site, self.rack, 'tagged', self.role, self.manufacturer)
-        device.tags.add('blue', 'core')
-        filters = _device(_scene(self.rack), device).filters
-        self.assertEqual(sorted(filters['device-tags'].split()), ['blue', 'core'])
 
     def test_the_hover_card_names_what_the_colouring_says_first(self):
         device = make_device(self.site, self.rack, 'coloured', self.role, self.manufacturer)

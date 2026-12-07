@@ -8,12 +8,27 @@
 - **Extending:** the support example reads today's date in NetBox's time zone (`timezone.localdate()`).
 - **CI:** lints with ruff 0.17.6 through `make lint`, which also checks `dev/`, `testing/` and `.github/scripts/`.
 - **CI:** ruff checks more rules: Django, timezone-aware datetimes and logging.
-- **CI:** the script tests run with Node's own test runner, through `make test-js`, and check that every script parses.
+- **CI:** the script tests run with Node's own test runner, through `make test-js`, and check that every module imports without a page.
+- **CI:** the scripts are linted and format-checked with Biome and type-checked from their JSDoc types with TypeScript, which refuses a value with no type and a value that may be null used without a check, through `make js-lint` and `make js-types`.
+- **CI:** the JSON the pages and the API hand the scripts is checked against JSON Schemas, in the Python tests and, through types generated from the same schemas, in the scripts.
+- **CI:** every page with a drawing is opened in Chromium, which fails on a console error; `make test-browser` runs these tests against the dev stack.
+- **CI:** browser tests also hold what a link, a colouring switch, a reload and the way back keep of the view, the layout editor down to what Save writes, and the shader programs, texture sizes and draw calls of a 3D floor of 400 devices.
+- **Internal:** the scripts are ES modules around one shared core, with one entry per page, whose imports the page preloads, and no globals.
+- **Internal:** every object a drawing shows is a kind in one place (`kinds.js`), which gives its hover card, what the find box matches and what it joins.
+
+### Performance
+
+- **Floor 3D:** the Devices view of 80 racks and 2,237 devices is ready in 0.8 s instead of 7.3 s, with 1,247 draw calls a frame instead of 7,293; the Cabinets view draws 422 instead of 1,222. The devices show at once, and their images as they arrive.
 
 ### Fixed
 
 - **Rack view and floor:** another colouring picked from the toolbar keeps the Colour face, the 2D view, the names, the find box, the ticked rows and the picked cable bands, in a new tab too. ([#10](https://github.com/antoinekh/netbox-spatial-lens/pull/10) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Floor and rack view:** another colouring, a reload or a copied link keeps the 3D camera and the zoom of the 2D plan. ([#14](https://github.com/antoinekh/netbox-spatial-lens/pull/14) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **World map:** another site or circuit colouring keeps the ticked rows and the bands of the other legend.
+- **Rack view:** Names shows the device names in Colour mode too.
+- **Layout editor:** the "Not yet placed" panel no longer says that every rack is placed while it lists a removed rack.
+- **Find boxes and editor fields:** each field has a name, so Chrome no longer reports a form field with no id or name.
+- **Rack view:** a search for "None" in the cabling list no longer finds every cable that stays inside the rack.
 - **Layout editor:** the position and the status stand on a line of their own under the toolbar, so the plan no longer moves under the pointer when they appear. ([#18](https://github.com/antoinekh/netbox-spatial-lens/pull/18) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Floor and layout editor:** the zoom buttons stand in a strip of their own beside the 2D plan, so they no longer cover a rack or a wall in its bottom-right corner. ([#17](https://github.com/antoinekh/netbox-spatial-lens/pull/17) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **3D views:** the camera stops where the pointer lets go, and a turn of the camera no longer draws the shadow again: about 480 draws less per frame on a floor of 80 racks. ([#16](https://github.com/antoinekh/netbox-spatial-lens/pull/16) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))

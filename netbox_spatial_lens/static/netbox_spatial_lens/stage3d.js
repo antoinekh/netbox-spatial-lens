@@ -17,6 +17,57 @@
  * again only when the drawing changes, since a turn of the camera leaves it where it was.
  */
 
+import { hasWebGL, prefersReducedMotion, requiredElement } from 'lens/core';
+
+/**
+ * A hover card as a stage shows it: a title, plain lines, and what a click does.
+ * @typedef {{ title: string, lines?: string[], action?: string | null }} StageCard
+ */
+
+/**
+ * What the pointer can reach on a stage, as the drawing tells it. A target is whatever the
+ * drawing picks, so its type is the drawing's own.
+ * @typedef {object} Picking
+ * @property {() => import('three').Object3D[]} objects The meshes to test.
+ * @property {(hits: import('three').Intersection[]) => any} choose The target the sorted hits name, or null.
+ * @property {(target: any) => StageCard | null} describe
+ * @property {(target: any) => void} hover
+ * @property {(target: any, event: MouseEvent) => void} click
+ * @property {(target: any, event: MouseEvent) => void} [open] What a double click does, if anything.
+ */
+
+// What a stage reaches before its drawing says what can be picked: nothing.
+const NO_PICKING = Object.freeze(
+  /** @type {Picking} */ ({ objects: () => [], choose: () => null, describe: () => null, hover() {}, click() {} })
+);
+
+/**
+ * What a drawing is handed to draw on: Three.js, the scene and its camera, and what every drawing
+ * shares, from textures and labels to the pointer and the camera presets.
+ * @typedef {object} Stage
+ * @property {typeof import('three')} THREE
+ * @property {typeof import('three/addons/utils/BufferGeometryUtils.js').mergeGeometries} mergeGeometries
+ * @property {import('three').Scene} scene
+ * @property {import('three').PerspectiveCamera} camera
+ * @property {import('three/addons/controls/OrbitControls.js').OrbitControls} controls
+ * @property {() => void} requestRender
+ * @property {<T extends import('three').Texture>(texture: T) => T} finishTexture
+ * @property {(url: string) => Promise<import('three').Texture | null>} imageTexture
+ * @property {(hex: string, amount: number) => string} shade
+ * @property {(material: import('three').Material, opacity: number) => void} setOpacity
+ * @property {(text: string, className: string, options?: { spaced?: boolean }) => import('three/addons/renderers/CSS2DRenderer.js').CSS2DObject} label
+ * @property {(points: number[][], radius: number) => import('three').CurvePath<import('three').Vector3>} roundedPath
+ * @property {(min: number[], max: number[], options?: { sun?: number[] }) => void} setBounds
+ * @property {(name: string, options?: { animate?: boolean }) => void} lookFrom
+ * @property {(hook: () => void) => void} beforeLabels Called after each frame is drawn and before its labels are.
+ * @property {(handler: () => void) => void} onThemeChange
+ * @property {() => boolean} showNames
+ * @property {(handler: (shown: boolean) => void) => void} onNames
+ * @property {() => any} hovered The target under the pointer, or null.
+ * @property {(options: Picking) => void} setPicking
+ * @property {(viewDirections: Record<string, number[]>, view: string, options?: { names?: boolean }) => void} start
+ */
+
 // The key of the URL hash the camera is kept under.
 const CAMERA_KEY = 'camera';
 // How long a camera move takes, in milliseconds.
@@ -24,6 +75,11 @@ const CAMERA_MOVE = 650;
 
 /* The camera a URL asks for: one of `presets` by its name, or where the camera stands and what it
    looks at as six numbers. Anything else is ignored, and the drawing opens on its own first view. */
+/**
+ * @param {string | undefined} kept
+ * @param {Record<string, unknown>} presets
+ * @returns {{ view: string } | { at: number[] } | null}
+ */
 export function cameraFromUrl(kept, presets) {
   if (!kept) return null;
   if (Object.hasOwn(presets, kept)) return { view: kept };
@@ -35,6 +91,31 @@ const CLICK_TOLERANCE = 5;
 // The layer the pointer is tested against. Only pickable meshes are on it, and the camera does
 // not draw it, so a drawing can add fat invisible meshes to make thin things easy to hit.
 export const PICK_LAYER = 1;
+
+// The sides of a Three.js BoxGeometry in the order it lays out its vertices, four a side, and its index, six a
+// side; `tests/js/box.test.mjs` holds the release the plugin loads to it.
+export const BOX_SIDE = Object.freeze({ PLUS_X: 0, MINUS_X: 1, PLUS_Y: 2, MINUS_Y: 3, PLUS_Z: 4, MINUS_Z: 5 });
+/** @typedef {typeof BOX_SIDE[keyof typeof BOX_SIDE]} BoxSide */
+const BOX_VERTICES_A_SIDE = 4;
+const BOX_INDICES_A_SIDE = 6;
+
+/**
+ * The index of the box `sides`, in the order given.
+ * @param {ArrayLike<number>} index A BoxGeometry's own index.
+ * @param {BoxSide[]} sides
+ * @returns {number[]}
+ */
+export function boxIndices(index, sides) {
+  return sides.flatMap((side) => Array.from(index).slice(side * BOX_INDICES_A_SIDE, (side + 1) * BOX_INDICES_A_SIDE));
+}
+
+/**
+ * @param {number} vertex A vertex of a BoxGeometry.
+ * @returns {BoxSide}
+ */
+export function boxSideOf(vertex) {
+  return /** @type {BoxSide} */ (Math.floor(vertex / BOX_VERTICES_A_SIDE));
+}
 
 /* The finish of a cabinet, shared by every drawing of one so a rack looks the same in the room as
  * it does when you look inside it. A mid graphite, and only half metallic: the environment the
@@ -49,37 +130,14 @@ export const CABINET_FINISH = {
   door: { color: 0x4b535e, metalness: 0.2, roughness: 0.5 },
 };
 
-/* Go to a URL the way a link would: in a new tab for a middle click or with Ctrl or Cmd held,
-   since a drawing on a canvas has no link for the browser to do that itself. */
-export function follow(url, event) {
-  if (!url) return;
-  if (event && (event.button === 1 || event.ctrlKey || event.metaKey)) window.open(url, '_blank', 'noopener');
-  else window.location.href = url;
-}
-
 /* A failure the reader can act on, shown on the stage as it is worded. */
 export class ReaderError extends Error {}
 
-function hasWebGL() {
-  try {
-    const canvas = document.createElement('canvas');
-    return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
-  } catch (error) {
-    return false;
-  }
-}
-
-export function isDark() {
-  return document.documentElement.getAttribute('data-bs-theme') === 'dark';
-}
-
-export function prefersReducedMotion() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
 /* Whether white or near-black text reads better on a colour, by its relative luminance. */
+/** @param {string} hex */
 export function textOn(hex) {
   const value = parseInt(hex.replace('#', ''), 16);
+  /** @param {number} shift */
   const channel = (shift) => {
     const c = ((value >> shift) & 255) / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -88,6 +146,10 @@ export function textOn(hex) {
   return luminance > 0.36 ? '#111827' : '#ffffff';
 }
 
+/**
+ * @param {{ enabled: boolean, threeBase: string }} config
+ * @param {string} noun
+ */
 async function loadThree(config, noun) {
   if (!config.enabled) {
     throw new ReaderError(`The ${noun} drawing is turned off: the three_base setting is empty.`);
@@ -114,18 +176,26 @@ async function loadThree(config, noun) {
   }
 }
 
-/*
+/**
  * Load Three.js, build a drawing on the stage, and uncover it.
  *
  * `build(stage)` draws on the stage it is given and ends by calling `stage.start(view)`.
  * Resolves to true when the drawing is up, and to false when it could not be drawn, with the
- * reason left on the stage.
+ * reason left on the stage. The stage keeps its camera and its names in `state`, and registers
+ * with `exporter`.
+ *
+ * @param {Element} element
+ * @param {{ enabled: boolean, threeBase: string }} config
+ * @param {string} noun
+ * @param {(stage: Stage) => void} build
+ * @param {{ state: import('lens/state').ViewState, exporter: import('lens/export').Exporter }} page
+ * @returns {Promise<boolean>}
  */
-export async function openStage(element, config, noun, build) {
-  const message = element.querySelector('[data-lens-3d-message]');
+export async function openStage(element, config, noun, build, page) {
+  const message = requiredElement(element, '[data-lens-3d-message]');
   try {
     const lib = await loadThree(config, noun);
-    build(createStage(element, lib));
+    build(createStage(element, lib, page));
     message.hidden = true;
     return true;
   } catch (error) {
@@ -140,12 +210,18 @@ export async function openStage(element, config, noun, build) {
   }
 }
 
-function createStage(element, lib) {
+/**
+ * @param {Element} element
+ * @param {Awaited<ReturnType<typeof loadThree>>} lib
+ * @param {{ state: import('lens/state').ViewState, exporter: import('lens/export').Exporter }} page
+ * @returns {Stage}
+ */
+function createStage(element, lib, { state, exporter }) {
   const { THREE, OrbitControls, CSS2DRenderer, CSS2DObject, RoomEnvironment, mergeGeometries } = lib;
 
-  const host = element.querySelector('[data-lens-3d-canvas]');
-  const tip = element.querySelector('[data-lens-3d-tip]');
-  const controlsBar = element.querySelector('[data-lens-3d-controls]');
+  const host = requiredElement(element, '[data-lens-3d-canvas]');
+  const tip = requiredElement(element, '[data-lens-3d-tip]');
+  const controlsBar = requiredElement(element, '[data-lens-3d-controls]');
 
   /* ----------------------------------------------------------------------
    * Renderer, light, camera
@@ -211,16 +287,20 @@ function createStage(element, lib) {
    * ------------------------------------------------------------------- */
 
   let frame = 0;
+  /** @typedef {{ start: number, fromPosition: import('three').Vector3, fromTarget: import('three').Vector3, to: { position: import('three').Vector3, target: import('three').Vector3 } }} Tween */
+  /** @type {Tween | null} */
   let tween = null;
+  /** @type {(() => void)[]} */
   const beforeLabels = [];
 
   function requestRender() {
     if (!frame) frame = requestAnimationFrame(render);
   }
 
+  /** @param {number} now */
   function render(now) {
     frame = 0;
-    if (tween) stepTween(now);
+    if (tween) stepTween(tween, now);
     const moving = controls.update();
     renderer.render(scene, camera);
     beforeLabels.forEach((hook) => hook());
@@ -246,8 +326,14 @@ function createStage(element, lib) {
 
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const loader = new THREE.TextureLoader();
+  /** @type {Map<string, Promise<import('three').Texture | null>>} */
   const imageTextures = new Map();
 
+  /**
+   * @template {import('three').Texture} T
+   * @param {T} texture
+   * @returns {T}
+   */
   function finishTexture(texture) {
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = anisotropy;
@@ -256,6 +342,10 @@ function createStage(element, lib) {
 
   /* One texture per image URL, shared by everything that shows it. Resolves to null when the
      image cannot be loaded, so the caller can fall back to a colour. */
+  /**
+   * @param {string} url
+   * @returns {Promise<import('three').Texture | null>}
+   */
   function imageTexture(url) {
     if (!imageTextures.has(url)) {
       imageTextures.set(
@@ -273,15 +363,23 @@ function createStage(element, lib) {
         })
       );
     }
-    return imageTextures.get(url);
+    return /** @type {Promise<import('three').Texture | null>} */ (imageTextures.get(url));
   }
 
+  /**
+   * @param {string} hex
+   * @param {number} amount
+   */
   function shade(hex, amount) {
     const colour = new THREE.Color(hex);
     colour.offsetHSL(0, 0, amount);
     return `#${colour.getHexString()}`;
   }
 
+  /**
+   * @param {import('three').Material} material
+   * @param {number} opacity
+   */
   function setOpacity(material, opacity) {
     const transparent = opacity < 1;
     // Blending is part of the compiled material, so a change of `transparent` has to recompile
@@ -293,6 +391,7 @@ function createStage(element, lib) {
   }
 
   // The labels that give way to one another, so two names never sit on top of each other.
+  /** @type {import('three/addons/renderers/CSS2DRenderer.js').CSS2DObject[]} */
   const spaced = [];
   // Pixels kept clear between two labels.
   const LABEL_GAP = 3;
@@ -301,6 +400,11 @@ function createStage(element, lib) {
      room of eighty cabinets seen from a corner projects their names onto each other, and a pile
      of half-covered names reads as none. `userData.priority` keeps a label whatever is nearer,
      which is how the name of the thing under the pointer stays on show. */
+  /**
+   * @param {string} text
+   * @param {string} className
+   * @param {{ spaced?: boolean }} [options]
+   */
   function label(text, className, { spaced: givesWay = false } = {}) {
     const node = document.createElement('div');
     node.className = className;
@@ -316,6 +420,7 @@ function createStage(element, lib) {
     if (!spaced.length) return;
     const width = host.clientWidth;
     const height = host.clientHeight;
+    /** @type {{ node: HTMLElement, priority: number, depth: number, left: number, top: number, right: number, bottom: number }[]} */
     const boxes = [];
     spaced.forEach(function (object) {
       const node = object.element;
@@ -341,6 +446,7 @@ function createStage(element, lib) {
     });
     // Nearest first, so the label that gives way is the one further from the reader.
     boxes.sort((a, b) => b.priority - a.priority || a.depth - b.depth);
+    /** @type {typeof boxes} */
     const kept = [];
     boxes.forEach(function (box) {
       const covered = kept.some(
@@ -354,8 +460,13 @@ function createStage(element, lib) {
 
   /* A polyline with its corners rounded. Each corner is cut back along both of its segments,
      never by more than half of either, and bridged with a quadratic curve. */
+  /**
+   * @param {number[][]} points
+   * @param {number} radius
+   */
   function roundedPath(points, radius) {
     const vectors = points.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
+    /** @type {import('three').CurvePath<import('three').Vector3>} */
     const path = new THREE.CurvePath();
     let from = vectors[0];
     for (let i = 1; i < vectors.length - 1; i += 1) {
@@ -373,6 +484,7 @@ function createStage(element, lib) {
     return path;
   }
 
+  /** @type {(() => void)[]} */
   const themeHandlers = [];
   new MutationObserver(function () {
     themeHandlers.forEach((handler) => handler());
@@ -383,14 +495,21 @@ function createStage(element, lib) {
    * What is drawn, and the camera framing it
    * ------------------------------------------------------------------- */
 
+  /** @type {import('three').Vector3[]} */
   const corners = [];
   const boundsCentre = new THREE.Vector3();
+  /** @type {Record<string, import('three').Vector3>} */
   let views = {};
 
   /* The box everything drawn fits in, in scene units. Places the light, the shadow and the
      ground around it, and is what every view frames. `sun` is the direction the light comes
      from: a tall cabinet reads best lit from the side, a room from nearly overhead, where its
      shadows stay inside it. */
+  /**
+   * @param {number[]} min
+   * @param {number[]} max
+   * @param {{ sun?: number[] }} [options]
+   */
   function setBounds(min, max, { sun = [0.9, 1.4, 1.1] } = {}) {
     corners.length = 0;
     [min[0], max[0]].forEach(function (x) {
@@ -404,7 +523,14 @@ function createStage(element, lib) {
     key.position.set(boundsCentre.x + size * sun[0], max[1] + size * sun[1], boundsCentre.z + size * sun[2]);
     key.target.position.set(boundsCentre.x, 0, boundsCentre.z);
     const reach = size * 1.2;
-    Object.assign(key.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 10, far: size * 6 });
+    Object.assign(key.shadow.camera, {
+      left: -reach,
+      right: reach,
+      top: reach,
+      bottom: -reach,
+      near: 10,
+      far: size * 6,
+    });
     key.shadow.camera.updateProjectionMatrix();
 
     ground.scale.set(size * 12, size * 12, 1);
@@ -428,6 +554,7 @@ function createStage(element, lib) {
    * direction, which left a front view of a tall narrow cabinet with most of the stage empty.
    * Each corner needs the camera far enough back that it falls inside both halves of the view,
    * counting how much nearer to the camera the corner already is. */
+  /** @param {import('three').Vector3} direction */
   function framing(direction) {
     const forward = direction.clone().normalize();
     const worldUp = Math.abs(forward.y) > 0.999 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
@@ -439,7 +566,11 @@ function createStage(element, lib) {
     corners.forEach(function (corner) {
       const offset = corner.clone().sub(boundsCentre);
       const towards = offset.dot(forward);
-      distance = Math.max(distance, Math.abs(offset.dot(right)) / tanH + towards, Math.abs(offset.dot(up)) / tanV + towards);
+      distance = Math.max(
+        distance,
+        Math.abs(offset.dot(right)) / tanH + towards,
+        Math.abs(offset.dot(up)) / tanV + towards
+      );
     });
     return {
       position: boundsCentre.clone().add(forward.multiplyScalar(distance * 1.08)),
@@ -447,19 +578,25 @@ function createStage(element, lib) {
     };
   }
 
+  /** @param {number} t */
   function easeInOut(t) {
     return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
   }
 
-  function stepTween(now) {
-    const t = Math.min(1, (now - tween.start) / CAMERA_MOVE);
+  /**
+   * @param {Tween} move
+   * @param {number} now
+   */
+  function stepTween(move, now) {
+    const t = Math.min(1, (now - move.start) / CAMERA_MOVE);
     const k = easeInOut(t);
-    camera.position.lerpVectors(tween.fromPosition, tween.to.position, k);
-    controls.target.lerpVectors(tween.fromTarget, tween.to.target, k);
+    camera.position.lerpVectors(move.fromPosition, move.to.position, k);
+    controls.target.lerpVectors(move.fromTarget, move.to.target, k);
     if (t >= 1) tween = null;
   }
 
   // The preset the camera stands on, or null once the reader has moved it.
+  /** @type {string | null} */
   let activeView = null;
 
   /* Where the camera is, kept in the URL hash like the names: a reload, a shared link or another
@@ -468,17 +605,20 @@ function createStage(element, lib) {
      the camera stands and what it looks at, in whole scene units. */
   // Until the stage first has a size the camera is not the reader's: a stage hidden behind the 2D
   // plan has not applied the camera the URL asked for, and writing its stand-in would replace it.
-  const FIRST_FRAME = Object.freeze({ WAITING: 'waiting', DONE: 'done' });
-  let firstFrame = FIRST_FRAME.WAITING;
+  // Between `start` and that first size, the state is the camera to open on: a preset or a stand.
+  const OPENING = Object.freeze({ NOT_STARTED: 'not started', OPENED: 'opened' });
+  /** @type {typeof OPENING[keyof typeof OPENING] | { view: string } | { at: number[] }} */
+  let opening = OPENING.NOT_STARTED;
 
   function keepCamera() {
-    if (!window.lensState || firstFrame !== FIRST_FRAME.DONE) return;
+    if (opening !== OPENING.OPENED) return;
     const kept = activeView || [...camera.position.toArray(), ...controls.target.toArray()].map(Math.round).join(',');
-    window.lensState.set(CAMERA_KEY, [kept]);
+    state.set(CAMERA_KEY, [kept]);
   }
 
   // A preset is kept as it is picked, before the camera starts to glide, so a link followed at
   // once carries it.
+  /** @param {string | null} name */
   function markView(name) {
     activeView = name;
     controlsBar.querySelectorAll('[data-lens-view]').forEach(function (button) {
@@ -487,6 +627,10 @@ function createStage(element, lib) {
     keepCamera();
   }
 
+  /**
+   * @param {string} name
+   * @param {{ animate?: boolean }} [options]
+   */
   function lookFrom(name, { animate = true } = {}) {
     const to = framing(views[name]);
     markView(name);
@@ -497,7 +641,12 @@ function createStage(element, lib) {
       controls.update();
       return requestRender();
     }
-    tween = { start: performance.now(), fromPosition: camera.position.clone(), fromTarget: controls.target.clone(), to };
+    tween = {
+      start: performance.now(),
+      fromPosition: camera.position.clone(),
+      fromTarget: controls.target.clone(),
+      to,
+    };
     requestRender();
   }
 
@@ -516,16 +665,27 @@ function createStage(element, lib) {
   const raycaster = new THREE.Raycaster();
   raycaster.layers.set(PICK_LAYER);
   const pointer = new THREE.Vector2();
-  let picking = null;
+  /** @type {Picking} */
+  let picking = NO_PICKING;
+  /** @type {any} */
   let hovered = null;
+  /** @type {PointerEvent | null} */
   let pendingMove = null;
+  /** @type {{ x: number, y: number, button: number } | null} */
   let pressed = null;
 
+  /** @param {import('three').Object3D} object */
   function shown(object) {
-    for (let node = object; node; node = node.parent) if (!node.visible) return false;
+    for (let node = /** @type {import('three').Object3D | null} */ (object); node; node = node.parent) {
+      if (!node.visible) return false;
+    }
     return true;
   }
 
+  /**
+   * @param {number} clientX
+   * @param {number} clientY
+   */
   function hitAt(clientX, clientY) {
     const box = renderer.domElement.getBoundingClientRect();
     pointer.set(((clientX - box.left) / box.width) * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);
@@ -536,6 +696,11 @@ function createStage(element, lib) {
     return picking.choose(hits);
   }
 
+  /**
+   * @param {any} target
+   * @param {number} clientX
+   * @param {number} clientY
+   */
   function showTip(target, clientX, clientY) {
     const card = target ? picking.describe(target) : null;
     if (!card) {
@@ -563,6 +728,7 @@ function createStage(element, lib) {
     tip.style.top = `${Math.min(clientY - box.top + 14, box.height - tip.offsetHeight - 8)}px`;
   }
 
+  /** @param {any} target */
   function setHovered(target) {
     if (target === hovered) return;
     hovered = target;
@@ -570,12 +736,12 @@ function createStage(element, lib) {
   }
 
   renderer.domElement.addEventListener('pointermove', function (event) {
-    if (pressed || !picking) return;
+    if (pressed) return;
     const first = !pendingMove;
     pendingMove = event;
     if (!first) return;
     requestAnimationFrame(function () {
-      const { clientX, clientY } = pendingMove;
+      const { clientX, clientY } = /** @type {PointerEvent} */ (pendingMove);
       pendingMove = null;
       const target = hitAt(clientX, clientY);
       renderer.domElement.style.cursor = target ? 'pointer' : 'grab';
@@ -586,7 +752,7 @@ function createStage(element, lib) {
 
   renderer.domElement.addEventListener('pointerleave', function () {
     tip.hidden = true;
-    if (picking) setHovered(null);
+    setHovered(null);
   });
 
   renderer.domElement.addEventListener('pointerdown', function (event) {
@@ -604,13 +770,13 @@ function createStage(element, lib) {
     const press = pressed;
     pressed = null;
     // The main button, or the middle one, which is how a link is opened in a new tab.
-    if (!press || (press.button !== 0 && press.button !== 1) || !picking) return;
+    if (!press || (press.button !== 0 && press.button !== 1)) return;
     if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_TOLERANCE) return;
     picking.click(hitAt(event.clientX, event.clientY), event);
   });
 
   renderer.domElement.addEventListener('dblclick', function (event) {
-    if (picking && picking.open) picking.open(hitAt(event.clientX, event.clientY), event);
+    if (picking.open) picking.open(hitAt(event.clientX, event.clientY), event);
   });
 
   /* ----------------------------------------------------------------------
@@ -618,6 +784,7 @@ function createStage(element, lib) {
    * ------------------------------------------------------------------- */
 
   let showNames = false;
+  /** @type {((shown: boolean) => void)[]} */
   const namesHandlers = [];
 
   function markNames() {
@@ -628,17 +795,18 @@ function createStage(element, lib) {
   }
 
   controlsBar.addEventListener('click', function (event) {
-    const view = event.target.closest('[data-lens-view]');
-    if (view) return lookFrom(view.dataset.lensView);
+    const clicked = /** @type {Element} */ (event.target);
+    const view = clicked.closest('[data-lens-view]');
+    if (view) return lookFrom(view.dataset.lensView || '');
 
-    if (event.target.closest('[data-lens-labels]')) {
+    if (clicked.closest('[data-lens-labels]')) {
       showNames = !showNames;
-      if (window.lensState) window.lensState.set('names', [showNames ? 'on' : 'off']);
+      state.set('names', [showNames ? 'on' : 'off']);
       markNames();
       return namesHandlers.forEach((handler) => handler(showNames));
     }
 
-    if (event.target.closest('[data-lens-fullscreen]')) {
+    if (clicked.closest('[data-lens-fullscreen]')) {
       if (document.fullscreenElement) document.exitFullscreen();
       else if (element.requestFullscreen) element.requestFullscreen();
     }
@@ -655,9 +823,6 @@ function createStage(element, lib) {
    * Size, and the first frame
    * ------------------------------------------------------------------- */
 
-  // The camera the stage opens on, a preset `{ view }` or a stand `{ at }`, applied the first time it has a size.
-  let first = null;
-
   function resize() {
     const width = host.clientWidth;
     const height = host.clientHeight;
@@ -668,8 +833,8 @@ function createStage(element, lib) {
     labelRenderer.setSize(width, height);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    if (firstFrame === FIRST_FRAME.WAITING) {
-      frameFirst();
+    if (typeof opening === 'object') {
+      frameFirst(opening);
     } else if (activeView && !tween) {
       // A preset fits the drawing to the stage, so it is fitted again when the stage changes shape.
       lookFrom(activeView, { animate: false });
@@ -677,17 +842,17 @@ function createStage(element, lib) {
     requestRender();
   }
 
-  function frameFirst() {
-    if (first.at) {
-      camera.position.fromArray(first.at, 0);
-      controls.target.fromArray(first.at, 3);
+  /** @param {{ view: string } | { at: number[] }} asked */
+  function frameFirst(asked) {
+    if ('at' in asked) {
+      camera.position.fromArray(asked.at, 0);
+      controls.target.fromArray(asked.at, 3);
       controls.update();
       markView(null);
     } else {
-      lookFrom(first.view, { animate: false });
+      lookFrom(asked.view, { animate: false });
     }
-    first = null;
-    firstFrame = FIRST_FRAME.DONE;
+    opening = OPENING.OPENED;
   }
 
   /* The stage as a canvas, names included. Read in the task that draws the frame: the renderer
@@ -695,14 +860,14 @@ function createStage(element, lib) {
   function capture() {
     const width = host.clientWidth;
     const height = host.clientHeight;
-    const scale = window.lensExport.SCALE;
+    const scale = exporter.SCALE;
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
-    const context = canvas.getContext('2d');
+    const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
     renderer.render(scene, camera);
     context.drawImage(renderer.domElement, 0, 0, canvas.width, canvas.height);
-    window.lensExport.drawLabels(context, labelRenderer.domElement, scale);
+    exporter.drawLabels(context, labelRenderer.domElement, scale);
     return Promise.resolve({ canvas, width, height });
   }
 
@@ -742,15 +907,15 @@ function createStage(element, lib) {
        shown from the start when `names` is true, unless the URL says otherwise. */
     start(viewDirections, view, { names = false } = {}) {
       views = Object.fromEntries(Object.entries(viewDirections).map(([name, v]) => [name, new THREE.Vector3(...v)]));
-      first = cameraFromUrl(window.lensState ? window.lensState.get(CAMERA_KEY)[0] : undefined, views) || { view };
-      const kept = window.lensState ? window.lensState.get('names')[0] : undefined;
+      opening = cameraFromUrl(state.get(CAMERA_KEY)[0], views) || { view };
+      const kept = state.get('names')[0];
       showNames = kept ? kept === 'on' : names;
       markNames();
       namesHandlers.forEach((handler) => handler(showNames));
       controlsBar.hidden = false;
       new ResizeObserver(resize).observe(host);
       resize();
-      if (window.lensExport) window.lensExport.register(element, capture);
+      exporter.register(element, capture);
     },
   };
 }

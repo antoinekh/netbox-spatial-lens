@@ -1,0 +1,98 @@
+{
+  "atlas": [],
+  "batch": [],
+  "cabinet3d": [
+    "atlas",
+    "batch",
+    "stage3d"
+  ],
+  "cards": [
+    "core"
+  ],
+  "core": [],
+  "editor": [
+    "layout_editor"
+  ],
+  "export": [
+    "core"
+  ],
+  "finder": [
+    "core",
+    "legend"
+  ],
+  "floor": [
+    "page",
+    "plan"
+  ],
+  "floor3d": [
+    "cabinet3d",
+    "cards",
+    "core",
+    "kinds",
+    "stage3d"
+  ],
+  "kinds": [],
+  "layer_upload": [
+    "pdf_layer"
+  ],
+  "layers": [
+    "core",
+    "zoom"
+  ],
+  "layout_editor": [
+    "core",
+    "kinds",
+    "layers",
+    "zoom"
+  ],
+  "legend": [
+    "core"
+  ],
+  "page": [
+    "export",
+    "finder",
+    "legend",
+    "state"
+  ],
+  "pdf_layer": [
+    "core"
+  ],
+  "plan": [
+    "cards",
+    "core",
+    "finder",
+    "floor3d",
+    "kinds",
+    "legend",
+    "zoom"
+  ],
+  "rack": [
+    "page",
+    "rack_panel"
+  ],
+  "rack3d": [
+    "cabinet3d",
+    "core",
+    "stage3d"
+  ],
+  "rack_panel": [
+    "core",
+    "rack3d"
+  ],
+  "stage3d": [
+    "core"
+  ],
+  "state": [],
+  "world": [
+    "page",
+    "world_map"
+  ],
+  "world_map": [
+    "cards",
+    "core",
+    "kinds"
+  ],
+  "zoom": [
+    "kinds"
+  ]
+}

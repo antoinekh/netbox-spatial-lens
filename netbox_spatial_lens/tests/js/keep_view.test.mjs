@@ -1,12 +1,10 @@
 // Where the reader left a drawing: the camera in 3D and the zoom of the 2D plan, read from and written to the URL hash.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import vm from 'node:vm';
 
 import { cameraFromUrl } from '../../static/netbox_spatial_lens/stage3d.js';
+import { makeZoomable } from '../../static/netbox_spatial_lens/zoom.js';
 
-const ZOOM = readFileSync(new URL('../../static/netbox_spatial_lens/zoom.js', import.meta.url), 'utf8');
 const PRESETS = { front: [0, 0, 1], angle: [1, 1, 1] };
 
 test('a camera link names one of the stage presets', () => {
@@ -35,18 +33,17 @@ function plan(hash) {
     classList: { toggle() {}, remove() {}, contains: () => false },
     addEventListener() {},
     closest: () => ({
-      querySelector: () => ({ addEventListener: (type, handler) => (buttons = handler) }),
+      querySelector: () => ({ addEventListener: (_type, handler) => (buttons = handler) }),
     }),
   };
-  const lensState = {
+  const viewState = {
     get: (key) => state.getAll(key),
     set: (key, values) => {
       state.delete(key);
       values.forEach((value) => state.append(key, value));
     },
   };
-  const document = { querySelectorAll: (selector) => (selector === 'svg[data-lens-zoomable]' ? [svg] : []) };
-  vm.runInNewContext(ZOOM, { window: { lensState }, document });
+  makeZoomable(svg, { state: viewState });
   const press = (zoom) => buttons({ target: { closest: () => ({ dataset: { lensZoom: zoom } }) } });
   return { viewBox: () => attributes.viewBox, kept: () => state.get('zoom'), press };
 }

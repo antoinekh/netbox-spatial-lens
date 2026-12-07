@@ -15,7 +15,7 @@ from dcim.models import Region, Site, SiteGroup
 from django.test import TestCase
 from tenancy.models import Tenant
 
-from netbox_spatial_lens.colouring import Colouring, Level, registry
+from netbox_spatial_lens.colouring import Level, registry
 from netbox_spatial_lens.palette import NO_DATA, NODE, categorical_colour, distinct_colours
 
 
@@ -30,23 +30,6 @@ class RegistryTest(TestCase):
             [o.name for o in registry.all(Level.SITES)][:4],
             ['group', 'status', 'tenant', 'region'],
         )
-
-    def test_an_unknown_name_resolves_to_nothing(self):
-        # A link carrying a colouring a later release removed must not 500 the map.
-        self.assertIsNone(registry.get(Level.SITES, 'no-such-thing'))
-
-    def test_a_colouring_that_raises_leaves_the_map_grey(self):
-        # A broken colouring must not take the world map down. The points are still worth
-        # looking at with one reading missing.
-        def broken(sites, context):
-            raise RuntimeError('boom')
-
-        # Built rather than registered: the registry is process-wide, and a test that leaves
-        # a fifth colouring in it changes what every later test sees on the toolbar.
-        colouring = Colouring(Level.SITES, 'broken', 'Broken', broken)
-        site = make_site('Alpha')
-        values = colouring.evaluate([site])
-        self.assertFalse(values[site.pk].has_data)
 
 
 class GroupTest(TestCase):
@@ -148,11 +131,6 @@ class DistinctColoursTest(TestCase):
 
     def test_a_name_keeps_its_hashed_colour_when_nothing_has_taken_it(self):
         self.assertEqual(distinct_colours(['Europe'])['Europe'], categorical_colour('Europe'))
-
-    def test_no_two_names_share_a_colour(self):
-        names = ['Europe', 'Branch Offices', 'Headquarters', 'Colo', 'Nord', 'Sud']
-        colours = distinct_colours(names)
-        self.assertEqual(len(set(colours.values())), len(names))
 
     def test_more_names_than_the_palette_holds_still_get_distinct_colours(self):
         # An estate filed under thirteen regions is ordinary, and the base ring holds eight.

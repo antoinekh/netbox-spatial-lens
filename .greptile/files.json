@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "AGENTS.md",
-      "description": "Project conventions: reuse first, restricted querysets, bulk loading, test first, and the pull request rules"
+      "description": "Project conventions: reuse first, restricted querysets, bulk loading, the script rules (one module entry a page, JSDoc types with no unchecked null, kinds, the 3D budgets), explicit state, test first, and the pull request rules"
     },
     {
       "path": "docs/modules.md",
@@ -41,7 +41,20 @@
     {
       "path": "docs/development.md",
       "description": "The development stack, the test strategy, CI and the release steps",
-      "scope": ["netbox_spatial_lens/tests/**", ".github/**", "dev/**", "testing/**", "pyproject.toml"]
+      "scope": [
+        "netbox_spatial_lens/tests/**",
+        "netbox_spatial_lens/contracts/**",
+        "netbox_spatial_lens/modules.json",
+        "types/**",
+        ".github/**",
+        "dev/**",
+        "testing/**",
+        "pyproject.toml",
+        "package.json",
+        "jsconfig.json",
+        "biome.json",
+        "Makefile"
+      ]
     },
     {
       "path": "COMPATIBILITY.md",

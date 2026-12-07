@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rack3dConfig",
+  "description": "What the rack page gives the 3D rack (#lens-rack3d-config), built in views.RackLensView and scene.",
+  "type": "object",
+  "properties": {
+    "enabled": {
+      "type": "boolean"
+    },
+    "threeBase": {
+      "type": "string"
+    },
+    "scene": {
+      "type": "object",
+      "properties": {
+        "rack": {
+          "title": "SceneRack",
+          "description": "The cabinet frame of cabinetFrame in common.json, with the rack's own name, units and managers.",
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "number"
+            },
+            "depth": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            },
+            "plinth": {
+              "type": "number"
+            },
+            "interior": {
+              "type": "number"
+            },
+            "faceplate": {
+              "type": "number"
+            },
+            "frontRailZ": {
+              "type": "number"
+            },
+            "rearRailZ": {
+              "type": "number"
+            },
+            "name": {
+              "type": "string"
+            },
+            "unitHeight": {
+              "type": "number"
+            },
+            "managers": {
+              "description": "The cable managers by side: their x and width.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "units": {
+              "description": "Each unit number and the height of its bottom edge.",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          },
+          "required": [
+            "width",
+            "depth",
+            "height",
+            "plinth",
+            "interior",
+            "faceplate",
+            "frontRailZ",
+            "rearRailZ",
+            "name",
+            "unitHeight",
+            "managers",
+            "units"
+          ],
+          "additionalProperties": false
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/sceneDevice"
+          }
+        },
+        "cables": {
+          "type": "array",
+          "items": {
+            "title": "SceneCable",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "colour": {
+                "type": "string"
+              },
+              "deviceId": {
+                "type": "integer"
+              },
+              "peerDeviceId": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "termination": {
+                "type": "string"
+              },
+              "internal": {
+                "type": "boolean"
+              },
+              "label": {
+                "type": "string"
+              },
+              "endLabel": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "points": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.json#/$defs/point"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "colour",
+              "deviceId",
+              "peerDeviceId",
+              "termination",
+              "internal",
+              "label",
+              "endLabel",
+              "points"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "reservations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/band"
+          }
+        },
+        "free": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/band"
+          }
+        }
+      },
+      "required": [
+        "rack",
+        "devices",
+        "cables",
+        "reservations",
+        "free"
+      ],
+      "additionalProperties": false
+    },
+    "colours": {
+      "type": "object",
+      "properties": {
+        "highlight": {
+          "type": "string"
+        },
+        "highlightDark": {
+          "type": "string"
+        },
+        "reserved": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "highlight",
+        "highlightDark",
+        "reserved"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "enabled",
+    "threeBase",
+    "scene",
+    "colours"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "band": {
+      "title": "SceneBand",
+      "description": "Reserved or free units: the reservation's id, or null for a free band.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "box": {
+          "$ref": "common.json#/$defs/box"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "box"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

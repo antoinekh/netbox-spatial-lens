@@ -8,12 +8,20 @@
  * beside the drawing can follow it.
  */
 
-import { FACE, drawCabinet, drawDevice } from 'lens/cabinet3d';
-import { PICK_LAYER, follow, isDark, openStage } from 'lens/stage3d';
+import { drawCabinet, drawDevice, FACE } from 'lens/cabinet3d';
+import { EVENTS, follow, isDark, requiredElement } from 'lens/core';
+import { openStage, PICK_LAYER } from 'lens/stage3d';
 
-const panel = window.lensRackPanel;
-const element = document.querySelector('[data-lens-3d]');
-const configNode = document.getElementById('lens-rack3d-config');
+/**
+ * What the rack page hands its 3D drawing.
+ * @typedef {object} Rack3dParts
+ * @property {Element} element The stage's container, `[data-lens-3d]`.
+ * @property {import('lens/state').ViewState} state
+ * @property {import('lens/rack_panel').RackPanel} panel
+ * @property {import('lens/legend').Legends} legend
+ * @property {import('lens/finder').Finders} finder
+ * @property {import('lens/export').Exporter} exporter
+ */
 
 // Opacity of a device or cable that is out of focus: left out by a filter, or not part of the
 // selection. A filter hides harder than a selection, which only puts the rest behind glass.
@@ -23,6 +31,7 @@ const RELATED_DEVICE_OPACITY = 0.5;
 const DIMMED_CABLE_OPACITY = 0.1;
 // A cable is thin and hard to hit, so it is picked by an invisible tube this much fatter.
 const PICK_RADIUS = 11;
+/** @type {Record<string, number>} */
 const CABLE_RADIUS = { power: 4.2, default: 3.2 };
 // How far a cable's corners are rounded, in millimetres, where the segments are long enough.
 const CORNER_RADIUS = 18;
@@ -36,11 +45,16 @@ const VIEWS = {
   angle: [0.85, 0.42, 1.1],
 };
 
-function build(stage, config) {
+/**
+ * @param {import('lens/stage3d').Stage} stage
+ * @param {import('contracts/rack3d_config').Rack3DConfig} config
+ * @param {Rack3dParts} parts
+ */
+function build(stage, config, { element, state, panel, legend, finder }) {
   const { THREE, scene } = stage;
   const { rack, devices, cables, reservations, free } = config.scene;
   const colours = config.colours;
-  const controlsBar = element.querySelector('[data-lens-3d-controls]');
+  const controlsBar = requiredElement(element, '[data-lens-3d-controls]');
 
   /* ----------------------------------------------------------------------
    * The cabinet
@@ -63,7 +77,7 @@ function build(stage, config) {
     const canvas = document.createElement('canvas');
     canvas.width = 64;
     canvas.height = perUnit * units;
-    const context = canvas.getContext('2d');
+    const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
     context.fillStyle = isDark() ? 'rgba(229, 231, 235, .85)' : 'rgba(33, 37, 41, .8)';
     context.strokeStyle = isDark() ? 'rgba(229, 231, 235, .25)' : 'rgba(33, 37, 41, .22)';
     context.font = `600 ${Math.round(perUnit * 0.48)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
@@ -94,7 +108,7 @@ function build(stage, config) {
 
   stage.onThemeChange(function () {
     rulerMaterials.forEach(function (material) {
-      material.map.dispose();
+      material.map?.dispose();
       material.map = rulerTexture();
     });
     applyHighlightColour();
@@ -121,7 +135,8 @@ function build(stage, config) {
    * Devices
    * ------------------------------------------------------------------- */
 
-  let mode = window.lensState && window.lensState.get('mode')[0] === FACE.COLOUR ? FACE.COLOUR : FACE.IMAGES;
+  /** @type {typeof FACE[keyof typeof FACE]} */
+  let mode = state.get('mode')[0] === FACE.COLOUR ? FACE.COLOUR : FACE.IMAGES;
 
   const highlight = new THREE.Color();
   function applyHighlightColour() {
@@ -129,8 +144,10 @@ function build(stage, config) {
     deviceViews.forEach((view) => view.outline.material.color.copy(highlight));
   }
 
+  /** @param {import('contracts/rack3d_config').SceneDevice} device */
   function deviceView(device) {
     const [x, y, z, w, h, d] = device.box;
+    /** @type {import('three').Mesh[]} */
     const tags = [];
     // The colouring, as a tag down the left ear of whichever face you are looking at, so it is
     // there in Images mode without painting over the photograph. Shown once an image is.
@@ -149,10 +166,10 @@ function build(stage, config) {
     scene.add(outline);
 
     const tagMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(device.colour) });
-    [
+    /** @type {[number, number, number][]} */ ([
       [z + d / 2 + 0.6, -w / 2 + 5, 0],
       [z - d / 2 - 0.6, w / 2 - 5, Math.PI],
-    ].forEach(function ([tagZ, tagX, turn]) {
+    ]).forEach(function ([tagZ, tagX, turn]) {
       const tag = new THREE.Mesh(new THREE.PlaneGeometry(6, Math.max(4, h - 6)), tagMaterial);
       tag.position.set(x + tagX, y, tagZ);
       tag.rotation.y = turn;
@@ -242,22 +259,26 @@ function build(stage, config) {
     });
     scene.add(new THREE.Mesh(new THREE.TubeGeometry(path, segments, radius, 8, false), material));
 
-    const pick = new THREE.Mesh(new THREE.TubeGeometry(path, Math.ceil(segments / 3), PICK_RADIUS, 5, false), pickMaterial);
+    const pick = new THREE.Mesh(
+      new THREE.TubeGeometry(path, Math.ceil(segments / 3), PICK_RADIUS, 5, false),
+      pickMaterial
+    );
     pick.layers.set(PICK_LAYER);
     scene.add(pick);
 
-    let marker = null;
-    let end = null;
+    // A cable that leaves the rack ends in a marker, with the name of where it goes above it.
+    let exit = null;
     if (!cable.internal) {
       const last = cable.points[cable.points.length - 1];
-      marker = new THREE.Mesh(new THREE.SphereGeometry(radius * 2.6, 20, 14), material);
+      const marker = new THREE.Mesh(new THREE.SphereGeometry(radius * 2.6, 20, 14), material);
       marker.position.set(last[0], last[1], last[2]);
       scene.add(marker);
-      end = stage.label(cable.endLabel, 'lens-3d__end');
+      const end = stage.label(cable.endLabel ?? '', 'lens-3d__end');
       end.center.set(0.5, 1);
       scene.add(end);
+      exit = { marker, end };
     }
-    const view = { cable, pick, material, marker, end };
+    const view = { cable, pick, material, exit };
     pick.userData.cable = view;
     return view;
   });
@@ -268,11 +289,11 @@ function build(stage, config) {
   const roofY = rack.height + 60;
 
   function stackEndLabels() {
-    const shown = cableViews.filter((view) => view.end && view.end.visible);
+    const shown = cableViews.flatMap(({ exit }) => (exit?.end.visible ? [exit] : []));
     shown.sort((a, b) => a.marker.position.x - b.marker.position.x || a.marker.position.z - b.marker.position.z);
-    shown.forEach(function (view, index) {
-      const marker = view.marker.position;
-      view.end.position.set(marker.x, Math.max(roofY, marker.y) + 30 + index * END_LABEL_STEP, marker.z);
+    shown.forEach(function ({ marker, end }, index) {
+      const at = marker.position;
+      end.position.set(at.x, Math.max(roofY, at.y) + 30 + index * END_LABEL_STEP, at.z);
     });
   }
 
@@ -280,22 +301,30 @@ function build(stage, config) {
    * Selection and filters
    * ------------------------------------------------------------------- */
 
-  // { type: 'device' | 'cable' | 'reservation', id: string } or null
+  /** @type {import('lens/rack_panel').Selection | null} */
   let selection = null;
 
+  /** @param {string} group */
   function legendBands(group) {
-    return new Set(window.lensLegendFilter ? window.lensLegendFilter.bands(group) : []);
+    return new Set(legend.bands(group));
   }
 
+  /**
+   * @param {string} group
+   * @param {string[]} ids
+   */
   function finderKeeps(group, ids) {
-    if (!window.lensFinder) return true;
-    const picked = window.lensFinder.picked(group);
+    const picked = finder.picked(group);
     return !picked.size || ids.some((id) => picked.has(id));
   }
 
   /* Whether a device survives every narrowing: the colouring's legend, each finder that carries
      ids for it, and the find box. The drawing is a canvas, so it reads the picks from the legend
      and the finders rather than from the classes they set on the page. */
+  /**
+   * @param {import('contracts/rack3d_config').SceneDevice} device
+   * @param {Set<string>} bands
+   */
   function deviceInFocus(device, bands) {
     if (bands.size && !bands.has(device.band)) return false;
     const keptByFinders = Object.entries(device.filters).every(([group, ids]) =>
@@ -304,6 +333,10 @@ function build(stage, config) {
     return keptByFinders && panel.matchesSearch(device.label, device.assetTag);
   }
 
+  /**
+   * @param {import('contracts/rack3d_config').SceneCable} cable
+   * @param {Set<string>} bands
+   */
   function cableInFocus(cable, bands) {
     return (!bands.size || bands.has(cable.kind)) && finderKeeps('cables', [String(cable.id)]);
   }
@@ -313,18 +346,21 @@ function build(stage, config) {
     const cableBands = legendBands('cables');
     const hovered = stage.hovered();
     const showNames = stage.showNames();
+    const current = selection;
 
+    /** @type {Set<string>} */
     const litCables = new Set();
+    /** @type {Set<string>} */
     const litDevices = new Set();
-    if (selection && selection.type !== 'reservation') {
+    if (current && current.type !== 'reservation') {
       cableViews.forEach(function ({ cable }) {
-        const ends = [String(cable.deviceId), cable.peerDeviceId ? String(cable.peerDeviceId) : null];
-        const hit = selection.type === 'device' ? ends.includes(selection.id) : String(cable.id) === selection.id;
+        const ends = [cable.deviceId, cable.peerDeviceId].flatMap((id) => (id ? [String(id)] : []));
+        const hit = current.type === 'device' ? ends.includes(current.id) : String(cable.id) === current.id;
         if (!hit) return;
         litCables.add(String(cable.id));
-        ends.filter(Boolean).forEach((id) => litDevices.add(id));
+        ends.forEach((id) => litDevices.add(id));
       });
-      if (selection.type === 'device') litDevices.add(selection.id);
+      if (current.type === 'device') litDevices.add(current.id);
     }
 
     let shown = 0;
@@ -332,12 +368,12 @@ function build(stage, config) {
       const id = String(view.device.id);
       const inFocus = deviceInFocus(view.device, deviceBands);
       if (inFocus) shown += 1;
-      const primary = selection && selection.type === 'device' && selection.id === id;
+      const primary = current && current.type === 'device' && current.id === id;
       const related = litDevices.has(id) && !primary;
       // A cable's two ends are what a cable selection is about, so they stay solid. Around a
       // selected device everything else turns to glass, the devices it reaches less so, which
       // is what lets its cables be followed through the cabinet behind them.
-      const solid = !selection || primary || (selection.type === 'cable' && related);
+      const solid = !current || primary || (current.type === 'cable' && related);
 
       let opacity = 1;
       if (!inFocus) opacity = FILTERED_OPACITY;
@@ -359,36 +395,36 @@ function build(stage, config) {
       // A line drawn at no opacity still costs a draw at every frame.
       view.outline.visible = outline.opacity > 0;
 
-      // On a colour face the name is already painted on, so the label is only added for the
-      // device under the pointer or the one selected.
-      view.name.userData.wanted = inFocus && ((showNames && mode === FACE.IMAGES) || primary || hovered === view);
+      // The name painted on a colour face is too small to read from the opening camera, so Names
+      // adds the labels on either face.
+      view.name.userData.wanted = inFocus && (showNames || primary || hovered === view);
     });
 
     cableViews.forEach(function (view) {
       const id = String(view.cable.id);
       const inFocus = cableInFocus(view.cable, cableBands);
       const lit = litCables.has(id);
-      stage.setOpacity(view.material, !inFocus ? FILTERED_OPACITY : selection && !lit ? DIMMED_CABLE_OPACITY : 1);
-      const primary = lit && selection.type === 'cable' && selection.id === id;
+      stage.setOpacity(view.material, !inFocus ? FILTERED_OPACITY : current && !lit ? DIMMED_CABLE_OPACITY : 1);
+      const primary = lit && current?.type === 'cable' && current.id === id;
       view.material.emissiveIntensity = primary ? 0.75 : lit || hovered === view ? 0.35 : 0;
       // Only for the cables in hand: every uplink of a switch ends at the same roof, and their
       // names all at once are a pile of overlapping boxes.
-      if (view.end) view.end.visible = inFocus && (lit || hovered === view);
+      if (view.exit) view.exit.end.visible = inFocus && (lit || hovered === view);
     });
     stackEndLabels();
 
     reservationViews.forEach(function (view) {
       const inFocus = !deviceBands.size || deviceBands.has('reserved');
-      const primary = selection && selection.type === 'reservation' && selection.id === String(view.band.id);
+      const primary = current && current.type === 'reservation' && current.id === String(view.band.id);
       view.material.opacity = !inFocus ? 0.04 : primary ? 0.45 : 0.22;
       view.edges.material.opacity = inFocus ? 0.8 : 0.1;
     });
 
-    freeLabels.forEach((node) => (node.visible = showNames && !selection));
+    freeLabels.forEach((node) => (node.visible = showNames && !current));
 
     panel.reportShown(shown);
-    const selected = selection && selection.type === 'device' ? deviceById.get(selection.id) : null;
-    panel.show(selection, {
+    const selected = current && current.type === 'device' ? deviceById.get(current.id) : null;
+    panel.show(current, {
       cableIds: litCables,
       label: selected ? selected.device.label : 'device',
       url: selected ? selected.device.url : null,
@@ -397,6 +433,7 @@ function build(stage, config) {
   }
 
   // The only writer of `selection`: null, or the device, cable or reservation picked.
+  /** @param {import('lens/rack_panel').Selection | null} next */
   function setSelection(next) {
     selection = next;
     if (!next) panel.hideTrace();
@@ -404,6 +441,10 @@ function build(stage, config) {
   }
 
   // A target state, so a double click or a second click on the same object keeps it selected.
+  /**
+   * @param {import('lens/rack_panel').Selection['type']} type
+   * @param {string} id
+   */
   function select(type, id) {
     if (selection && selection.type === type && selection.id === id) return;
     setSelection({ type, id });
@@ -415,8 +456,8 @@ function build(stage, config) {
   });
   panel.onSearch(apply);
   stage.onNames(apply);
-  document.addEventListener('lens:filter', apply);
-  document.addEventListener('lens:finder', apply);
+  document.addEventListener(EVENTS.FILTER, apply);
+  document.addEventListener(EVENTS.FINDER, apply);
 
   /* ----------------------------------------------------------------------
    * The pointer
@@ -467,12 +508,13 @@ function build(stage, config) {
     // A device opens on a double click, so a single click keeps its more useful meaning of
     // "show me what this connects to".
     open(target, event) {
-      if (target && target.device) follow(target.device.url, event);
+      if (target?.device) follow(target.device.url, event);
     },
   });
 
   document.addEventListener('click', function (event) {
-    if (element.contains(event.target) || event.target.closest('.lens-cable') || panel.ownsClick(event.target)) return;
+    const target = /** @type {Element} */ (event.target);
+    if (element.contains(target) || target.closest('.lens-cable') || panel.ownsClick(target)) return;
     if (selection) setSelection(null);
   });
 
@@ -497,21 +539,25 @@ function build(stage, config) {
   }
 
   /* The only writer of `mode`; the devices read it at every paint. */
+  /** @param {typeof FACE[keyof typeof FACE]} next */
   function setMode(next) {
     mode = next;
-    if (window.lensState) window.lensState.set('mode', mode === FACE.COLOUR ? [FACE.COLOUR] : []);
+    state.set('mode', mode === FACE.COLOUR ? [FACE.COLOUR] : []);
     deviceViews.forEach((view) => view.paint());
     markMode();
     apply();
   }
 
   controlsBar.addEventListener('click', function (event) {
-    const modeButton = event.target.closest('[data-lens-mode]');
-    if (modeButton) setMode(modeButton.dataset.lensMode);
+    const modeButton = /** @type {HTMLElement | null} */ (
+      /** @type {Element} */ (event.target).closest('[data-lens-mode]')
+    );
+    const next = modeButton?.dataset.lensMode;
+    if (next === FACE.IMAGES || next === FACE.COLOUR) setMode(next);
   });
 
   // A band is a colour, so picking one over the device images shows the colours it is read by.
-  document.addEventListener('lens:filter', function (event) {
+  document.addEventListener(EVENTS.FILTER, function (event) {
     if (event.detail.group === 'devices' && event.detail.bands.length && mode === FACE.IMAGES) setMode(FACE.COLOUR);
   });
 
@@ -523,14 +569,21 @@ function build(stage, config) {
   stage.controls.maxPolarAngle = Math.PI * 0.56;
 
   applyHighlightColour();
-  // A band restored from the link was picked before this drawing could hear it.
+  // A band restored from the link was picked before Three.js loaded, so this drawing never heard it.
   if (legendBands('devices').size && mode === FACE.IMAGES) setMode(FACE.COLOUR);
   markMode();
   // Starting the stage applies the names setting, which draws the first state through `apply`.
   stage.start(VIEWS, 'angle');
 }
 
-if (element && panel && configNode) {
-  const config = JSON.parse(configNode.textContent);
-  openStage(element, config, 'rack', (stage) => build(stage, config));
+/**
+ * Draws the rack in 3D in `[data-lens-3d]`, beside the column the panel owns.
+ * @param {import('contracts/rack3d_config').Rack3DConfig} config
+ * @param {Omit<Rack3dParts, 'element'>} parts
+ */
+export function startRack3d(config, parts) {
+  const element = document.querySelector('[data-lens-3d]');
+  if (!element) return;
+  const { state, exporter } = parts;
+  openStage(element, config, 'rack', (stage) => build(stage, config, { ...parts, element }), { state, exporter });
 }

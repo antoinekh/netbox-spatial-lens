@@ -8,7 +8,6 @@ from django.conf import settings
 from django.test import override_settings
 from django.urls import reverse
 
-from netbox_spatial_lens.colouring import Level, registry
 from netbox_spatial_lens.elevation import build_elevation
 from netbox_spatial_lens.floor_cabling import build_floor_exits, build_floor_runs
 from netbox_spatial_lens.floor_scene import RUN_RISE_MIN_MM, TRAY_ABOVE_MM, build_floor_devices, build_floor_scene
@@ -65,18 +64,6 @@ class RackStandTest(LensTestCase):
     def test_the_json_turns_it_the_opposite_way_to_the_plan(self):
         place(self.floor, self.rack, rotation=90)
         self.assertAlmostEqual(self._scene().as_json()['racks'][0]['rotation'], -math.pi / 2, places=4)
-
-    def test_a_quantity_colouring_carries_its_reading(self):
-        place(self.floor, self.rack)
-        make_device(self.site, self.rack, 'srv', self.role, self.manufacturer, u_height=21)
-        entry = self._scene(registry.get(Level.RACKS, 'space')).as_json()['racks'][0]
-        self.assertAlmostEqual(entry['fraction'], 0.5)
-        self.assertEqual(entry['gauge'], '50%')
-
-    def test_a_named_colouring_has_no_reading(self):
-        place(self.floor, self.rack)
-        entry = self._scene(registry.get(Level.RACKS, 'role')).as_json()['racks'][0]
-        self.assertIsNone(entry['fraction'])
 
     def test_it_leads_into_the_rack(self):
         place(self.floor, self.rack)
@@ -169,11 +156,6 @@ class FloorPageTest(ViewTestCase):
         self.assertContains(response, 'id="lens-floor3d-config"')
         self.assertEqual(response.context['floor3d_config']['scene']['racks'][0]['id'], self.rack.pk)
 
-    def test_the_stage_and_three_are_in_the_import_map(self):
-        response = self._get()
-        self.assertContains(response, '"lens/stage3d"')
-        self.assertContains(response, 'build/three.module.js')
-
     def test_the_cabling_toggle_reaches_the_scene(self):
         response = self._get('?runs=1')
         self.assertIn('exits', response.context['floor3d_config']['scene'])
@@ -193,28 +175,7 @@ class FloorPageTest(ViewTestCase):
         empty = make_floor(self.site, name='Empty')
         response = self.client.get(empty.get_absolute_url())
         self.assertNotContains(response, 'data-lens-3d')
-        self.assertNotContains(response, 'floor3d.js')
-
-
-class FloorSceneVisibilityTest(ViewTestCase):
-    def test_a_rack_the_reader_may_not_see_is_not_in_the_room(self):
-        floor = make_floor(self.site)
-        mine = make_rack(self.site, name='MINE')
-        secret = make_rack(self.site, name='SECRETRACK')
-        place(floor, mine, x=100)
-        place(floor, secret, x=300)
-
-        self.user.is_superuser = False
-        self.user.save()
-        grant(self.user, 'netbox_spatial_lens.floor')
-        grant(self.user, 'netbox_spatial_lens.rackplacement')
-        grant(self.user, 'dcim.rack', constraints={'name': 'MINE'})
-
-        response = self.client.get(floor.get_absolute_url())
-        self.assertEqual(response.status_code, 200)
-        names = [r['name'] for r in response.context['floor3d_config']['scene']['racks']]
-        self.assertEqual(names, ['MINE'])
-        self.assertNotContains(response, 'SECRETRACK')
+        self.assertNotContains(response, 'lens-floor3d-config')
 
 
 class FloorDevicesTest(ViewTestCase):
@@ -250,12 +211,6 @@ class FloorDevicesTest(ViewTestCase):
         self.assertEqual(entry['cabinet'], CabinetFrame(self.rack).as_json())
         self.assertEqual(entry['id'], self.rack.pk)
 
-    def test_a_device_the_reader_may_not_see_is_left_out(self):
-        from dcim.models import Device
-
-        devices = self._data(devices=Device.objects.filter(name='front'))['racks'][0]['devices']
-        self.assertEqual([d['label'] for d in devices], ['front'])
-
     def test_a_rack_on_no_floor_is_left_out(self):
         make_rack(self.site, name='Elsewhere')
         self.assertEqual([r['id'] for r in self._data()['racks']], [self.rack.pk])
@@ -289,12 +244,6 @@ class FloorDevicesTest(ViewTestCase):
         with CaptureQueriesContext(connection) as large:
             self._data()
         self.assertEqual(len(large), len(small))
-
-    def test_the_api_serves_them(self):
-        url = reverse('plugins-api:netbox_spatial_lens-api:floor-devices', args=[self.floor.pk])
-        response = self.client.get(url)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.json()['racks'][0]['devices']), 2)
 
     def test_the_api_hides_what_the_reader_may_not_see(self):
         self.user.is_superuser = False

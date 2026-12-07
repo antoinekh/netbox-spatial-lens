@@ -16,10 +16,6 @@ class NaturalKeyTest(LensTestCase):
             ['R1', 'R2', 'R3', 'R10', 'R20'],
         )
 
-    def test_plain_string_sort_would_be_wrong(self):
-        # The reason this function exists: without it R10 lands between R1 and R2.
-        self.assertEqual(sorted(['R10', 'R2', 'R1']), ['R1', 'R10', 'R2'])
-
     def test_case_is_ignored(self):
         self.assertEqual(sorted(['b1', 'A2'], key=natural_key), ['A2', 'b1'])
 

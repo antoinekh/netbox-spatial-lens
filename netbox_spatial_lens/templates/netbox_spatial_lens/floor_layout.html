@@ -4,9 +4,9 @@
 
 {% block head %}
   {{ block.super }}
-  {% include 'netbox_spatial_lens/inc/full_page_load.html' %}
   <link rel="stylesheet" href="{% lens_static 'netbox_spatial_lens/lens.css' %}">
   {% include 'netbox_spatial_lens/inc/palette.html' %}
+  {% lens_scripts 'editor' %}
 {% endblock %}
 
 {% comment %}
@@ -81,9 +81,8 @@ page's title, so it is not said again here.
             <span>{{ rack.name }}</span>
             <span class="text-muted small">{{ rack.u_height }}U</span>
           </div>
-        {% empty %}
-          <p class="text-muted mb-0">Every rack at this site is placed.</p>
         {% endfor %}
+        <p class="text-muted mb-0 lens-unplaced__empty">Every rack at this site is placed.</p>
       </div>
     </div>
 
@@ -99,7 +98,7 @@ page's title, so it is not said again here.
               <div class="lens-layer" data-lens-layer="{{ layer.pk }}"
                    data-url="{% url 'plugins-api:netbox_spatial_lens-api:floorlayer-detail' pk=layer.pk %}">
                 <div class="lens-layer__head">
-                  <input type="checkbox" class="form-check-input m-0" data-lens-layer-enabled
+                  <input type="checkbox" class="form-check-input m-0" name="enabled" data-lens-layer-enabled
                          {% if layer.enabled %}checked{% endif %} aria-label="Show {{ layer.name }}">
                   <span class="lens-layer__name">{{ layer.name }}</span>
                   <div class="btn-group btn-group-sm" role="group" aria-label="Order of {{ layer.name }}">
@@ -115,11 +114,11 @@ page's title, so it is not said again here.
                 <div class="lens-layer__tools" data-lens-layer-tools hidden>
                   <label>
                     <span>Opacity</span>
-                    <input type="range" class="form-range" min="0" max="1" step="0.05" data-lens-layer-opacity value="{{ layer.opacity|num:2 }}">
+                    <input type="range" class="form-range" min="0" max="1" step="0.05" name="opacity" data-lens-layer-opacity value="{{ layer.opacity|num:2 }}">
                   </label>
                   <label>
                     <span>Rotation</span>
-                    <input type="number" class="form-control form-control-sm" min="0" max="359.9" step="0.1" data-lens-layer-rotation value="{{ layer.rotation|num }}">
+                    <input type="number" class="form-control form-control-sm" min="0" max="359.9" step="0.1" name="rotation" data-lens-layer-rotation value="{{ layer.rotation|num }}">
                   </label>
                   <div class="lens-layer__actions">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-lens-layer-scale>
@@ -130,7 +129,7 @@ page's title, so it is not said again here.
                   <form class="lens-layer__scale" data-lens-layer-scale-form hidden>
                     <label>
                       <span>Distance between the two points, in {{ object.get_unit_display|lower }}</span>
-                      <input type="number" class="form-control form-control-sm" min="0" step="any" required>
+                      <input type="number" class="form-control form-control-sm" name="distance" min="0" step="any" required>
                     </label>
                     <button type="submit" class="btn btn-sm btn-primary">Apply</button>
                   </form>
@@ -171,7 +170,4 @@ every write would come back 403. This renders the readable copy it reads instead
     "canDelete": {{ can_delete|yesno:"true,false" }}
   }
 </script>
-<script src="{% lens_static 'netbox_spatial_lens/zoom.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/editor.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/layers.js' %}" defer></script>
 {% endblock %}

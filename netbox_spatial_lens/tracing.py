@@ -55,10 +55,6 @@ class Hop:
     rack_label: str
     kind: str
 
-    @property
-    def crosses_rack(self) -> bool:
-        return bool(self.rack_label)
-
 
 @dataclass
 class Trace:

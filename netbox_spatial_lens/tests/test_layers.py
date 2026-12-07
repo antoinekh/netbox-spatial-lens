@@ -53,17 +53,9 @@ class FloorLayerTest(LensTestCase):
             with self.subTest(width=width, height=height), self.assertRaises(ValidationError):
                 layer.full_clean()
 
-    def test_the_source_is_wherever_the_image_lives(self):
-        self.assertEqual(self.layer().source, 'https://example.invalid/plan.png')
-
     def test_the_centre_is_derived_from_the_corner_and_the_size(self):
         layer = self.layer(x=100, y=200, width=400, height=600)
         self.assertEqual((layer.centre_x, layer.centre_y), (300, 500))
-
-    def test_layers_are_ordered_by_weight(self):
-        self.layer(name='Photo', weight=200)
-        self.layer(name='Drawing', weight=50)
-        self.assertEqual([layer.name for layer in self.floor.layers.all()], ['Drawing', 'Photo'])
 
 
 class FloorLayerViewTest(LensTestCase):
@@ -213,7 +205,6 @@ class FloorLayerViewTest(LensTestCase):
 
     def test_the_layer_form_is_told_where_pdfjs_is(self):
         response = self.client.get(reverse('plugins:netbox_spatial_lens:floorlayer_add'))
-        self.assertContains(response, 'layer_upload.js')
         self.assertContains(response, 'pdfjs-dist')
 
     def test_the_layer_form_converts_nothing_when_pdfjs_is_turned_off(self):

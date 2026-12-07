@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LayerUploadConfig",
+  "description": "What the background layer form gives its PDF converter (#lens-layer-upload-config), built in views.FloorLayerEditView.",
+  "type": "object",
+  "properties": {
+    "pdfjsBase": { "description": "Where pdf.js loads from; empty turns PDF conversion off.", "type": "string" }
+  },
+  "required": ["pdfjsBase"],
+  "additionalProperties": false
+}

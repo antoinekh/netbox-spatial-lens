@@ -7,7 +7,6 @@
 
 {% block head %}
   {{ block.super }}
-  {% include 'netbox_spatial_lens/inc/full_page_load.html' %}
   {% comment %}
   NetBox sends `Referrer-Policy: same-origin`, so the browser sends no Referer with a request to
   another origin, and OpenStreetMap's tile servers refuse every tile that arrives without one
@@ -18,6 +17,7 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <link rel="stylesheet" href="{% lens_static 'netbox_spatial_lens/lens.css' %}">
   {% include 'netbox_spatial_lens/inc/palette.html' %}
+  {% lens_scripts 'world' %}
 {% endblock %}
 
 {% block content %}
@@ -36,6 +36,7 @@
           <div class="btn-group btn-group-sm" role="group" aria-labelledby="lens-colour-sites">
             {% for o in colourings %}
               <a href="?sites={{ o.name }}{% if circuit_colouring %}&amp;circuits={{ circuit_colouring.name }}{% endif %}"
+                 data-lens-keep-state data-lens-drop-bands="sites"
                  class="btn btn-outline-primary{% if colouring and o.name == colouring.name %} active{% endif %}"
                  {% if colouring and o.name == colouring.name %}aria-current="true"{% endif %}
                  title="{{ o.description }}">{{ o.label }}</a>
@@ -51,6 +52,7 @@
             <div class="btn-group btn-group-sm" role="group" aria-labelledby="lens-colour-circuits">
               {% for o in circuit_colourings %}
                 <a href="?{% if colouring %}sites={{ colouring.name }}&amp;{% endif %}circuits={{ o.name }}"
+                   data-lens-keep-state data-lens-drop-bands="circuits"
                    class="btn btn-outline-primary{% if o.name == circuit_colouring.name %} active{% endif %}"
                    {% if o.name == circuit_colouring.name %}aria-current="true"{% endif %}
                    title="{{ o.description }}">{{ o.label }}</a>
@@ -85,7 +87,7 @@
           {% include 'netbox_spatial_lens/inc/stats.html' with stats=world.stats %}
 
           {% comment %}
-          One renderer: a MapLibre globe, drawn by world.js from the config at the foot of the
+          One renderer: a MapLibre globe, drawn by world_map.js from the config at the foot of the
           page. The message covers the map until it is drawn, and stays with the reason when it
           cannot be: no WebGL, or MapLibre could not be loaded. The strip above, the legends and
           the finders work without the map.
@@ -155,9 +157,4 @@
 {% endif %}
 
 {{ map_config|json_script:"lens-map-config" }}
-<script src="{% lens_static 'netbox_spatial_lens/state.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/legend.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/finder.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/export.js' %}" defer></script>
-<script src="{% lens_static 'netbox_spatial_lens/world.js' %}" defer></script>
 {% endblock %}
