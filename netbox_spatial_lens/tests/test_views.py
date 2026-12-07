@@ -210,12 +210,19 @@ class RackCablingFinderTest(ViewTestCase):
         cable_id = self.rack.devices.first().interfaces.first().cable_id
         self.assertContains(response, f'data-lens-pick="{cable_id}"')
 
-    def test_a_row_names_both_ends_so_it_can_be_searched_for(self):
+    def _searched_names(self) -> list[set[str]]:
         cable_id = self.server.interfaces.first().cable_id
         rows = re.findall(rf'data-lens-pick="{cable_id}"\s+data-lens-name="([^"]*)"', self._get().content.decode())
         self.assertTrue(rows)
-        for row in rows:
-            self.assertLessEqual({'srv', 'tor'}, set(row.split()), row)
+        return [set(row.split()) for row in rows]
+
+    def test_a_row_names_both_ends_so_it_can_be_searched_for(self):
+        for words in self._searched_names():
+            self.assertLessEqual({'srv', 'tor'}, words)
+
+    def test_a_cable_inside_the_rack_is_not_found_by_a_missing_rack(self):
+        for words in self._searched_names():
+            self.assertNotIn('None', words)
 
     def test_the_card_says_where_the_cables_are(self):
         # An empty card reads as "no cabling", which is the one thing it must not say when

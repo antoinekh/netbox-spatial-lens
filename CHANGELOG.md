@@ -31,6 +31,7 @@
 - **Rack view:** Names shows the device names in Colour mode too.
 - **Layout editor:** the "Not yet placed" panel no longer says that every rack is placed while it lists a removed rack.
 - **Find boxes and editor fields:** each field has a name, so Chrome no longer reports a form field with no id or name.
+- **Rack view:** a search for "None" in the cabling list no longer finds every cable that stays inside the rack.
 
 ## v0.7.0 (2026-11-30)
 
