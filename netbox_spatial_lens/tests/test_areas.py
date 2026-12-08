@@ -207,4 +207,6 @@ class SceneAreaTest(SimpleTestCase):
         from netbox_spatial_lens.floor_scene import SceneArea
 
         entry = SceneArea(placed([[0, 0], [100, 0], [100, 50]])).as_json()
-        self.assertEqual(set(entry), {'name', 'points', 'facts', 'url'})
+        self.assertEqual(
+            set(entry), {'name', 'points', 'colour', 'fill', 'outline', 'faint', 'value', 'band', 'facts', 'url'}
+        )

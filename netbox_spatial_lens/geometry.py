@@ -17,6 +17,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from dcim.models import Location, Rack
 
     from netbox_spatial_lens.area_labels import AreaLabel
+    from netbox_spatial_lens.colouring import Reading
     from netbox_spatial_lens.models import Floor, LocationPlacement
 
 __all__ = (
@@ -460,9 +461,15 @@ def inner_centre(points: Sequence[Sequence[float]]) -> tuple[float, float]:
 
 @dataclass
 class PlacedArea:
-    """One location drawn on a floor: its outline, and where a click on it leads."""
+    """One location drawn on a floor: its outline, its reading, and where a click on it leads."""
 
     placement: 'LocationPlacement'
+    # The reading of the colouring it wears, or None where it wears none.
+    value: 'Reading | None' = None
+    # Whether the reading fills it or only outlines it: among racks the racks are what the floor shows.
+    filled: bool = False
+    # The racks the reader may see in the location and every location under it.
+    racks: list['Rack'] = field(default_factory=list)
     # The floor drawn of this location, or its own Spatial Lens tab where it has none or several.
     url: str = ''
     # What the hover card lists of the location, as label/value pairs.
@@ -477,6 +484,26 @@ class PlacedArea:
     @property
     def points(self) -> list[list[float]]:
         return self.placement.points
+
+    @property
+    def coloured(self) -> bool:
+        return self.value is not None
+
+    @property
+    def colour(self) -> str:
+        return self.value.colour if self.coloured else ''
+
+    @property
+    def label(self) -> str:
+        return self.value.label if self.coloured else ''
+
+    @property
+    def band(self) -> str:
+        return self.value.band if self.coloured else ''
+
+    @property
+    def has_data(self) -> bool:
+        return self.coloured and self.value.has_data
 
     @property
     def points_attr(self) -> str:
