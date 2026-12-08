@@ -1,0 +1,13 @@
+{% comment %}
+The way up, where NetBox puts it: the map, then the site and the locations this floor is in. The
+floor is the page's title, so it is not said again here. Takes `object`, the floor, and `trail`.
+{% endcomment %}
+<li class="breadcrumb-item"><a href="{% url 'plugins:netbox_spatial_lens:world' %}">World map</a></li>
+{% with site=object.effective_site %}
+  {% if site %}
+    <li class="breadcrumb-item"><a href="{% url 'dcim:site_lens' pk=site.pk %}">{{ site.name }}</a></li>
+  {% endif %}
+{% endwith %}
+{% for location in trail %}
+  <li class="breadcrumb-item"><a href="{% url 'dcim:location_lens' pk=location.pk %}">{{ location.name }}</a></li>
+{% endfor %}

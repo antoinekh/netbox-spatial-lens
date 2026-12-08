@@ -41,6 +41,7 @@
   --lens-muted: var(--tblr-secondary-color, #6c757d);
   --lens-neutral: var(--tblr-secondary, #6c757d);
   --lens-border: var(--tblr-border-color, #dee2e6);
+  --lens-border-strong: var(--tblr-border-active-color, #adb5bd);
   --lens-subtle-bg: var(--tblr-tertiary-bg, #f8f9fa);
   --lens-subtle-bg-strong: var(--tblr-secondary-bg, #e9ecef);
   --lens-danger: var(--tblr-danger, #dc3545);
@@ -1674,4 +1675,17 @@ a.lens-card__action:hover {
 .lens-cables__controls .lens-finder__panel {
   width: 100%;
   min-width: 0;
+}
+
+/* A building heads its storeys, so a site of nine buildings reads as a contents page, not one long grid. */
+.lens-index__heading {
+  margin: 1.5rem 0 .75rem;
+}
+
+.lens-index__storey {
+  margin: .75rem 0 .5rem;
+}
+
+.lens-building + .lens-building {
+  border-top: 1px solid var(--lens-border-strong);
 }

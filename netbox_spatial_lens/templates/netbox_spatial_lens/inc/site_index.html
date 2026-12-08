@@ -1,0 +1,45 @@
+{% comment %}
+The site's own plans, then each building with its plans and its storeys from the top down. Takes `index`, from `lens_index`.
+{% endcomment %}
+{% if index.plans %}
+  {% if index.plans_headed %}<h2 class="lens-index__heading">Site plans</h2>{% endif %}
+  <div class="lens-rooms">
+    {% for room in index.plans %}
+      {% include 'netbox_spatial_lens/inc/room_card.html' with scope=None %}
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% for building in index.buildings %}
+  <section class="lens-building" aria-label="{{ building.location.name|default:'Storeys' }}">
+    {% if building.headed %}
+      <h2 class="lens-index__heading">
+        <i class="mdi mdi-office-building-outline" aria-hidden="true"></i>
+        <a href="{% url 'dcim:location_lens' pk=building.location.pk %}">{{ building.location.name }}</a>
+      </h2>
+    {% endif %}
+    {% for group in building.groups %}
+      {% if group.storey %}
+        <h3 class="lens-index__storey">
+          <i class="mdi mdi-layers-outline" aria-hidden="true"></i>
+          <a href="{% url 'dcim:location_lens' pk=group.storey.location.pk %}">{{ group.storey.location.name }}</a>
+        </h3>
+      {% endif %}
+      <div class="lens-rooms">
+        {% for room in group.cards %}
+          {% include 'netbox_spatial_lens/inc/room_card.html' with scope=group.scope %}
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </section>
+{% endfor %}
+
+{% if index.loose %}
+  {# Floors whose building the reader may not see: listed, under no heading that would name it. #}
+  <h2 class="lens-index__heading">Other floors</h2>
+  <div class="lens-rooms">
+    {% for room in index.loose %}
+      {% include 'netbox_spatial_lens/inc/room_card.html' with scope=None %}
+    {% endfor %}
+  </div>
+{% endif %}

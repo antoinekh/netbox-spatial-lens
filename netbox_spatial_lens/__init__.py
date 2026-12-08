@@ -24,6 +24,10 @@ class SpatialLensConfig(PluginConfig):
         # Custom fields offered as filters, the way tags are, on the floor (racks) and in the rack
         # view (devices): a list of field names. Only select and multiselect fields are used.
         'filter_custom_fields': [],
+        # The custom field on a location that holds its floor level: 0 for the ground floor, 1 above
+        # it, -1 below. A location with a level is a storey, so the site page files its floors by
+        # building and storey; empty, or a site with no level, keeps the site page one grid.
+        'floor_level_field': '',
         # Which devices have their ports on their front, for the cabling in the rack view: a list
         # of words, and a device whose role's slug contains one of them is cabled at its front.
         # NetBox does not record which face of a device a port is on, so the drawing goes by the
