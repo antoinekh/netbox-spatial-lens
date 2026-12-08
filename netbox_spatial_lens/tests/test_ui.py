@@ -18,6 +18,10 @@ from netbox_spatial_lens.tests.base import make_device, make_floor, make_rack, p
 from netbox_spatial_lens.tests.test_views import ViewTestCase
 
 
+def stylesheet() -> str:
+    return (Path(netbox_spatial_lens.__file__).parent / 'static/netbox_spatial_lens/lens.css').read_text()
+
+
 class FloorPageTest(ViewTestCase):
     def setUp(self):
         super().setUp()
@@ -39,10 +43,14 @@ class FloorPageTest(ViewTestCase):
     def test_the_zoom_buttons_have_a_strip_of_their_own_beside_the_plan(self):
         # They are a fixed size on screen, about 30 px wide and .5rem in from the edge: a margin in the
         # drawing's own units narrows with the plan, so on a small one they covered the far wall.
-        css = (Path(netbox_spatial_lens.__file__).parent / 'static/netbox_spatial_lens/lens.css').read_text()
-        rule = re.search(r'\.lens-plan:has\(> \.lens-zoom\) \{[^}]*padding-right: ([\d.]+)rem', css)
+        rule = re.search(r'\.lens-plan:has\(> \.lens-zoom\) \{[^}]*padding-right: ([\d.]+)rem', stylesheet())
         self.assertIsNotNone(rule)
         self.assertGreaterEqual(float(rule.group(1)) * 16, 30 + 8)
+
+    def test_the_zoom_buttons_hover_like_every_other_button(self):
+        # A background of their own outranked Tabler's hover, which lights the icon, so a hovered
+        # button went white on white.
+        self.assertIsNone(re.search(r'\.lens-zoom \.btn[^{]*\{[^}]*background', stylesheet()))
 
     def test_the_racks_are_a_table_that_sorts(self):
         response = self._get('?colour=space')
@@ -139,8 +147,7 @@ class EditorStatusTest(ViewTestCase):
         self.assertIsNotNone(bar)
         self.assertIn('data-lens-status', bar.group(1))
         self.assertIn('data-lens-position', bar.group(1))
-        css = (Path(netbox_spatial_lens.__file__).parent / 'static/netbox_spatial_lens/lens.css').read_text()
-        self.assertRegex(css, r'\.lens-editor-statusbar \{[^}]*min-height')
+        self.assertRegex(stylesheet(), r'\.lens-editor-statusbar \{[^}]*min-height')
 
 
 class WorldRendererTest(ViewTestCase):
