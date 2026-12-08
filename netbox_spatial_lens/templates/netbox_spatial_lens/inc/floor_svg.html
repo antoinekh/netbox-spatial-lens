@@ -20,6 +20,7 @@ find it (`kinds.js`); the classes are for the stylesheet.
      {% if zoomable %}data-lens-zoomable{% endif %}
      data-floor-id="{{ floor.pk }}"
      data-width="{{ floor.width_cm|num }}" data-depth="{{ floor.depth_cm|num }}"
+     data-font="{{ view.font|num }}"
      data-grid="{{ grid_size|default:0|num }}">
 
   <defs>
@@ -84,12 +85,13 @@ find it (`kinds.js`); the classes are for the stylesheet.
         fill="url(#lens-grid-{{ floor.pk }})"/>
 
   {# The locations on this floor, over the drawing and under the racks, so a room never hides its racks. #}
-  {% if areas %}
+  {% if areas or editing %}
     <g class="lens-areas" style="font-size: {{ view.font|num }}px;">
       {% for a in areas %}
         {% if linkify %}<a href="{{ a.url }}" class="lens-area-link">{% endif %}
         <g class="lens-area"
            data-lens-kind="area"
+           data-location-id="{{ a.location.pk }}"
            data-name="{{ a.location.name }}"
            data-facts="{{ a.facts|json_facts }}">
           <title>{{ a.location.name }}</title>

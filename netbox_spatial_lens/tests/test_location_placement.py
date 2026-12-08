@@ -3,6 +3,8 @@ A location on a floor: which ones a plan may show, and what the drawing makes of
 """
 
 import json
+import re
+from decimal import Decimal
 
 from dcim.models import Location, Site
 from django.core.exceptions import ValidationError
@@ -12,8 +14,9 @@ from django.urls import reverse
 from utilities.testing import create_test_user
 
 from netbox_spatial_lens.areas import build_areas
+from netbox_spatial_lens.choices import MeasurementUnitChoices
 from netbox_spatial_lens.forms import LocationPlacementForm
-from netbox_spatial_lens.models import LocationPlacement
+from netbox_spatial_lens.models import Floor, LocationPlacement
 from netbox_spatial_lens.tests.base import LensTestCase, grant, make_floor, make_rack, place, rectangle_outline
 
 
@@ -174,7 +177,7 @@ class BuildAreasTest(CampusTestCase):
 
 
 class AreaPagesTest(CampusTestCase):
-    """The pages that draw locations on a plan."""
+    """The floor page and the editor with locations on a plan."""
 
     def setUp(self):
         self.user = create_test_user()
@@ -230,6 +233,10 @@ class AreaPagesTest(CampusTestCase):
         rack = (24970, 1950, 25030, 2050)
         pages = {
             'floor': (self.site_plan.get_absolute_url(), lambda c: c['areas']),
+            'editor': (
+                reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.site_plan.pk]),
+                lambda c: c['areas'],
+            ),
             'site': (
                 reverse('dcim:site_lens', args=[self.site.pk]),
                 lambda c: [a for card in c['index'].plans for a in card.areas],
@@ -242,6 +249,68 @@ class AreaPagesTest(CampusTestCase):
                 self.assertIsNone(label.leader)
                 x0, y0, x1, y1 = label.box
                 self.assertFalse(x0 < rack[2] and rack[0] < x1 and y0 < rack[3] and rack[1] < y1, label.box)
+
+    def test_the_editor_offers_the_buildings_not_yet_on_the_site_plan(self):
+        response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.site_plan.pk]))
+        self.assertContains(response, f'data-lens-location="{self.other.pk}"')
+        self.assertNotContains(response, f'data-lens-location="{self.building.pk}"')
+        # A storey is not offered on the site plan: it goes on its building's section.
+        self.assertNotContains(response, f'data-lens-location="{self.ground.pk}"')
+
+    def test_the_editor_writes_its_note_for_an_empty_panel_while_locations_are_offered(self):
+        # The editor moves locations in and out of the panel, so the stylesheet shows the note when the panel empties.
+        response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.site_plan.pk]))
+        self.assertContains(response, f'data-lens-location="{self.other.pk}"')
+        self.assertContains(response, 'Every location under this plan is on it.')
+
+    def open_editor_as_layout_reader(self, actions, constraints=None):
+        """The site plan's editor for someone who lays racks out, with `actions` on location placements."""
+        self.user.is_superuser = False
+        self.user.save()
+        for model in ('netbox_spatial_lens.floor', 'dcim.location', 'dcim.rack', 'dcim.device'):
+            grant(self.user, model)
+        grant(self.user, 'netbox_spatial_lens.rackplacement', actions=('view', 'change'))
+        grant(self.user, 'netbox_spatial_lens.locationplacement', actions=actions, constraints=constraints)
+        return self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.site_plan.pk]))
+
+    def test_the_editor_does_not_offer_a_location_placed_out_of_the_readers_sight(self):
+        # Offered again, it would be refused on save: a location is placed once on a floor.
+        response = self.open_editor_as_layout_reader(('view', 'change'), constraints={'pk': 0})
+        self.assertContains(response, f'data-lens-location="{self.other.pk}"')
+        self.assertNotContains(response, f'data-lens-location="{self.building.pk}"')
+
+    def test_the_editor_tells_its_script_that_a_reader_without_add_and_delete_may_do_neither(self):
+        config = self.open_editor_as_layout_reader(('view', 'change')).context['areas_config']
+        self.assertEqual((config['canAdd'], config['canDelete']), (False, False))
+
+    def test_the_editor_sets_up_no_area_editing_for_a_reader_without_change(self):
+        # Without the panel and its config the script leaves the areas alone, so a press on one pans the plan.
+        response = self.open_editor_as_layout_reader(('view',))
+        self.assertNotContains(response, 'data-lens-areas')
+        self.assertNotContains(response, 'lens-areas-config')
+
+    def test_the_editor_hands_the_outline_rules_to_its_script(self):
+        from netbox_spatial_lens.geometry import MAX_OUTLINE_CORNERS
+
+        response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.site_plan.pk]))
+        self.assertEqual(response.context['areas_config']['maxCorners'], MAX_OUTLINE_CORNERS)
+
+    def test_a_new_area_fits_on_a_floor_narrower_than_a_metre(self):
+        closet = make_floor(self.site, name='Closet', width=Decimal('0.5'), depth=Decimal('0.4'))
+        response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[closet.pk]))
+        self.assertLessEqual(response.context['areas_config']['side'], 40)
+
+    def test_a_corner_the_editor_stops_at_the_far_wall_is_accepted(self):
+        # The editor stops a corner at the width the page writes, to a tenth of a centimetre: 36.98 ft,
+        # 1127.1504 cm, is written as 1127.2, as far past the wall as the rounding of any width in feet goes.
+        hall = Floor.objects.create(
+            name='Hall', site=self.site, width=Decimal('36.98'), depth=10, unit=MeasurementUnitChoices.FEET
+        )
+        response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[hall.pk]))
+        wall = float(re.search(rf'data-floor-id="{hall.pk}"\s+data-width="([\d.]+)"', response.content.decode())[1])
+        self.assertGreater(wall, hall.width_cm)
+        outline = [[0, 0], [wall, 0], [wall, 100], [0, 100]]
+        LocationPlacement(floor=hall, location=self.other, points=outline).full_clean()
 
     def test_the_site_page_draws_the_areas_on_the_thumbnail(self):
         response = self.client.get(reverse('dcim:site_lens', args=[self.site.pk]))

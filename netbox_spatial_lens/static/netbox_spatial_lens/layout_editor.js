@@ -11,6 +11,7 @@
  * The page keeps no view state: its hash is the layer form's `calibrate` request, not a view to
  * restore.
  */
+import { setupAreas } from 'lens/areas';
 import { errorText, readConfig, requiredData, requiredElement, requiredNumber } from 'lens/core';
 import { RACK } from 'lens/kinds';
 import { setupLayers } from 'lens/layers';
@@ -57,9 +58,50 @@ function drawRack(svg, { id, name, width, depth }) {
 }
 
 // What a press on the plan does: select and drag a rack, put down the rack picked from the
-// panel, or work on the background layer being calibrated.
-const MODE = Object.freeze({ IDLE: 'idle', PLACING: 'placing', CALIBRATING: 'calibrating' });
+// panel, work on the background layer being calibrated, or let a part such as the areas take it.
+export const MODE = Object.freeze({ IDLE: 'idle', PLACING: 'placing', CALIBRATING: 'calibrating', PART: 'part' });
 /** @typedef {typeof MODE[keyof typeof MODE]} Mode */
+
+// What waits to be written for an object, and the edits that change it; a part saves its own
+// objects by the same table as the racks.
+export const INTENT = Object.freeze({ CREATE: 'create', UPDATE: 'update', DELETE: 'delete' });
+/** @typedef {typeof INTENT[keyof typeof INTENT]} Intent */
+export const EDIT = Object.freeze({ MOVE: 'move', REMOVE: 'remove', PLACE: 'place', SAVED: 'saved' });
+/** @typedef {typeof EDIT[keyof typeof EDIT]} Edit */
+
+/* The one table of how an edit changes what waits to be written for a rack or a part's object; null is nothing. */
+/**
+ * @param {Intent | null} current
+ * @param {Edit} edit
+ * @returns {Intent | null}
+ */
+export function nextIntent(current, edit) {
+  switch (edit) {
+    case EDIT.MOVE:
+      // A rack placed in this session stays a create when it is moved again.
+      return current === INTENT.CREATE ? INTENT.CREATE : INTENT.UPDATE;
+    case EDIT.REMOVE:
+      // Never saved, so there is nothing on the server to delete.
+      return current === INTENT.CREATE ? null : INTENT.DELETE;
+    case EDIT.PLACE:
+      // A rack taken off in this session still has its placement on the server until Save,
+      // so putting it back down moves that placement rather than creating a second one.
+      return current === INTENT.DELETE ? INTENT.UPDATE : INTENT.CREATE;
+    case EDIT.SAVED:
+      return null;
+  }
+  throw new Error(`unknown edit: ${edit}`);
+}
+
+/**
+ * A thing placed in this session can always be taken off again, since there is nothing on the
+ * server to delete yet; a saved one needs the delete permission.
+ * @param {Intent | null | undefined} current
+ * @param {boolean} canDelete
+ */
+export function mayRemove(current, canDelete) {
+  return canDelete || current === INTENT.CREATE;
+}
 
 /**
  * Something else on the floor that is edited here and saved with the racks, such as the
@@ -68,8 +110,12 @@ const MODE = Object.freeze({ IDLE: 'idle', PLACING: 'placing', CALIBRATING: 'cal
  * @property {() => any} snapshot
  * @property {(state: any) => void} restore
  * @property {() => number} pending The number of its unsaved changes.
- * @property {(event: PointerEvent) => boolean} claims Takes a press on the plan while calibrating.
- * @property {() => void} leave Calibrating has ended.
+ * @property {(event: PointerEvent) => boolean} claims Takes a press on the plan while calibrating or in its own mode.
+ * @property {() => void} leave Calibrating, or the part's own mode, has ended.
+ * @property {(event: PointerEvent) => boolean} [press] Takes a press that no rack took, and says whether it was its own.
+ * @property {() => void} [deselect] A rack was selected, and one thing is selected at a time.
+ * @property {() => boolean} [removable] Whether what it has selected may be taken off with Remove.
+ * @property {() => void} [remove] Takes off what it has selected.
  * @property {() => string} position The text for what it has selected.
  * @property {() => string} prompt What it asks the reader to do next, or ''.
  * @property {(failures: string[]) => Promise<void>} save
@@ -89,6 +135,12 @@ const MODE = Object.freeze({ IDLE: 'idle', PLACING: 'placing', CALIBRATING: 'cal
  * @property {() => boolean} editable
  * @property {typeof MODE} MODE
  * @property {(mode: Mode) => void} setMode
+ * @property {typeof INTENT} INTENT
+ * @property {typeof EDIT} EDIT
+ * @property {(current: Intent | null, edit: Edit) => Intent | null} nextIntent
+ * @property {(current: Intent | null | undefined, canDelete: boolean) => boolean} mayRemove
+ * @property {(url: string, keyOf: (row: any) => string) => Promise<Map<string, number>>} placementIds
+ * @property {(value: number) => number} snap
  * @property {(part: EditorPart) => void} addPart
  */
 
@@ -113,11 +165,8 @@ function setupEditor(svg, config) {
   // What waits to be written for each rack, by rack id; a rack with no entry is unchanged.
   // Tracked per rack rather than as a list of edits, because a rack placed and then taken off
   // before saving cancels out.
-  const INTENT = Object.freeze({ CREATE: 'create', UPDATE: 'update', DELETE: 'delete' });
-  /** @typedef {typeof INTENT[keyof typeof INTENT]} Intent */
   /** @type {Map<string, Intent>} */
   const pending = new Map();
-  const EDIT = Object.freeze({ MOVE: 'move', REMOVE: 'remove', PLACE: 'place', SAVED: 'saved' });
   /** @type {Element | null} */
   let selected = null;
   /** @type {Mode} */
@@ -206,7 +255,8 @@ function setupEditor(svg, config) {
     notice = null;
     pending.clear();
     state.pending.forEach((intent, rackId) => pending.set(rackId, intent));
-    if (mode === MODE.PLACING) setMode(MODE.IDLE);
+    // A rack or a location picked before the step undone may be back on the plan, so no pick outlives it.
+    if (mode === MODE.PLACING || mode === MODE.PART) setMode(MODE.IDLE);
     parts.forEach((part, index) => part.restore(state.parts[index]));
     if (selected && !selected.isConnected) select(null);
     refreshControls();
@@ -283,33 +333,9 @@ function setupEditor(svg, config) {
     });
   }
 
-  /* The one table of how an edit changes what waits to be written for a rack; null is nothing. */
-  /**
-   * @param {Intent | null} current
-   * @param {typeof EDIT[keyof typeof EDIT]} edit
-   * @returns {Intent | null}
-   */
-  function nextIntent(current, edit) {
-    switch (edit) {
-      case EDIT.MOVE:
-        // A rack placed in this session stays a create when it is moved again.
-        return current === INTENT.CREATE ? INTENT.CREATE : INTENT.UPDATE;
-      case EDIT.REMOVE:
-        // Never saved, so there is nothing on the server to delete.
-        return current === INTENT.CREATE ? null : INTENT.DELETE;
-      case EDIT.PLACE:
-        // A rack taken off in this session still has its placement on the server until Save,
-        // so putting it back down moves that placement rather than creating a second one.
-        return current === INTENT.DELETE ? INTENT.UPDATE : INTENT.CREATE;
-      case EDIT.SAVED:
-        return null;
-    }
-    throw new Error(`unknown edit: ${edit}`);
-  }
-
   /**
    * @param {string} rackId
-   * @param {typeof EDIT[keyof typeof EDIT]} edit
+   * @param {Edit} edit
    */
   function record(rackId, edit) {
     const next = nextIntent(pending.get(rackId) || null, edit);
@@ -340,7 +366,8 @@ function setupEditor(svg, config) {
     pendingRack = rack;
     unplacedPanel.querySelectorAll('.is-selected').forEach((node) => node.classList.remove('is-selected'));
     if (rack) rack.node.classList.add('is-selected');
-    if (previous === MODE.CALIBRATING && next !== MODE.CALIBRATING) parts.forEach((part) => part.leave());
+    const partsTook = previous === MODE.CALIBRATING || previous === MODE.PART;
+    if (partsTook && next !== previous) parts.forEach((part) => part.leave());
     if (next !== MODE.IDLE) select(null);
     refreshControls();
   }
@@ -350,6 +377,8 @@ function setupEditor(svg, config) {
     if (selected) selected.classList.remove('is-selected');
     selected = node;
     if (node) node.classList.add('is-selected');
+    // One thing is selected on the plan at a time, a rack or whatever a part selects.
+    if (node) parts.forEach((part) => part.deselect?.());
     refreshControls();
   }
 
@@ -372,9 +401,10 @@ function setupEditor(svg, config) {
     const saving = !editable();
     const hasSelection = Boolean(selected);
     const changes = changeCount();
-    // A rack placed in this session can always be taken off again: there is nothing to delete
-    // on the server yet. A saved one needs the delete permission.
-    const removable = selected && (config.canDelete || pending.get(requiredData(selected, 'rackId')) === INTENT.CREATE);
+    // One Remove for the plan: the rack selected, or what a part has selected.
+    const removable = selected
+      ? mayRemove(pending.get(requiredData(selected, 'rackId')), config.canDelete)
+      : parts.some((part) => part.removable?.());
     removeButton.disabled = saving || !removable;
     rotateButtons.forEach((b) => {
       b.disabled = saving || !hasSelection;
@@ -408,13 +438,14 @@ function setupEditor(svg, config) {
 
   svg.addEventListener('pointerdown', function (event) {
     if (!editable()) return;
-    if (mode === MODE.CALIBRATING) {
+    if (mode === MODE.CALIBRATING || mode === MODE.PART) {
       parts.forEach((part) => part.claims(event));
       return;
     }
     const node = /** @type {Element} */ (event.target).closest(RACK.selector);
     if (!node) {
       if (pendingRack) placeRack(event, pendingRack);
+      else parts.some((part) => part.press?.(event));
       return;
     }
     setMode(MODE.IDLE);
@@ -477,7 +508,11 @@ function setupEditor(svg, config) {
   });
 
   removeButton.addEventListener('click', function () {
-    if (!selected || removeButton.disabled || !editable()) return;
+    if (removeButton.disabled || !editable()) return;
+    if (!selected) {
+      parts.find((part) => part.removable?.())?.remove?.();
+      return;
+    }
     const node = selected;
     const rackId = requiredData(node, 'rackId');
     checkpoint();
@@ -660,19 +695,22 @@ function setupEditor(svg, config) {
 
      Paged, because a large hall can hold more placements than the API returns at once and a
      truncated map would report every rack past the first page as "no longer exists". */
-  /** @returns {Promise<Map<string, number>>} */
-  async function placementIdsByRack() {
+  /**
+   * The placements on this floor at `url`, by the id of what each places: a rack, or a part's object.
+   * @param {string} url
+   * @param {(row: any) => string} keyOf
+   * @returns {Promise<Map<string, number>>}
+   */
+  async function readPlacementIds(url, keyOf) {
     /** @type {Map<string, number>} */
-    const byRack = new Map();
-    let url = `${config.placementsUrl}?floor_id=${config.floorId}&limit=500`;
-    while (url) {
-      const page = await request('GET', url);
-      page.results.forEach((/** @type {{ id: number, rack: { id: number } }} */ row) =>
-        byRack.set(String(row.rack.id), row.id)
-      );
-      url = page.next;
+    const byKey = new Map();
+    let next = `${url}?floor_id=${config.floorId}&limit=500`;
+    while (next) {
+      const page = await request('GET', next);
+      page.results.forEach((/** @type {{ id: number }} */ row) => byKey.set(keyOf(row), row.id));
+      next = page.next;
     }
-    return byRack;
+    return byKey;
   }
 
   async function writeChanges() {
@@ -680,7 +718,7 @@ function setupEditor(svg, config) {
     // change rather than two.
     let placementIds;
     try {
-      placementIds = await placementIdsByRack();
+      placementIds = await readPlacementIds(config.placementsUrl, (row) => String(row.rack.id));
     } catch (error) {
       console.error('netbox-spatial-lens could not read placements:', error);
       return { text: 'Could not read the current layout. See the console.', failed: true };
@@ -763,6 +801,12 @@ function setupEditor(svg, config) {
     editable: editable,
     MODE: MODE,
     setMode: setMode,
+    INTENT: INTENT,
+    EDIT: EDIT,
+    nextIntent: nextIntent,
+    mayRemove: mayRemove,
+    placementIds: readPlacementIds,
+    snap: snap,
     addPart: function (part) {
       parts.push(part);
       refreshControls();
@@ -773,12 +817,17 @@ function setupEditor(svg, config) {
   return editor;
 }
 
-/** The layout page: its plan made zoomable, the editor, then the background layers that register with it. */
+/** The layout page: its plan made zoomable, the editor, then the background layers and the areas that register with it. */
 export function startLayoutEditor() {
   makePlansZoomable();
   const svg = /** @type {SVGSVGElement | null} */ (document.querySelector('.lens-floor'));
   const config = readConfig('lens-editor-config');
   const editor = svg && config ? setupEditor(svg, config) : null;
+  if (!editor) return;
   const panel = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-layers]'));
-  if (editor && panel) setupLayers(panel, editor);
+  if (panel) setupLayers(panel, editor);
+  // Written only for a reader who may change the areas.
+  const areasPanel = /** @type {HTMLElement | null} */ (document.querySelector('[data-lens-areas]'));
+  const areasConfig = readConfig('lens-areas-config');
+  if (areasPanel && areasConfig) setupAreas(areasPanel, editor, areasConfig);
 }

@@ -20,7 +20,7 @@ from netbox.views import generic
 from utilities.views import ViewTab, register_model_view
 
 from netbox_spatial_lens import filtersets, forms, tables
-from netbox_spatial_lens.areas import build_areas
+from netbox_spatial_lens.areas import build_areas, editor_config, placeable_locations
 from netbox_spatial_lens.buildings import RoomCard, file_cards, location_levels
 from netbox_spatial_lens.cabling import kind_legend
 from netbox_spatial_lens.colouring import Level, registry
@@ -204,9 +204,18 @@ class FloorLayoutView(generic.ObjectView):
         racks = Rack.objects.restrict(request.user, 'view')
         devices = Device.objects.restrict(request.user, 'view')
         can_change_layers = request.user.has_perm('netbox_spatial_lens.change_floorlayer')
+        locations = Location.objects.restrict(request.user, 'view')
+        placed = build_layout(instance, None, racks=racks, devices=devices)
+        areas = build_areas(
+            [instance], racks=racks, locations=locations, user=request.user, placed_racks={instance.pk: placed}
+        )[instance.pk]
         return {
+            'areas': areas,
+            'can_change_areas': request.user.has_perm('netbox_spatial_lens.change_locationplacement'),
+            'areas_config': editor_config(instance, request.user),
+            'placeable_locations': placeable_locations(instance, locations),
             'trail': location_trail(instance.location, user=request.user, floor=instance),
-            'placed_racks': build_layout(instance, None, racks=racks, devices=devices),
+            'placed_racks': placed,
             # What the editor may do besides moving a rack. The tab needs change; placing a rack
             # needs add and taking one off the floor needs delete, and a control the API would
             # refuse is not offered.

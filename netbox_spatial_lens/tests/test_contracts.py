@@ -81,6 +81,10 @@ class ContractTest(LensTestCase):
         self.assertEqual([area['name'] for area in config['scene']['areas']], ['Hall'])
         assert_matches_schema(self, 'floor3d_config', config)
 
+    def test_the_areas_config_matches_its_schema(self):
+        response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.floor.pk]))
+        assert_matches_schema(self, 'areas_config', page_json(response, 'lens-areas-config'))
+
     def test_the_layer_upload_config_matches_its_schema(self):
         response = self.client.get(reverse('plugins:netbox_spatial_lens:floorlayer_add'))
         assert_matches_schema(self, 'layer_upload_config', page_json(response, 'lens-layer-upload-config'))
