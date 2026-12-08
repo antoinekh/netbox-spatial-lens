@@ -649,10 +649,6 @@ a.lens-card__action:hover {
   flex-direction: column;
 }
 
-.lens-zoom .btn {
-  background: var(--lens-bg);
-}
-
 .lens-hover {
   position: absolute;
   z-index: 5;
