@@ -5,6 +5,11 @@
 ### Changed
 
 - **CI:** the suite also runs on NetBox 4.7.7, the latest 4.7 release.
+- **Development:** the dev stack runs on port 8900 and serves the CSS and JS from the source, so `make static` is gone; `make test` takes `ARGS`.
+
+### Fixed
+
+- **Floor and layout editor:** a hovered zoom button stays readable, as the 3D and 2D buttons do, instead of going white on white. ([#20](https://github.com/antoinekh/netbox-spatial-lens/pull/20) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 
 ## v0.8.0 (2026-12-07)
 
