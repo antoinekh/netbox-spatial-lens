@@ -16,7 +16,6 @@ netbox/
 ```bash
 make up          # start the stack (NetBox 4.7 on http://localhost:8890)
 make demo-data   # drop the database and load netbox-demo-data, then migrate
-make static      # collect the plugin's CSS and JS
 make enrich      # fill in the fields the demo data leaves blank
 make autoplace   # create a floor per site and lay its racks out in rows
 make enrich      # again, to draw a plan under each floor autoplace created
@@ -27,7 +26,7 @@ The override mounts only `dev/configuration/plugins.py` over netbox-docker's own
 
 Sign in as `admin` / `admin`. `make help` lists the rest: `reload`, `migrations`, `shell`, `logs`, `lint`, `format`.
 
-Two of these are easy to forget. **A plugin on `PYTHONPATH` is not collected by the entrypoint**, so run `make static` after touching anything under `static/`. And a template change needs `make reload`, not `make static`. [docs/gotchas.md](gotchas.md) has the rest.
+One is easy to forget: **a Python or template change needs `make reload`**. A change under `static/` needs nothing, because the stack mounts the plugin's static files over NetBox's static directory. [docs/gotchas.md](gotchas.md) has the rest.
 
 ## Filling the demo database
 
@@ -81,7 +80,6 @@ In the demo data, `MDF` is the site worth looking at: 26 racks, of which 24 are 
 
 ```bash
 make up EXAMPLES=true   # the stack, with the examples registered
-make static             # again: recreating the containers drops the collected files
 make examples           # create heat_load_kw, support_end and service_tier, and fill them in
 ```
 

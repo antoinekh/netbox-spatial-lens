@@ -37,7 +37,6 @@ Run every command from the repository root, not from `dev/`.
 ```bash
 make up          # start NetBox 4.7 with the plugin mounted
 make demo-data   # drop the database, load netbox-demo-data, migrate (destroys the dev database)
-make static      # collect the plugin CSS and JS
 make enrich      # fill in footprints, coordinates, cabling and circuits the demo data lacks
 make autoplace   # create a floor per site and lay the racks out in rows
 make enrich      # again, to draw a plan under each floor autoplace created
@@ -51,7 +50,6 @@ Open http://localhost:8890 and sign in as `admin` / `admin`.
 make up          # start the stack; the database volume keeps its data
 make down        # stop the stack
 make reload      # restart NetBox and the worker after a Python or template change
-make static      # collect again after a change under static/
 make migrate     # apply plugin migrations
 make migrations  # generate plugin migrations
 make test        # run the test suite in the container
@@ -64,7 +62,7 @@ make shell       # Django shell
 
 ## Things to know
 
-- The plugin source is mounted, not installed. A Python or template change needs `make reload`. A change under `static/` needs `make static`.
+- The plugin source is mounted, not installed. A Python or template change needs `make reload`. A change under `static/` is served at once: the stack mounts the plugin's static files over NetBox's static directory.
 - `make up BRANCHING=true` also mounts `../netbox-branching` and enables it. `make test` then also runs `tests/test_branching.py`.
 - `make up EXAMPLES=true` also enables `dev/lens_examples`, the colourings from `docs/extending.md`, and the `compliancy` custom field filter. `make examples` fills in the fields they read. See [docs/development.md](../docs/development.md#the-extending-examples).
 - The override mounts only `configuration/plugins.py` over netbox-docker's config directory, so `configuration.py`, `extra.py` and `logging.py` stay netbox-docker's own.

@@ -15,8 +15,8 @@ Things about NetBox and about this stack that cost time to find out. Each one is
 
 ## This stack
 
-- **A plugin on `PYTHONPATH` is not collected by the entrypoint.** Run `make static` after touching anything under `static/`.
-- **A template change needs `make reload`, not `make static`.** Django caches the loaded templates.
+- **A plugin on `PYTHONPATH` is not collected by the entrypoint.** The stack mounts the plugin's static files over NetBox's static directory instead, so a change under `static/` is served at once.
+- **A Python or template change needs `make reload`.** Django caches the loaded templates.
 - **A browser with no GPU has no WebGL**, and the rack view and the world map then show their "needs WebGL" message, and the floor opens in 2D. The DevTools browser under WSL is one. For a headless check, start Chrome with `--use-angle=swiftshader --enable-unsafe-swiftshader`.
 - **The demo SQL dump inserts explicit ids without advancing the sequences**, so the first row NetBox writes afterwards collides. `manage.py sqlsequencereset` for the affected apps fixes it. The symptom is a worker container that dies on `duplicate key value violates unique constraint "core_job_pkey"`.
 

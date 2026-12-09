@@ -70,12 +70,6 @@ demo-data:  ## Drop the database and load the NetBox demo data, then migrate
 	@echo "Waiting for NetBox to migrate the plugin tables in..."
 	$(RUN) up -d --wait netbox netbox-worker
 
-.PHONY: static
-static:  ## Collect the plugin's CSS and JS into NetBox's static directory
-	@# Runs as root: the static directory is owned by root in the image, and a plugin mounted
-	@# on PYTHONPATH rather than pip-installed is not collected by the entrypoint.
-	$(RUN) exec -T --user root netbox /opt/netbox/venv/bin/python /opt/netbox/netbox/manage.py collectstatic --no-input
-
 .PHONY: enrich
 enrich:  ## Fill in the fields the demo data leaves blank, so the views have something to draw
 	$(EXEC) lens_enrich --all

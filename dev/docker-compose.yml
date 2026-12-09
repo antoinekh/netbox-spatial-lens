@@ -28,6 +28,9 @@ x-netbox: &netbox
     # logging.py that we never edited and that would drift from netbox-docker's own.
     - ../netbox-spatial-lens/dev/configuration/plugins.py:/etc/netbox/config/plugins.py:z,ro
     - ../netbox-spatial-lens:/opt/netbox/plugins/netbox-spatial-lens:z
+    # The entrypoint does not collect a plugin on PYTHONPATH, and a collected copy goes stale
+    # after each edit or container re-creation, so NetBox serves the source files directly.
+    - ../netbox-spatial-lens/netbox_spatial_lens/static/netbox_spatial_lens:/opt/netbox/netbox/static/netbox_spatial_lens:z,ro
     # A sibling checkout, mounted read-only and only imported when NETBOX_BRANCHING is true.
     - ../netbox-branching:/opt/netbox/plugins/netbox-branching:z,ro
 
