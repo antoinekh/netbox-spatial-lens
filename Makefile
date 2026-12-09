@@ -84,7 +84,7 @@ examples:  ## Fill in the custom fields the extending examples colour by (needs 
 
 .PHONY: test
 test:  ## Run the plugin test suite inside the container, without the browser tests
-	$(EXEC) test netbox_spatial_lens --keepdb -v 2 --exclude-tag browser
+	$(EXEC) test netbox_spatial_lens --keepdb -v 2 --exclude-tag browser $(ARGS)
 
 .PHONY: playwright-version
 playwright-version:  ## Print the Playwright version the browser tests use

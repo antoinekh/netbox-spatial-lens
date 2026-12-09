@@ -52,7 +52,7 @@ make down        # stop the stack
 make reload      # restart NetBox and the worker after a Python or template change
 make migrate     # apply plugin migrations
 make migrations  # generate plugin migrations
-make test        # run the test suite in the container
+make test        # run the test suite in the container (make test ARGS="-k floor" for some)
 make lint        # ruff check and format --check
 make logs        # follow the NetBox log
 make shell       # Django shell
