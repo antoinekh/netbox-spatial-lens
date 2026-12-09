@@ -2,7 +2,7 @@
 #
 # Its own Compose project name, so it has its own database and volumes and can run beside the
 # netbox-change-control stacks without touching them. Ports are shifted again for the same
-# reason: 8890 for the web container and 5435 for PostgreSQL.
+# reason: 8900 for the web container and 5435 for PostgreSQL.
 #
 # Relative paths resolve against netbox-docker/, which is the Compose project directory,
 # because the base file is passed first and Compose takes the project directory from it.
@@ -38,7 +38,7 @@ services:
   netbox:
     <<: *netbox
     ports:
-      - "8890:8080"
+      - "8900:8080"
     healthcheck:
       start_period: 600s
   netbox-worker:

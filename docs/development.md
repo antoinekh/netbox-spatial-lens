@@ -14,7 +14,7 @@ netbox/
 ```
 
 ```bash
-make up          # start the stack (NetBox 4.7 on http://localhost:8890)
+make up          # start the stack (NetBox 4.7 on http://localhost:8900)
 make demo-data   # drop the database and load netbox-demo-data, then migrate
 make enrich      # fill in the fields the demo data leaves blank
 make autoplace   # create a floor per site and lay its racks out in rows

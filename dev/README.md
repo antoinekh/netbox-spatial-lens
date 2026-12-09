@@ -27,7 +27,7 @@ git clone https://github.com/netboxlabs/netbox-branching.git   # optional
 
 | Service | Host port |
 |---|---|
-| NetBox web | 8890 |
+| NetBox web | 8900 |
 | PostgreSQL | 5435 |
 
 ## First start
@@ -42,7 +42,7 @@ make autoplace   # create a floor per site and lay the racks out in rows
 make enrich      # again, to draw a plan under each floor autoplace created
 ```
 
-Open http://localhost:8890 and sign in as `admin` / `admin`.
+Open http://localhost:8900 and sign in as `admin` / `admin`.
 
 ## Day to day
 
