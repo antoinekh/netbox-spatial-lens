@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- **CI:** the suite also runs on NetBox 4.7.7, the latest 4.7 release.
+
 ## v0.8.0 (2026-12-07)
 
 ### Changed

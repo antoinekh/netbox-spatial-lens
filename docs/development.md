@@ -135,7 +135,7 @@ Three GitHub Actions workflows live in `.github/workflows/`:
 | Workflow | Runs on | Does |
 |---|---|---|
 | `lint.yaml` | every pull request and push to `master` | `make lint`: `ruff check` and `ruff format --diff` |
-| `tests.yaml` | every pull request and push to `master` | the suite on NetBox 4.7.0 with Python 3.12, 3.13 and 3.14, once more on 3.12 with netbox-branching, and the browser tests in Chromium on 3.12, against PostgreSQL 17 and Redis 7; also fails on a missing migration; and, on Node 24, `make js-lint`, `make js-contracts-check`, `make js-modules-check`, `make js-types` and `make test-js` |
+| `tests.yaml` | every pull request and push to `master` | the suite on NetBox 4.7.0 with Python 3.12, 3.13 and 3.14, once more on 3.12 with netbox-branching, on the latest NetBox 4.7 release (4.7.7) with Python 3.14, and the browser tests in Chromium on 3.12, against PostgreSQL 17 and Redis 7; also fails on a missing migration; and, on Node 24, `make js-lint`, `make js-contracts-check`, `make js-modules-check`, `make js-types` and `make test-js` |
 | `release.yaml` | a published GitHub release, or by hand | builds the wheel and sdist, runs `twine check`, and publishes to PyPI; a manual run only builds and checks |
 
 The tests job configures NetBox with `testing/configuration.py`. `LENS_BRANCHING=true` adds netbox-branching to it.

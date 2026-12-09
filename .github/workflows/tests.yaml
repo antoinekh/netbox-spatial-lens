@@ -54,6 +54,11 @@ jobs:
           - netbox: 'v4.7.0'
             python: '3.12'
             branching: true
+          # 4.7.0 is the oldest release the plugin supports, and a patch release can still change
+          # what it relies on.
+          - netbox: 'v4.7.7'
+            python: '3.14'
+            branching: false
           # The browser tests (tagged `browser`) run once, in Chromium, apart from the suite.
           - netbox: 'v4.7.0'
             python: '3.12'
