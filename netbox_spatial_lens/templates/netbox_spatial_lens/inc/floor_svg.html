@@ -95,8 +95,16 @@ find it (`kinds.js`); the classes are for the stylesheet.
           <title>{{ a.location.name }}</title>
           {# An attribute, since the image export copies attributes and not this style. #}
           <polygon class="lens-area-body" vector-effect="non-scaling-stroke" points="{{ a.points_attr }}"/>
-          <text class="lens-area-label" x="{{ a.centre.0|num }}" y="{{ a.centre.1|num }}"
-                dominant-baseline="middle" text-anchor="middle">{{ a.location.name }}</text>
+          {% with label=a.name_label %}
+            {% if label.leader %}
+              {# Its width as an attribute too, like the outline's, for the image export. #}
+              <line class="lens-area-leader" vector-effect="non-scaling-stroke" x1="{{ label.leader.0.0|num }}" y1="{{ label.leader.0.1|num }}"
+                    x2="{{ label.leader.1.0|num }}" y2="{{ label.leader.1.1|num }}"/>
+              <circle class="lens-area-anchor" cx="{{ label.leader.0.0|num }}" cy="{{ label.leader.0.1|num }}" r="{{ label.dot|num }}"/>
+            {% endif %}
+            <text class="lens-area-label{% if label.leader %} lens-area-label--beside{% endif %}" x="{{ label.x|num }}" y="{{ label.y|num }}"
+                  dominant-baseline="middle" text-anchor="middle">{% for line, y in label.rows %}<tspan x="{{ label.x|num }}" y="{{ y|num }}">{{ line }}</tspan>{% endfor %}</text>
+          {% endwith %}
         </g>
         {% if linkify %}</a>{% endif %}
       {% endfor %}

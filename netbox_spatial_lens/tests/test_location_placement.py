@@ -212,6 +212,37 @@ class AreaPagesTest(CampusTestCase):
         config = self.client.get(hall.get_absolute_url()).context['floor3d_config']
         self.assertEqual(len(config['scene']['areas']), 1)
 
+    def test_the_plan_breaks_a_long_name_and_ties_one_that_does_not_fit_to_its_area(self):
+        # On a plan 600 m wide a letter is about 4.7 m: "Main building" needs two lines in 60 m,
+        # and "Tower" does not fit in its 10 m at all.
+        self.area(self.site_plan, self.other, x=20000, width=6000, depth=3000).save()
+        response = self.client.get(self.site_plan.get_absolute_url())
+        self.assertContains(response, '>Main</tspan>')
+        self.assertContains(response, '>building</tspan>')
+        self.assertContains(response, 'class="lens-area-leader"', count=1)
+        # Only that name is marked to answer the pointer for its area, since it does not stand on it.
+        self.assertContains(response, 'class="lens-area-label lens-area-label--beside"', count=1)
+
+    def test_a_name_keeps_off_the_racks_on_every_page_that_draws_it(self):
+        # A rack in the middle of "Main building": its name moves off it, still inside the area.
+        self.area(self.site_plan, self.other, x=20000, width=10000, depth=4000).save()
+        place(self.site_plan, make_rack(self.site, name='R1'), x=25000, y=2000)
+        rack = (24970, 1950, 25030, 2050)
+        pages = {
+            'floor': (self.site_plan.get_absolute_url(), lambda c: c['areas']),
+            'site': (
+                reverse('dcim:site_lens', args=[self.site.pk]),
+                lambda c: [a for card in c['index'].plans for a in card.areas],
+            ),
+        }
+        for page, (url, areas_of) in pages.items():
+            with self.subTest(page):
+                (area,) = [a for a in areas_of(self.client.get(url).context) if a.location == self.other]
+                label = area.name_label
+                self.assertIsNone(label.leader)
+                x0, y0, x1, y1 = label.box
+                self.assertFalse(x0 < rack[2] and rack[0] < x1 and y0 < rack[3] and rack[1] < y1, label.box)
+
     def test_the_site_page_draws_the_areas_on_the_thumbnail(self):
         response = self.client.get(reverse('dcim:site_lens', args=[self.site.pk]))
         self.assertContains(response, 'class="lens-area')

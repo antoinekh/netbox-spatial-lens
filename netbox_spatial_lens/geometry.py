@@ -5,10 +5,10 @@ A placement stores a position and an angle. How big the rack is comes from the r
 the drawing follows the inventory instead of holding a second copy of it that can drift.
 """
 
+import math
 import re
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
-from functools import cached_property
 from typing import TYPE_CHECKING
 
 from netbox.plugins import get_plugin_config
@@ -16,9 +16,11 @@ from netbox.plugins import get_plugin_config
 if TYPE_CHECKING:  # pragma: no cover
     from dcim.models import Location, Rack
 
+    from netbox_spatial_lens.area_labels import AreaLabel
     from netbox_spatial_lens.models import Floor, LocationPlacement
 
 __all__ = (
+    'EM_PER_CHAR',
     'MAX_OUTLINE_CORNERS',
     'FloorViewport',
     'PlacedArea',
@@ -28,12 +30,17 @@ __all__ = (
     'inner_centre',
     'metre_step',
     'metre_ticks',
+    'outline_bounds',
     'outline_centre',
+    'outline_edges',
     'outline_errors',
     'point_in_outline',
     'rack_footprint_cm',
     'size_labels',
 )
+
+# About right for a semi-bold sans-serif, which is what the stylesheet sets for every name on a plan.
+EM_PER_CHAR = 0.55
 
 # NetBox stores rack outer dimensions in millimetres or inches.
 MM_PER_INCH = 25.4
@@ -95,6 +102,15 @@ class PlacedRack:
     device_count: int = 0
     # The rack's value for each custom field offered as a filter (see `field_filters`).
     field_cells: list = field(default_factory=list)
+
+    @property
+    def box(self) -> tuple[float, float, float, float]:
+        """The rectangle the rack covers on the plan, turned as it stands, as x0, y0, x1, y1."""
+        turn = math.radians(self.rotation)
+        cos, sin = abs(math.cos(turn)), abs(math.sin(turn))
+        half_x = (self.width * cos + self.depth * sin) / 2
+        half_y = (self.width * sin + self.depth * cos) / 2
+        return (self.x - half_x, self.y - half_y, self.x + half_x, self.y + half_y)
 
     @property
     def colour(self) -> str:
@@ -202,11 +218,10 @@ def size_labels(placed: Sequence[PlacedRack]) -> None:
     # Room for a name and, under it, the gauge's own reading.
     size = max(6.0, min(narrowest * 0.30, shallowest * 0.20))
 
-    # 0.55 em per character is about right for a semi-bold sans-serif, which is what the
-    # stylesheet sets. Two characters are held back for the ellipsis.
+    # Two characters are held back for the ellipsis.
     for rack in placed:
         rack.label_size = size
-        fits = max(2, int((rack.width - 6) / (size * 0.55)))
+        fits = max(2, int((rack.width - 6) / (size * EM_PER_CHAR)))
         name = rack.rack.name or ''
         rack.display_name = name if len(name) <= fits else f'{name[: fits - 1]}\u2026'
 
@@ -363,7 +378,7 @@ MAX_OUTLINE_CORNERS = 64
 # How far past a wall a corner may lie, in centimetres: a page writes sizes to a tenth, and a float
 # makes 8.7 m 869.9999999999999 cm.
 WALL_TOLERANCE = 0.05
-# The cells across an area searched for the point inside it nearest its centre.
+# The cells across an area searched for a place inside it: for its name, and for the point nearest its centre.
 LABEL_GRID = 24
 
 
@@ -391,11 +406,13 @@ def outline_errors(points, width: float, depth: float) -> list[str]:
 Rect = tuple[float, float, float, float]
 
 
-def _edges(points: Sequence[Sequence[float]]) -> Iterator[tuple[Sequence[float], Sequence[float]]]:
+def outline_edges(points: Sequence[Sequence[float]]) -> Iterator[tuple[Sequence[float], Sequence[float]]]:
+    """Each side of an outline as its two corners, the last side back to the first corner."""
     return zip(points, [*points[1:], points[0]], strict=True)
 
 
-def _bounds(points: Sequence[Sequence[float]]) -> Rect:
+def outline_bounds(points: Sequence[Sequence[float]]) -> Rect:
+    """The rectangle around an outline, as x0, y0, x1, y1."""
     xs = [p[0] for p in points]
     ys = [p[1] for p in points]
     return (min(xs), min(ys), max(xs), max(ys))
@@ -404,13 +421,13 @@ def _bounds(points: Sequence[Sequence[float]]) -> Rect:
 def outline_centre(points: Sequence[Sequence[float]]) -> tuple[float, float]:
     """The centre of an outline's area, so an L-shaped building is named in its body; if flat, of its corners."""
     twice_area = cx = cy = 0.0
-    for (x0, y0), (x1, y1) in _edges(points):
+    for (x0, y0), (x1, y1) in outline_edges(points):
         cross = x0 * y1 - x1 * y0
         twice_area += cross
         cx += (x0 + x1) * cross
         cy += (y0 + y1) * cross
     if abs(twice_area) < 1e-9:
-        x0, y0, x1, y1 = _bounds(points)
+        x0, y0, x1, y1 = outline_bounds(points)
         return ((x0 + x1) / 2, (y0 + y1) / 2)
     return (cx / (3 * twice_area), cy / (3 * twice_area))
 
@@ -419,7 +436,7 @@ def point_in_outline(point: Sequence[float], points: Sequence[Sequence[float]]) 
     """Whether a point lies inside an outline, by the number of its edges a ray to the right crosses."""
     x, y = point
     inside = False
-    for (x0, y0), (x1, y1) in _edges(points):
+    for (x0, y0), (x1, y1) in outline_edges(points):
         if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
             inside = not inside
     return inside
@@ -430,7 +447,7 @@ def inner_centre(points: Sequence[Sequence[float]]) -> tuple[float, float]:
     centre = outline_centre(points)
     if point_in_outline(centre, points):
         return centre
-    x0, y0, x1, y1 = _bounds(points)
+    x0, y0, x1, y1 = outline_bounds(points)
     # Cell middles, so no candidate lies on an edge.
     cells = [
         (x0 + (x1 - x0) * (i + 0.5) / LABEL_GRID, y0 + (y1 - y0) * (j + 0.5) / LABEL_GRID)
@@ -450,6 +467,8 @@ class PlacedArea:
     url: str = ''
     # What the hover card lists of the location, as label/value pairs.
     facts: list[tuple[str, str]] = field(default_factory=list)
+    # Where its name goes, which depends on the other areas of the floor: see `area_labels`.
+    name_label: 'AreaLabel | None' = None
 
     @property
     def location(self) -> 'Location':
@@ -463,8 +482,3 @@ class PlacedArea:
     def points_attr(self) -> str:
         """The outline as an SVG `points` attribute."""
         return ' '.join(f'{x:g},{y:g}' for x, y in self.points)
-
-    @cached_property
-    def centre(self) -> tuple[float, float]:
-        """Where the plan writes the name: inside the area, even where its centre is not."""
-        return inner_centre(self.points)

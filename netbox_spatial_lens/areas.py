@@ -11,7 +11,8 @@ from collections.abc import Iterable, Sequence
 from dcim.models import Location, Rack
 from django.urls import reverse
 
-from netbox_spatial_lens.geometry import PlacedArea
+from netbox_spatial_lens.area_labels import place_area_labels
+from netbox_spatial_lens.geometry import PlacedArea, PlacedRack, floor_viewport
 from netbox_spatial_lens.models import Floor, LocationPlacement
 
 __all__ = ('build_areas',)
@@ -42,13 +43,16 @@ def _count_under(under: dict[int, set[int]], location_ids: Iterable[int]) -> dic
     return {pk: sum(found[inside] for inside in every) for pk, every in under.items()}
 
 
-def build_areas(floors: Sequence, racks=None, locations=None, user=None, cards=True) -> dict[int, list[PlacedArea]]:
+def build_areas(
+    floors: Sequence, racks=None, locations=None, user=None, cards=True, placed_racks=None
+) -> dict[int, list[PlacedArea]]:
     """
     The areas of several floors, by floor id.
 
     `racks`, `locations` and `user` are what the reader may see, and nothing else is drawn or counted.
     `cards` reads what an area's hover card lists and where a click on it leads, which a thumbnail
     with neither does without.
+    `placed_racks` are the racks drawn on each floor, by floor id, which the names keep off.
     """
     floors = list(floors)
     placements = LocationPlacement.objects.filter(floor__in=floors).select_related('location', 'location__tenant')
@@ -62,7 +66,7 @@ def build_areas(floors: Sequence, racks=None, locations=None, user=None, cards=T
     if not cards:
         for placement in placements:
             by_floor[placement.floor_id].append(PlacedArea(placement=placement))
-        return by_floor
+        return _name_areas(floors, by_floor, placed_racks)
     if not placements:
         return by_floor
 
@@ -91,6 +95,16 @@ def build_areas(floors: Sequence, racks=None, locations=None, user=None, cards=T
                 facts=_area_facts(location, rack_count[location.pk], floor_count[location.pk]),
             )
         )
+    return _name_areas(floors, by_floor, placed_racks)
+
+
+def _name_areas(
+    floors: Sequence, by_floor: dict[int, list[PlacedArea]], placed_racks: dict[int, list[PlacedRack]] | None
+) -> dict[int, list[PlacedArea]]:
+    """Place the name of every area on its floor, clear of the racks drawn there, and hand `by_floor` back."""
+    for floor in floors:
+        drawn_racks = (placed_racks or {}).get(floor.pk, ())
+        place_area_labels(by_floor[floor.pk], floor_viewport(floor), [rack.box for rack in drawn_racks])
     return by_floor
 
 
