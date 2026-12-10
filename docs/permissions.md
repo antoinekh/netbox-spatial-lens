@@ -2,22 +2,23 @@
 
 Two questions, and the plugin answers them separately.
 
-1. **May this person use the plugin at all?** That is a permission on the plugin's own three models.
+1. **May this person use the plugin at all?** That is a permission on the plugin's own four models.
 2. **What may they see through it?** That is NetBox's permissions on the inventory, and the plugin does not widen them.
 
 The second one is the point. A drawing is a query result with a picture around it, so a floor plan that ignored NetBox's object permissions would be a way to read cabinets the rest of NetBox refuses to show. Every page here restricts what it draws to the reader's own view of the inventory.
 
 ## What to grant
 
-The plugin adds three models. Everything else it draws belongs to NetBox.
+The plugin adds four models. Everything else it draws belongs to NetBox.
 
 | Model | What it is | Grant it to |
 |---|---|---|
 | `netbox_spatial_lens.floor` | A room: a width, a depth, a site or a location | anyone who opens a floor plan |
 | `netbox_spatial_lens.rackplacement` | A rack, an x, a y and a rotation | `view` to read a plan; `add`, `change` and `delete` to use the editor |
 | `netbox_spatial_lens.floorlayer` | A scanned plan or photograph under the racks | anyone who should see or manage backgrounds |
+| `netbox_spatial_lens.locationplacement` | A location drawn on a floor as an outline: a building on a site plan, a storey on a section | `view` to read a plan; `add`, `change` and `delete` to place locations |
 
-A reader needs `view` on all three. Someone laying racks out needs `change` on `netbox_spatial_lens.rackplacement`, which is what the **Edit layout** tab checks before it appears. Putting a rack down from the unplaced panel also needs `add`, and taking a saved rack off the floor needs `delete`; the editor does not offer either action to a user who lacks it. The **Background layers** panel of the editor, where a layer is shown, ordered and calibrated, needs `change` on `netbox_spatial_lens.floorlayer`, and its **Add a layer** button needs `add`.
+A reader needs `view` on all four. Someone laying racks out needs `change` on `netbox_spatial_lens.rackplacement`, which is what the **Edit layout** tab checks before it appears. Putting a rack down from the unplaced panel also needs `add`, and taking a saved rack off the floor needs `delete`; the editor does not offer either action to a user who lacks it. The **Background layers** panel of the editor, where a layer is shown, ordered and calibrated, needs `change` on `netbox_spatial_lens.floorlayer`, and its **Add a layer** button needs `add`. A location the reader may not view is not drawn on any plan.
 
 Grant them as you grant any NetBox permission: **Admin → Permissions → Add**, pick the object types, tick the actions, and assign to users or groups. Object-level constraints work the same way, so a permission on `netbox_spatial_lens.floor` constrained to `{"site__group__name": "Branch Offices"}` gives that group's rooms and no others.
 
@@ -28,9 +29,9 @@ None of these are the plugin's own objects, and every one of them is read throug
 | Page | Reads | Restricted on |
 |---|---|---|
 | World map | Sites, circuits, provider networks, floors, the rack and device counts of each site | `dcim.site`, `circuits.circuit`, `circuits.providernetwork`, `netbox_spatial_lens.floor`, `dcim.rack`, `dcim.device` |
-| Site | Floors, rack placements, racks, the background layers, drawn only on a floor with no racks, and the locations that name the buildings and storeys and give their levels | `netbox_spatial_lens.floor`, `dcim.rack`, `netbox_spatial_lens.floorlayer`, `dcim.location` |
+| Site | Floors, rack placements, racks, the background layers, drawn only on a floor with no racks, the locations that name the buildings and storeys and give their levels, and the locations drawn on each plan | `netbox_spatial_lens.floor`, `dcim.rack`, `netbox_spatial_lens.floorlayer`, `dcim.location`, `netbox_spatial_lens.locationplacement` |
 | Location | The same, for the floors and racks in the location and the locations under it | `dcim.location`, `netbox_spatial_lens.floor`, `dcim.rack` |
-| Floor, in 3D and in 2D | Rack placements, racks, the device count on each rack, and the locations on the way up | `netbox_spatial_lens.rackplacement`, `dcim.rack`, `dcim.device`, `dcim.location` |
+| Floor, in 3D and in 2D | Rack placements, racks, the device count on each rack, the locations on the way up, and the locations drawn on the floor with the racks and floors under each | `netbox_spatial_lens.rackplacement`, `dcim.rack`, `dcim.device`, `dcim.location`, `netbox_spatial_lens.locationplacement`, `netbox_spatial_lens.floor` |
 | Floor, cable runs | What a cable leaving the room reaches | `circuits.circuit`, `dcim.rack`, `dcim.site` |
 | Floor, Devices view | The devices in each placed rack, with their device type images | `dcim.rack`, `dcim.device` |
 | Layout editor | The same, plus the unplaced panel | `dcim.rack` |
@@ -41,7 +42,7 @@ None of these are the plugin's own objects, and every one of them is read throug
 
 So a user who may not see a rack does not see it on the floor plan, it is not counted in the strip above the plan, it is not in a legend band, and it is not offered in the editor's unplaced panel. A user who may see a rack but not its contents gets the cabinet and its free space, not an inventory of the machines in it. A user with no circuit permission gets the map without the circuits, rather than every CID, provider and commit rate in the estate.
 
-Where a drawing reaches past what the reader may see, it says so without naming it. A cable from a visible device to a hidden one is drawn, and its far end reads **Restricted**. A trace starts only from a port the reader may view, and answers "no such termination" for any other; along the path, every object the reader may not view is named **Restricted**. A cable leaving the room towards a circuit, rack or site the reader may not view is drawn and labelled "off the plan".
+Where a drawing reaches past what the reader may see, it says so without naming it. A cable from a visible device to a hidden one is drawn, and its far end reads **Restricted**. A trace starts only from a port the reader may view, and answers "no such termination" for any other; along the path, every object the reader may not view is named **Restricted**. A cable leaving the room towards a circuit, rack or site the reader may not view is drawn and labelled "off the plan". A location placement refused because its location is at another site, or outside the floor's location, names neither location.
 
 ## What this does not do
 

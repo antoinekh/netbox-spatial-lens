@@ -18,7 +18,7 @@ from utilities.forms.rendering import FieldSet
 from utilities.forms.widgets import BulkEditNullBooleanSelect
 
 from netbox_spatial_lens.choices import MeasurementUnitChoices
-from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement
+from netbox_spatial_lens.models import Floor, FloorLayer, LocationPlacement, RackPlacement
 
 __all__ = (
     'FloorBulkEditForm',
@@ -28,6 +28,8 @@ __all__ = (
     'FloorLayerFilterForm',
     'FloorLayerForm',
     'FloorLayerImportForm',
+    'LocationPlacementFilterForm',
+    'LocationPlacementForm',
     'RackPlacementBulkEditForm',
     'RackPlacementFilterForm',
     'RackPlacementForm',
@@ -284,3 +286,42 @@ class FloorLayerBulkEditForm(NetBoxModelBulkEditForm):
     opacity = forms.DecimalField(max_digits=3, decimal_places=2, required=False)
     weight = forms.IntegerField(required=False)
     enabled = forms.NullBooleanField(required=False, widget=BulkEditNullBooleanSelect())
+
+
+OUTLINE_HELP = 'The outline as JSON: a list of [x, y] corners, in centimetres from the top-left corner of the floor.'
+
+
+class LocationPlacementForm(NetBoxModelForm):
+    # Not stored: a floor and a location must share a site, so it narrows both lists to one.
+    site = DynamicModelChoiceField(queryset=Site.objects.all(), required=False)
+    floor = DynamicModelChoiceField(queryset=Floor.objects.all(), query_params={'site_id': '$site'})
+    location = DynamicModelChoiceField(queryset=Location.objects.all(), query_params={'site_id': '$site'})
+    points = forms.JSONField(label='Outline', help_text=OUTLINE_HELP)
+
+    fieldsets = (FieldSet('site', 'floor', 'location', 'points', 'tags', name='Location placement'),)
+
+    class Meta:
+        model = LocationPlacement
+        fields = ('floor', 'location', 'points', 'tags')
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        # A floor bound to a location has no site of its own, so the site is read through it.
+        floor = self.instance.floor if self.instance.floor_id else None
+        if floor is None and self.initial.get('floor'):
+            floor = Floor.objects.filter(pk=self.initial['floor']).select_related('location').first()
+        if floor is not None and not self.initial.get('site'):
+            self.initial['site'] = floor.effective_site.pk
+
+
+class LocationPlacementFilterForm(NetBoxModelFilterSetForm):
+    model = LocationPlacement
+    site_id = DynamicModelChoiceField(queryset=Site.objects.all(), required=False, label='Site')
+    floor_id = DynamicModelChoiceField(queryset=Floor.objects.all(), required=False, label='Floor')
+    location_id = DynamicModelChoiceField(
+        queryset=Location.objects.all(),
+        required=False,
+        label='Location',
+        query_params={'site_id': '$site_id'},
+    )
+    tag = TagFilterField(model)

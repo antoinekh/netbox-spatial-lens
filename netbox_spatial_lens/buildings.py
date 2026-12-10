@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
-from netbox_spatial_lens.geometry import FloorViewport, PlacedRack, natural_key
+from netbox_spatial_lens.geometry import FloorViewport, PlacedArea, PlacedRack, natural_key
 from netbox_spatial_lens.stats import Stat
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -42,6 +42,7 @@ class RoomCard:
     x_ticks: list[tuple[float, str]]
     y_ticks: list[tuple[float, str]]
     placed: list[PlacedRack]
+    areas: list[PlacedArea]
     layers: list['FloorLayer']
     stats: list[Stat]
 

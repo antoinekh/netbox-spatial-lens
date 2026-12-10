@@ -30,6 +30,13 @@
  * @property {string | null} url
  */
 
+/**
+ * A location laid out on a floor: a room, a cage or a zone.
+ * @typedef {object} AreaItem
+ * @property {string} name
+ * @property {Fact[]} facts
+ */
+
 /** @typedef {{ label: string, rackName: string, facts: string[] }} DeviceItem */
 /** @typedef {import('contracts/map_config').MapNode} SiteItem */
 /** @typedef {{ link: import('contracts/map_config').MapLink, a: SiteItem, z: SiteItem, pinned: boolean }} CircuitItem */
@@ -153,6 +160,32 @@ export const CABLE = Object.freeze({
   card: (cable) => ({ title: cable.title, action: cable.url ? 'Click to open' : null }),
 });
 
+export const AREA = Object.freeze({
+  name: 'area',
+  selector: '[data-lens-kind="area"]',
+  /** @type {(element: Element) => AreaItem} */
+  read: (element) => ({
+    name: element.dataset.name || '',
+    facts: readFacts(element.dataset.facts),
+  }),
+  /** @type {(area: import('contracts/floor3d_config').FloorArea) => AreaItem} */
+  fromScene: (area) => ({ name: area.name, facts: area.facts }),
+  // No cable ends on an area, so nothing joins it by a key.
+  /** @type {(area: AreaItem) => string | null} */
+  key: () => null,
+  /** @type {(area: AreaItem) => string[]} */
+  findBy: (area) => [area.name],
+  ends: none,
+  draggable: false,
+  hovered: true,
+  /** @type {(area: AreaItem) => Card} */
+  card: (area) => ({
+    title: area.name,
+    facts: area.facts,
+    action: 'Click to look inside',
+  }),
+});
+
 export const DEVICE = Object.freeze({
   name: 'device',
   /** @type {(device: Pick<import('contracts/floor_devices').SceneDevice, 'label' | 'facts'>, rackName: string) => DeviceItem} */
@@ -195,13 +228,13 @@ export const CIRCUIT = Object.freeze({
   }),
 });
 
-/** @typedef {PlanKind<RackItem> | PlanKind<CableItem>} AnyPlanKind */
+/** @typedef {PlanKind<RackItem> | PlanKind<CableItem> | PlanKind<AreaItem>} AnyPlanKind */
 
 /**
  * The kinds a plan draws as elements.
  * @type {readonly AnyPlanKind[]}
  */
-const PLAN_KINDS = Object.freeze([RACK, CABLE]);
+const PLAN_KINDS = Object.freeze([RACK, CABLE, AREA]);
 
 const BY_NAME = new Map(PLAN_KINDS.map((kind) => [kind.name, kind]));
 

@@ -80,6 +80,10 @@ Install it like any NetBox plugin: `pip install netbox-spatial-lens`, add `netbo
 
 Optional: add a background plan (an image or a PDF) and put it to scale with **Calibrate** in the layout editor, and set site coordinates for the world map.
 
+### Sites with several buildings
+
+Draw a floor for the whole site, with its site plan as the background, and a floor for each building, with its section. Then place the next level down on each, under **Location placements** or through the API: the buildings of the site on the site plan, the storeys of a building on its section, the rooms of a storey on its plan, each with its outline. A hover on one then says what is in it, and a click opens its floor. On the world map, the site then opens on its site plan.
+
 For the development stack, the demo database, and the commands that populate it, see [docs/development.md](docs/development.md).
 
 ## Where the ideas come from

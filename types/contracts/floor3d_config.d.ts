@@ -31,6 +31,7 @@ export interface Floor3DConfig {
     runs: FloorRun[];
     exits: FloorExit[];
     layers: FloorLayer[];
+    areas: FloorArea[];
   };
   devicesUrl: string;
   colours: {
@@ -95,4 +96,16 @@ export interface FloorLayer {
   height: number;
   rotation: number;
   opacity: number;
+}
+/**
+ * A location laid flat on the floor, in millimetres on the floor's x and z.
+ */
+export interface FloorArea {
+  name: string;
+  /**
+   * @minItems 3
+   */
+  points: [[number, number], [number, number], [number, number], ...[number, number][]];
+  facts: Fact[];
+  url: string;
 }

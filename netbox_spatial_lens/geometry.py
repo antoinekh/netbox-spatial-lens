@@ -6,24 +6,31 @@ the drawing follows the inventory instead of holding a second copy of it that ca
 """
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import TYPE_CHECKING
 
 from netbox.plugins import get_plugin_config
 
 if TYPE_CHECKING:  # pragma: no cover
-    from dcim.models import Rack
+    from dcim.models import Location, Rack
 
-    from netbox_spatial_lens.models import Floor
+    from netbox_spatial_lens.models import Floor, LocationPlacement
 
 __all__ = (
+    'MAX_OUTLINE_CORNERS',
     'FloorViewport',
+    'PlacedArea',
     'PlacedRack',
     'autoplace_racks',
     'floor_viewport',
+    'inner_centre',
     'metre_step',
     'metre_ticks',
+    'outline_centre',
+    'outline_errors',
+    'point_in_outline',
     'rack_footprint_cm',
     'size_labels',
 )
@@ -349,3 +356,115 @@ def floor_viewport(floor: 'Floor') -> FloorViewport:
         depth=floor.depth_cm,
         step=metre_step(max(floor.width_cm, floor.depth_cm)) * 100.0,
     )
+
+
+# Enough for any building outline drawn by hand; a traced survey belongs in the background layer.
+MAX_OUTLINE_CORNERS = 64
+# How far past a wall a corner may lie, in centimetres: a page writes sizes to a tenth, and a float
+# makes 8.7 m 869.9999999999999 cm.
+WALL_TOLERANCE = 0.05
+# The cells across an area searched for the point inside it nearest its centre.
+LABEL_GRID = 24
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _within(value: float, size: float) -> bool:
+    return -WALL_TOLERANCE <= value <= size + WALL_TOLERANCE
+
+
+def outline_errors(points, width: float, depth: float) -> list[str]:
+    """What is wrong with an outline of corners in centimetres on a floor of `width` by `depth`, or nothing."""
+    if not isinstance(points, list) or not 3 <= len(points) <= MAX_OUTLINE_CORNERS:
+        return [f'An outline is a list of 3 to {MAX_OUTLINE_CORNERS} corners, each [x, y] in centimetres.']
+    errors = []
+    for corner in points:
+        if not isinstance(corner, (list, tuple)) or len(corner) != 2 or not all(map(_is_number, corner)):
+            errors.append(f'{corner!r} is not a corner: give [x, y] in centimetres.')
+        elif not (_within(corner[0], width) and _within(corner[1], depth)):
+            errors.append(f'[{corner[0]:g}, {corner[1]:g}] is off the floor, which is {width:g} by {depth:g} cm.')
+    return errors
+
+
+Rect = tuple[float, float, float, float]
+
+
+def _edges(points: Sequence[Sequence[float]]) -> Iterator[tuple[Sequence[float], Sequence[float]]]:
+    return zip(points, [*points[1:], points[0]], strict=True)
+
+
+def _bounds(points: Sequence[Sequence[float]]) -> Rect:
+    xs = [p[0] for p in points]
+    ys = [p[1] for p in points]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def outline_centre(points: Sequence[Sequence[float]]) -> tuple[float, float]:
+    """The centre of an outline's area, so an L-shaped building is named in its body; if flat, of its corners."""
+    twice_area = cx = cy = 0.0
+    for (x0, y0), (x1, y1) in _edges(points):
+        cross = x0 * y1 - x1 * y0
+        twice_area += cross
+        cx += (x0 + x1) * cross
+        cy += (y0 + y1) * cross
+    if abs(twice_area) < 1e-9:
+        x0, y0, x1, y1 = _bounds(points)
+        return ((x0 + x1) / 2, (y0 + y1) / 2)
+    return (cx / (3 * twice_area), cy / (3 * twice_area))
+
+
+def point_in_outline(point: Sequence[float], points: Sequence[Sequence[float]]) -> bool:
+    """Whether a point lies inside an outline, by the number of its edges a ray to the right crosses."""
+    x, y = point
+    inside = False
+    for (x0, y0), (x1, y1) in _edges(points):
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            inside = not inside
+    return inside
+
+
+def inner_centre(points: Sequence[Sequence[float]]) -> tuple[float, float]:
+    """The centre of an area where it lies inside, else the point inside nearest to it, as in the bend of an L."""
+    centre = outline_centre(points)
+    if point_in_outline(centre, points):
+        return centre
+    x0, y0, x1, y1 = _bounds(points)
+    # Cell middles, so no candidate lies on an edge.
+    cells = [
+        (x0 + (x1 - x0) * (i + 0.5) / LABEL_GRID, y0 + (y1 - y0) * (j + 0.5) / LABEL_GRID)
+        for i in range(LABEL_GRID)
+        for j in range(LABEL_GRID)
+    ]
+    inside = [p for p in cells if point_in_outline(p, points)]
+    return min(inside, key=lambda p: (p[0] - centre[0]) ** 2 + (p[1] - centre[1]) ** 2, default=centre)
+
+
+@dataclass
+class PlacedArea:
+    """One location drawn on a floor: its outline, and where a click on it leads."""
+
+    placement: 'LocationPlacement'
+    # The floor drawn of this location, or its own Spatial Lens tab where it has none or several.
+    url: str = ''
+    # What the hover card lists of the location, as label/value pairs.
+    facts: list[tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def location(self) -> 'Location':
+        return self.placement.location
+
+    @property
+    def points(self) -> list[list[float]]:
+        return self.placement.points
+
+    @property
+    def points_attr(self) -> str:
+        """The outline as an SVG `points` attribute."""
+        return ' '.join(f'{x:g},{y:g}' for x, y in self.points)
+
+    @cached_property
+    def centre(self) -> tuple[float, float]:
+        """Where the plan writes the name: inside the area, even where its centre is not."""
+        return inner_centre(self.points)

@@ -18,7 +18,7 @@
 import { chassisMaterial, drawCabinet, drawDeviceBatch, roomFaces } from 'lens/cabinet3d';
 import { cardLines } from 'lens/cards';
 import { EVENTS, follow, isDark, requiredElement } from 'lens/core';
-import { CABLE, DEVICE, RACK } from 'lens/kinds';
+import { AREA, CABLE, DEVICE, RACK } from 'lens/kinds';
 import { BOX_SIDE, boxIndices, CABINET_FINISH, openStage, PICK_LAYER } from 'lens/stage3d';
 
 /**
@@ -65,6 +65,16 @@ import { BOX_SIDE, boxIndices, CABINET_FINISH, openStage, PICK_LAYER } from 'len
  * @property {number[]} rackIds
  */
 
+/**
+ * A location laid flat on the floor, lit under the pointer and faded by the find box as on the plan.
+ * @typedef {object} AreaView
+ * @property {import('contracts/floor3d_config').FloorArea} area
+ * @property {import('lens/kinds').AreaItem} item The area as its kind reads it, for its card and the find box.
+ * @property {import('three').Mesh} mesh
+ * @property {import('three').MeshBasicMaterial} material
+ * @property {import('three').LineBasicMaterial} outlineMaterial
+ */
+
 // Opacity of a rack left out by a filter.
 const FILTERED_OPACITY = 0.3;
 // A run nobody is asking about: enough to show where the cabling is dense, not a mesh over the room.
@@ -76,6 +86,9 @@ const DOOR_OFFSET = 6;
 const CORNER_RADIUS = 120;
 // Cabling is thin at room scale, so it is picked by a tube at least this thick.
 const MIN_PICK_RADIUS = 60;
+// An area's opacity at rest and under the pointer, as on the plan: faint, so the drawing under it still reads.
+const AREA_OPACITY = 0.16;
+const AREA_LIT_OPACITY = 0.6;
 
 const VIEWS = {
   top: [0, 1, 0.02],
@@ -91,7 +104,7 @@ const VIEWS = {
  */
 function build(stage, config, { element, state, plan, legend, finder }) {
   const { THREE, scene } = stage;
-  const { room, racks, runs, exits, layers } = config.scene;
+  const { room, racks, runs, exits, layers, areas } = config.scene;
   const colours = config.colours;
   const highlight = new THREE.Color();
 
@@ -140,6 +153,41 @@ function build(stage, config, { element, state, plan, legend, finder }) {
       stage.requestRender();
     });
   });
+
+  /* The locations on the floor, flat over the background; drawn without depth, so they never hide a cabinet. */
+  const areaViews = areas.map(
+    /** @returns {AreaView} */
+    function (area) {
+      // Drawn upright and laid down, so the room's depth runs the other way.
+      const shape = new THREE.Shape(area.points.map(([x, z]) => new THREE.Vector2(x, -z)));
+      const material = new THREE.MeshBasicMaterial({
+        color: highlight,
+        transparent: true,
+        opacity: AREA_OPACITY,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+        toneMapped: false,
+      });
+      const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = 0.6;
+      mesh.layers.enable(PICK_LAYER);
+      scene.add(mesh);
+      const outlineMaterial = new THREE.LineBasicMaterial({ color: highlight, transparent: true, opacity: 0.8 });
+      const outline = new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints(area.points.map(([x, z]) => new THREE.Vector3(x, 1.5, z))),
+        outlineMaterial
+      );
+      scene.add(outline);
+      // No name tag: among racks 2 m tall it lands on them from every side, and the card names the area.
+      const view = { area, item: AREA.fromScene(area), mesh, material, outlineMaterial };
+      mesh.userData.area = view;
+      return view;
+    }
+  );
 
   // The grid, ruled in the step the plan's scale is labelled in, so a square is a square
   // somebody can pace out.
@@ -202,6 +250,10 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     edgeMaterial.opacity = 0.35;
     highlight.set(isDark() ? colours.highlightDark : colours.highlight);
     rackViews.forEach((view) => view.outline.material.color.copy(highlight));
+    areaViews.forEach(function (view) {
+      view.material.color.copy(highlight);
+      view.outlineMaterial.color.copy(highlight);
+    });
   }
 
   /* ----------------------------------------------------------------------
@@ -555,6 +607,14 @@ function build(stage, config, { element, state, plan, legend, finder }) {
       view.name.userData.priority = lit;
     });
 
+    // An area lights up under the pointer and recedes when the find box names something else, as on the plan.
+    areaViews.forEach(function (view) {
+      const found = plan.matchesSearch(AREA.findBy(view.item));
+      const lit = found && hovered === view;
+      view.material.opacity = lit ? AREA_LIT_OPACITY : AREA_OPACITY * (found ? 1 : FILTERED_OPACITY);
+      view.outlineMaterial.opacity = lit ? 1 : found ? 0.8 : 0.8 * FILTERED_OPACITY;
+    });
+
     // Cabling belongs to the racks it joins: hovering a rack lights it, and a rack left out by a
     // filter takes its cabling with it. Hidden rather than faded, because cabling to the same
     // place off the floor ends on the same corner of the room, and six faded tubes drawn on one
@@ -578,7 +638,11 @@ function build(stage, config, { element, state, plan, legend, finder }) {
   plan.onSearch(apply);
   stage.onNames(apply);
 
-  const pickable = [...rackViews.map((v) => v.mesh), ...[...runViews, ...exitViews].flatMap((v) => v.pickables)];
+  const pickable = [
+    ...rackViews.map((v) => v.mesh),
+    ...[...runViews, ...exitViews].flatMap((v) => v.pickables),
+    ...areaViews.map((v) => v.mesh),
+  ];
 
   stage.setPicking({
     objects: () =>
@@ -590,12 +654,13 @@ function build(stage, config, { element, state, plan, legend, finder }) {
       if (!first) return null;
       const data = first.object.userData;
       if (data.targetAt) return data.targetAt(first.faceIndex);
-      return data.rack || data.exit || data.run || null;
+      return data.rack || data.exit || data.run || data.area || null;
     },
     describe(target) {
       if (target.box) return cardLines(DEVICE.card(DEVICE.fromScene(target.box.device, target.rack.rack.name)));
       if (target.run) return cardLines(CABLE.card(CABLE.fromRun(target.run)));
       if (target.exit) return cardLines(CABLE.card(CABLE.fromExit(target.exit)));
+      if (target.area) return cardLines(AREA.card(target.item));
       return cardLines(RACK.card(target.item));
     },
     hover: apply,
@@ -604,6 +669,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
       if (target?.box) follow(target.rack.rack.url, event);
       else if (target?.rack) follow(target.rack.url, event);
       else if (target?.exit) follow(target.exit.url, event);
+      else if (target?.area) follow(target.area.url, event);
     },
   });
 

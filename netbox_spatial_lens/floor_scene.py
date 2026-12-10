@@ -30,6 +30,7 @@ from netbox_spatial_lens.tags import tag_slugs
 
 __all__ = (
     'FloorScene',
+    'SceneArea',
     'SceneExit',
     'SceneLayer',
     'SceneRack',
@@ -203,6 +204,22 @@ class SceneLayer:
 
 
 @dataclass
+class SceneArea:
+    """A location flat on the floor, as on the plan."""
+
+    area: object
+
+    def as_json(self) -> dict:
+        area = self.area
+        return {
+            'name': area.location.name,
+            'points': [[_mm(px), _mm(py)] for px, py in area.points],
+            'facts': [[str(label), str(value)] for label, value in area.facts],
+            'url': area.url,
+        }
+
+
+@dataclass
 class FloorScene:
     """
     Everything the 3D drawing of one floor needs.
@@ -217,6 +234,7 @@ class FloorScene:
     runs: list[SceneRun] = field(default_factory=list)
     exits: list[SceneExit] = field(default_factory=list)
     layers: list[SceneLayer] = field(default_factory=list)
+    areas: list[SceneArea] = field(default_factory=list)
 
     def as_json(self) -> dict:
         return {
@@ -225,6 +243,7 @@ class FloorScene:
             'runs': [r.as_json() for r in self.runs],
             'exits': [e.as_json() for e in self.exits],
             'layers': [layer.as_json() for layer in self.layers],
+            'areas': [area.as_json() for area in self.areas],
         }
 
 
@@ -259,7 +278,7 @@ def _exit(exit_, racks: dict[int, SceneRack], tray_y: float) -> SceneExit:
     )
 
 
-def build_floor_scene(floor, placed, runs=(), exits=()) -> FloorScene:
+def build_floor_scene(floor, placed, runs=(), exits=(), areas=()) -> FloorScene:
     """
     Stand a floor up in 3D, from the layout the reader is allowed to see.
     """
@@ -278,6 +297,7 @@ def build_floor_scene(floor, placed, runs=(), exits=()) -> FloorScene:
         exits=[_exit(exit_, by_id, tray_y) for exit_ in exits if exit_.rack.rack.pk in by_id],
         # In the plan's order, so layers that overlap stack in 3D as they do on the plan.
         layers=[SceneLayer(layer) for layer in floor.layers.filter(enabled=True)],
+        areas=[SceneArea(area) for area in areas],
     )
 
 
