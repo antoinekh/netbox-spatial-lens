@@ -27,7 +27,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `page.js` | What every level starts alike, in order: the view state, the legends, the finders and the export, the page's own drawing, then what the link asked for (`startPage`) |
 | `core.js` | What every script shares: the event names, escaping text for markup, reading a page's config, reading what a template always writes (an element, a data attribute), a canvas as a PNG, wording a failure, following a click as a link would, and whether the page is dark, the reader asks for less motion and the browser has WebGL |
 | `cards.js` | The hover card as data, and how the plan and the map show it as markup and a 3D stage as lines |
-| `kinds.js` | The kinds of object the drawings show (rack, cable, area, device, site, circuit): the item of each, read from an element or made from a 3D scene, how a page finds it, what the find box matches, what it joins, and its hover card |
+| `kinds.js` | The kinds of object the drawings show (rack, cable, area, device, site, circuit, prefix): the item of each, read from an element or made from a 3D scene, how a page finds it, what the find box matches, what it joins, and its hover card |
 | `legend.js` | Picking bands, shared by all three levels |
 | `finder.js` | Searching and ticking a long list, shared by the map and the rack |
 | `state.js` | What a drawing is narrowed to, kept in the URL hash |
@@ -45,7 +45,8 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `rack_panel.js` | The rack page's drawing: the column beside the rack (port allocation, cabling, reservations and the traced path), then the rack in 3D |
 | `world.js` | The world page's entry |
 | `world_map.js` | The world page's drawing: the MapLibre globe, and the message shown when it cannot be drawn |
-| `ip_space.js` | The hover card and the find box over the IP space heat map |
+| `ip.js` | The IP space page's entry |
+| `ip_space.js` | The IP space page's drawing: the hover card, the labels that keep one size on screen, and the find box |
 | `editor.js` | The layout page's entry |
 | `layout_editor.js` | The layout editor: dragging and saving a placement, undo and redo, and the parts that register with it |
 | `areas.js` | The locations on a floor in the layout editor, a part of it: put down, move, reshape and take off |

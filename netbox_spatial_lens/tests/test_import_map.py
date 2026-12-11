@@ -68,6 +68,7 @@ class ImportMapTest(LensTestCase):
             reverse('plugins:netbox_spatial_lens:world'): 'world',
             reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.floor.pk]): 'editor',
             reverse('plugins:netbox_spatial_lens:floorlayer_add'): 'layer_upload',
+            reverse('plugins:netbox_spatial_lens:ip_space'): 'ip',
         }
 
     def test_every_page_with_a_script_maps_every_module_at_a_versioned_url(self):
