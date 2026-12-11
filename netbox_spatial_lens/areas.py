@@ -12,10 +12,14 @@ from dcim.models import Location, Rack
 from django.urls import reverse
 
 from netbox_spatial_lens.area_labels import place_area_labels
-from netbox_spatial_lens.geometry import PlacedArea, PlacedRack, floor_viewport
+from netbox_spatial_lens.geometry import MAX_OUTLINE_CORNERS, PlacedArea, PlacedRack, floor_viewport
 from netbox_spatial_lens.models import Floor, LocationPlacement
 
-__all__ = ('build_areas',)
+__all__ = (
+    'build_areas',
+    'editor_config',
+    'placeable_locations',
+)
 
 
 def _descendants(locations: Iterable) -> dict[int, set[int]]:
@@ -118,3 +122,33 @@ def _area_facts(location, rack_count: int, floor_count: int) -> list[tuple[str, 
     if location.facility:
         facts.append(('Facility', location.facility))
     return facts
+
+
+def placeable_locations(floor, locations=None):
+    """
+    The next level down not on the floor yet: a site's buildings, a building's storeys, a storey's rooms.
+
+    One level, so the list stays short on a site of a thousand rooms; the API places any location.
+    """
+    base = Location.objects.all() if locations is None else locations
+    if floor.location_id:
+        offered = base.filter(parent_id=floor.location_id)
+    elif floor.site_id:
+        offered = base.filter(site_id=floor.site_id, parent__isnull=True)
+    else:
+        return base.none()
+    # Every placement on the floor, those the reader may not see too: a location is placed once.
+    return offered.exclude(lens_placements__floor=floor).order_by('name')
+
+
+def editor_config(floor, user) -> dict:
+    """What the area editor's script is told: where to save, what it may do, and the outline rules."""
+    return {
+        'floorId': floor.pk,
+        'placementsUrl': reverse('plugins-api:netbox_spatial_lens-api:locationplacement-list'),
+        'canAdd': user.has_perm('netbox_spatial_lens.add_locationplacement'),
+        'canDelete': user.has_perm('netbox_spatial_lens.delete_locationplacement'),
+        'maxCorners': MAX_OUTLINE_CORNERS,
+        # A new area is a sixth of the floor's smaller side, at least a metre, and never wider than the floor.
+        'side': min(max(100, min(floor.width_cm, floor.depth_cm) / 6), floor.width_cm, floor.depth_cm),
+    }

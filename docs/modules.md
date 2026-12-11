@@ -46,6 +46,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `world_map.js` | The world page's drawing: the MapLibre globe, and the message shown when it cannot be drawn |
 | `editor.js` | The layout page's entry |
 | `layout_editor.js` | The layout editor: dragging and saving a placement, undo and redo, and the parts that register with it |
+| `areas.js` | The locations on a floor in the layout editor, a part of it: put down, move, reshape and take off |
 | `layers.js` | The background layers in the editor: show, order, fade and calibrate them |
 | `layer_upload.js` | The layer form's entry |
 | `pdf_layer.js` | A PDF chosen on the layer form, converted to PNG with pdf.js before it is sent |

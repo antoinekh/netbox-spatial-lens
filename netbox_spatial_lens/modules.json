@@ -1,4 +1,8 @@
 {
+  "areas": [
+    "core",
+    "kinds"
+  ],
   "atlas": [],
   "batch": [],
   "cabinet3d": [
@@ -40,6 +44,7 @@
     "zoom"
   ],
   "layout_editor": [
+    "areas",
     "core",
     "kinds",
     "layers",

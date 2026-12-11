@@ -1737,3 +1737,30 @@ a.lens-card__action:hover {
 .lens-area.is-searched-out {
   opacity: .25;
 }
+
+/* In the editor, for a reader who may change the areas: the area being worked on, and the corners that reshape it. */
+.lens-floor--editing-areas .lens-area {
+  cursor: move;
+}
+
+.lens-area.is-selected .lens-area-body {
+  stroke: var(--lens-danger);
+  stroke-width: 3px;
+}
+
+.lens-area.is-dirty .lens-area-body {
+  stroke-dasharray: 8 4;
+}
+
+/* A leader runs from where the page set a name to the outline it drew, so it has nothing to point at once the area changes. */
+.lens-area.is-reshaped :is(.lens-area-leader, .lens-area-anchor) {
+  visibility: hidden;
+}
+
+.lens-area-handle {
+  fill: var(--lens-bg);
+  stroke: var(--lens-danger);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  cursor: grab;
+}

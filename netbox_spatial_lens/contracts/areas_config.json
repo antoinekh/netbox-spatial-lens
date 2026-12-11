@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AreasConfig",
+  "description": "What the layout editor page gives the area editor (#lens-areas-config), built in areas.editor_config.",
+  "type": "object",
+  "properties": {
+    "floorId": { "type": "integer" },
+    "placementsUrl": { "type": "string" },
+    "canAdd": { "type": "boolean" },
+    "canDelete": { "type": "boolean" },
+    "maxCorners": { "type": "integer" },
+    "side": { "type": "number" }
+  },
+  "required": ["floorId", "placementsUrl", "canAdd", "canDelete", "maxCorners", "side"],
+  "additionalProperties": false
+}

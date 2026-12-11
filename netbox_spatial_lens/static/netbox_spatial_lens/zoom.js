@@ -11,7 +11,7 @@
  * - Once zoomed, dragging moves the plan. A drag that moved is not a click, so it does not open
  *   the rack it started on. In the editor a drag on a rack moves the rack instead.
  */
-import { DRAGGABLE } from 'lens/kinds';
+import { AREA, DRAGGABLE } from 'lens/kinds';
 
 // How far in the plan can go, as a multiple of the fitted view.
 const MAX_ZOOM = 12;
@@ -143,9 +143,12 @@ export function makeZoomable(svg, { state = null } = {}) {
 
   svg.addEventListener('pointerdown', function (event) {
     if (event.button !== 0 || !svg.classList.contains('is-zoomed')) return;
-    // The editor drags racks itself.
+    // The editor drags racks and corners itself.
     const target = /** @type {Element} */ (event.target);
-    if (svg.classList.contains('lens-floor--editing') && target.closest(`${DRAGGABLE}, .lens-calibration`)) return;
+    const dragged = `${DRAGGABLE}, .lens-calibration, .lens-area-handle`;
+    if (svg.classList.contains('lens-floor--editing') && target.closest(dragged)) return;
+    // Areas too, but only where the area editor is set up, for a reader who may change them.
+    if (svg.classList.contains('lens-floor--editing-areas') && target.closest(AREA.selector)) return;
     // A layer being calibrated is dragged, wherever on it the press lands.
     if (svg.classList.contains('lens-floor--calibrating') && target.closest('.lens-layers image')) return;
     // Measured against the view as it was when the drag began, since the drag changes it.
