@@ -4,6 +4,8 @@ The IP space is a heat map of your addresses: where the free blocks are, which p
 
 The page opens on every space as a card: each aggregate, then each top-level prefix that is in no aggregate, with its small map, the share allocated to prefixes and its largest free block. Click a card to open its map.
 
+![The IP space overview: one card for each of 10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12 and 192.168.0.0/16, each naming the VRF it opens on, with the share allocated, the largest free block and a small map of the space](images/ip-space-overview.png)
+
 ![The IP space of 10.112.0.0/15: two /17 containers on the left, the second one filled with the /24s of the branch offices in pale green, a free /16 on the right in white, and the hover card of 10.112.128.0/17 reading 40.6% used, Container, DM branch offices, "Click to look inside"](images/ip-space.png)
 
 ## Reading the map
@@ -46,7 +48,7 @@ What you narrow to stays in the address, so a reload or a shared link keeps it.
 
 **Largest free blocks** lists the biggest free blocks of the space on the map, with an **Add** link to NetBox's form. The same link is behind a click on a free block. The form opens with the block filled in, and with the VRF of the map.
 
-![The /22 of the DM-Albany branch office: four /24s and a /28 in pale green, the free blocks around them in white, and the card of the free 10.112.132.128/25 reading 128 addresses, "Click to add a prefix here"](images/ip-space-free.png)
+![The 10.112.132.0/22 of a branch office: three /24s and a /28 in pale green, the free blocks around them in white, and the card of the free 10.112.132.128/25 reading 128 addresses, "Click to add a prefix here"](images/ip-space-free.png)
 
 ## Limits
 
