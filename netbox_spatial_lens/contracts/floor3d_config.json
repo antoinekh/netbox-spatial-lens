@@ -112,10 +112,16 @@
                 "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
                 "minItems": 3
               },
+              "colour": { "type": "string" },
+              "fill": { "type": "string" },
+              "outline": { "type": "string" },
+              "faint": { "type": "boolean" },
+              "value": { "type": "string" },
+              "band": { "type": "string" },
               "facts": { "type": "array", "items": { "$ref": "common.json#/$defs/fact" } },
               "url": { "type": "string" }
             },
-            "required": ["name", "points", "facts", "url"],
+            "required": ["name", "points", "colour", "fill", "outline", "faint", "value", "band", "facts", "url"],
             "additionalProperties": false
           }
         }

@@ -34,6 +34,8 @@
  * A location laid out on a floor: a room, a cage or a zone.
  * @typedef {object} AreaItem
  * @property {string} name
+ * @property {string} value The colouring's reading, or ''.
+ * @property {string} colour
  * @property {Fact[]} facts
  */
 
@@ -166,10 +168,12 @@ export const AREA = Object.freeze({
   /** @type {(element: Element) => AreaItem} */
   read: (element) => ({
     name: element.dataset.name || '',
+    value: element.dataset.value || '',
+    colour: element.dataset.colour || '',
     facts: readFacts(element.dataset.facts),
   }),
   /** @type {(area: import('contracts/floor3d_config').FloorArea) => AreaItem} */
-  fromScene: (area) => ({ name: area.name, facts: area.facts }),
+  fromScene: (area) => ({ name: area.name, value: area.value, colour: area.colour, facts: area.facts }),
   // No cable ends on an area, so nothing joins it by a key.
   /** @type {(area: AreaItem) => string | null} */
   key: () => null,
@@ -181,6 +185,7 @@ export const AREA = Object.freeze({
   /** @type {(area: AreaItem) => Card} */
   card: (area) => ({
     title: area.name,
+    reading: area.value ? { value: area.value, colour: area.colour } : null,
     facts: area.facts,
     action: 'Click to look inside',
   }),

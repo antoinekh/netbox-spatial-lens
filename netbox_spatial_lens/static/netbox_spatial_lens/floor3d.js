@@ -73,6 +73,7 @@ import { BOX_SIDE, boxIndices, CABINET_FINISH, openStage, PICK_LAYER } from 'len
  * @property {import('three').Mesh} mesh
  * @property {import('three').MeshBasicMaterial} material
  * @property {import('three').LineBasicMaterial} outlineMaterial
+ * @property {number} resting Its opacity while nothing asks about it.
  */
 
 // Opacity of a rack left out by a filter.
@@ -89,6 +90,9 @@ const MIN_PICK_RADIUS = 60;
 // An area's opacity at rest and under the pointer, as on the plan: faint, so the drawing under it still reads.
 const AREA_OPACITY = 0.16;
 const AREA_LIT_OPACITY = 0.6;
+// A coloured area rests fuller, and one the colouring has no reading for fainter in its grey, as on the plan.
+const AREA_COLOURED_OPACITY = 0.45;
+const AREA_NO_DATA_OPACITY = 0.12;
 
 const VIEWS = {
   top: [0, 1, 0.02],
@@ -160,10 +164,13 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     function (area) {
       // Drawn upright and laid down, so the room's depth runs the other way.
       const shape = new THREE.Shape(area.points.map(([x, z]) => new THREE.Vector2(x, -z)));
+      // An area no reading fills wears the highlight, which paintRoom keeps in step with the theme.
+      const colour = area.fill ? new THREE.Color(area.fill) : highlight;
+      const resting = !area.faint ? AREA_COLOURED_OPACITY : area.fill ? AREA_NO_DATA_OPACITY : AREA_OPACITY;
       const material = new THREE.MeshBasicMaterial({
-        color: highlight,
+        color: colour,
         transparent: true,
-        opacity: AREA_OPACITY,
+        opacity: resting,
         side: THREE.DoubleSide,
         depthWrite: false,
         polygonOffset: true,
@@ -176,14 +183,18 @@ function build(stage, config, { element, state, plan, legend, finder }) {
       mesh.position.y = 0.6;
       mesh.layers.enable(PICK_LAYER);
       scene.add(mesh);
-      const outlineMaterial = new THREE.LineBasicMaterial({ color: highlight, transparent: true, opacity: 0.8 });
+      const outlineMaterial = new THREE.LineBasicMaterial({
+        color: area.outline ? new THREE.Color(area.outline) : highlight,
+        transparent: true,
+        opacity: 0.8,
+      });
       const outline = new THREE.LineLoop(
         new THREE.BufferGeometry().setFromPoints(area.points.map(([x, z]) => new THREE.Vector3(x, 1.5, z))),
         outlineMaterial
       );
       scene.add(outline);
       // No name tag: among racks 2 m tall it lands on them from every side, and the card names the area.
-      const view = { area, item: AREA.fromScene(area), mesh, material, outlineMaterial };
+      const view = { area, item: AREA.fromScene(area), mesh, material, outlineMaterial, resting };
       mesh.userData.area = view;
       return view;
     }
@@ -251,8 +262,8 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     highlight.set(isDark() ? colours.highlightDark : colours.highlight);
     rackViews.forEach((view) => view.outline.material.color.copy(highlight));
     areaViews.forEach(function (view) {
-      view.material.color.copy(highlight);
-      view.outlineMaterial.color.copy(highlight);
+      if (!view.area.fill) view.material.color.copy(highlight);
+      if (!view.area.outline) view.outlineMaterial.color.copy(highlight);
     });
   }
 
@@ -611,7 +622,7 @@ function build(stage, config, { element, state, plan, legend, finder }) {
     areaViews.forEach(function (view) {
       const found = plan.matchesSearch(AREA.findBy(view.item));
       const lit = found && hovered === view;
-      view.material.opacity = lit ? AREA_LIT_OPACITY : AREA_OPACITY * (found ? 1 : FILTERED_OPACITY);
+      view.material.opacity = lit ? AREA_LIT_OPACITY : view.resting * (found ? 1 : FILTERED_OPACITY);
       view.outlineMaterial.opacity = lit ? 1 : found ? 0.8 : 0.8 * FILTERED_OPACITY;
     });
 

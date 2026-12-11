@@ -32,11 +32,12 @@ from netbox_spatial_lens.geometry import floor_viewport, metre_ticks, rack_footp
 from netbox_spatial_lens.layout import (
     build_layout,
     build_layouts,
-    first_colouring_with_data,
     floor_summary,
     rack_rows,
+    settle_colouring,
     unplaced_racks,
 )
+from netbox_spatial_lens.location_colourings import areas_lead, colour_areas
 from netbox_spatial_lens.models import CM_PER_UNIT, Floor, FloorLayer, LocationPlacement, RackPlacement
 from netbox_spatial_lens.palette import (
     HIGHLIGHT,
@@ -124,15 +125,16 @@ class FloorView(generic.ObjectView):
             user=request.user,
             placed_racks={instance.pk: placed},
         )[instance.pk]
-        # The colouring the reader did not choose and that has no data here gives way to the
-        # first one that has some, and the page says which one stood aside.
-        silent_colouring = None
-        if placed and registry.get(Level.RACKS, named) is None and not any(p.has_data for p in placed):
-            fallback = first_colouring_with_data(
-                placed, registry.all(Level.RACKS), tried=colouring, scope=instance, user=request.user
-            )
-            if fallback:
-                silent_colouring, colouring = colouring, fallback
+        # A default with no data for any rack gives way, and the page says which one stood aside.
+        colouring, silent_colouring = settle_colouring({instance: placed}, colouring, named, user=request.user)
+        # Once the racks' colouring is settled, so among racks the areas wear the one the page shows.
+        worn, gave_way = colour_areas(areas, placed, colouring, named, scope=instance, user=request.user)
+        # A plan with no racks offers no rack colouring, only the locations' if it draws any.
+        colourings, legend_group = registry.all(Level.RACKS) if placed else (), 'racks'
+        if areas_lead(placed, areas):
+            # A plan of a site or of a building: the areas are what the colourings colour.
+            colouring, silent_colouring = worn, gave_way
+            colourings, legend_group = registry.all(Level.LOCATIONS), 'areas'
         # Custom fields offered as filters, like tags: each rack carries its values for the
         # finder and the table, and names them in its hover card.
         filters = field_filters((p.rack for p in placed), Rack)
@@ -161,16 +163,17 @@ class FloorView(generic.ObjectView):
                 'devicesUrl': reverse('plugins-api:netbox_spatial_lens-api:floor-devices', args=[instance.pk]),
                 'colours': {'highlight': HIGHLIGHT, 'highlightDark': HIGHLIGHT_DARK},
             },
-            # A plan with no racks has nothing to colour, so it offers no colouring.
-            'colourings': registry.all(Level.RACKS) if placed else (),
+            'colourings': colourings,
             'colouring': colouring,
+            'colouring_areas': worn is not None,
+            'legend_group': legend_group,
             'silent_colouring': silent_colouring,
             'stats': floor_summary(instance, placed),
             # The scale, so the plan is a drawing rather than a picture of one.
             'view': view,
             'x_ticks': metre_ticks(instance.width_cm, step),
             'y_ticks': metre_ticks(instance.depth_cm, step),
-            'legend': colouring.legend(p.value for p in placed) if colouring else [],
+            'legend': colouring.legend(p.value for p in (placed or areas)) if colouring else [],
             'placed_racks': placed,
             'areas': areas,
             'rack_rows': rack_rows(placed),
@@ -344,7 +347,8 @@ def lens_index(request, site, within=None) -> dict:
     }
     # Read from the whole site's locations, so a room's tab files its floors as the site page does.
     levels = location_levels(locations.values(), get_plugin_config('netbox_spatial_lens', 'floor_level_field'))
-    colouring = registry.resolve(Level.RACKS, request.GET.get('colour'))
+    named = request.GET.get('colour')
+    colouring = registry.resolve(Level.RACKS, named)
     layouts = build_layouts(
         floors,
         colouring,
@@ -352,6 +356,10 @@ def lens_index(request, site, within=None) -> dict:
         devices=Device.objects.restrict(request.user, 'view'),
         measure=True,
         user=request.user,
+    )
+    # The whole page gives way or none of it, so the thumbnails under one toolbar show one colouring.
+    colouring, silent_colouring = settle_colouring(
+        {floor: layouts[floor.pk] for floor in floors}, colouring, named, user=request.user
     )
     # The site's locations the reader may view; a thumbnail has no card or link, so nothing under them is read.
     areas = build_areas(floors, locations=list(locations), user=request.user, cards=False, placed_racks=layouts)
@@ -362,6 +370,7 @@ def lens_index(request, site, within=None) -> dict:
         'index_location': within,
         'room_count': len(cards),
         'colouring': colouring,
+        'silent_colouring': silent_colouring,
         'colourings': registry.all(Level.RACKS),
         # The honesty rule: a cabinet nobody has placed is named and counted here, rather than
         # being absent from every picture and therefore from the tally too.

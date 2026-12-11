@@ -214,6 +214,15 @@ class SceneArea:
         return {
             'name': area.location.name,
             'points': [[_mm(px), _mm(py)] for px, py in area.points],
+            'colour': area.colour,
+            # Among racks the reading leaves the fill to the highlight, '', as on the plan.
+            'fill': area.colour if area.filled else '',
+            # Only a reading colours the outline: the highlight, '', stays in sight on a light drawing in the dark.
+            'outline': area.colour if area.has_data else '',
+            # Light, as on the plan, unless a reading fills it.
+            'faint': not (area.filled and area.has_data),
+            'value': area.label,
+            'band': area.band,
             'facts': [[str(label), str(value)] for label, value in area.facts],
             'url': area.url,
         }

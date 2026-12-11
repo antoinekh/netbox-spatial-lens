@@ -11,13 +11,15 @@ Every setting is optional. Set them under `PLUGINS_CONFIG['netbox_spatial_lens']
 | `floor_level_field` | `''` | The custom field on a location that holds its floor level: a decimal (or integer) field such as `floor_level`, with 0 for the ground floor, 1 for the floor above it and -1 for the first basement. A location with a level is a storey, and its root location is its building, so the site page files a site's floors by building and by storey from the top down. A root location with a level is a storey of no building, and two storeys on one level are listed by name. Empty, or a site whose locations have no level, keeps the site page one grid. |
 | `front_cabled_roles` | `['switch', 'router', 'firewall', 'spine', 'leaf']` | Which devices are cabled at their front in the rack view: a list of words, matched against the slug of the device's role. NetBox does not record which face a port is on, so the network, console and outlet cables of a matching device leave from its front and those of every other device from its rear. A patch panel's front and rear ports follow their names, and power inlets are always at the rear. A PDU is not in the list, so its outlets meet the power inlets at the rear: add `'pdu'` for PDUs with their outlets on the front. Empty turns the rule off: every cable then leaves from the back of the rack. |
 | `builtin_rack_colourings` | `True` | Built-in colourings of the racks on a floor: `True` for all, `False` for none, or a list from `'power'`, `'cooling'`, `'space'`, `'role'`, `'redundancy'`. |
-| `default_rack_colouring` | `'power'` | Floor colouring used when the URL names none. |
+| `default_rack_colouring` | `'power'` | Rack colouring used on a floor and on the site page when the URL names none. |
 | `builtin_device_colourings` | `True` | Built-in colourings of the devices in a rack: `True`, `False`, or a list from `'role'`, `'status'`, `'tenant'`, `'cabling'`, `'power'`, `'redundancy'`. |
 | `default_device_colouring` | `'role'` | Rack colouring used when the URL names none. |
 | `builtin_site_colourings` | `True` | Built-in colourings of the sites on the world map: `True`, `False`, or a list from `'group'`, `'status'`, `'tenant'`, `'region'`. |
 | `default_site_colouring` | `'group'` | Site colouring used when the URL names none. |
 | `builtin_circuit_colourings` | `True` | Built-in colourings of the circuits on the world map: `True`, `False`, or a list from `'provider'`, `'type'`, `'status'`, `'tenant'`. |
 | `default_circuit_colouring` | `'provider'` | Circuit colouring used when the URL names none. |
+| `builtin_location_colourings` | `True` | Built-in colourings of the locations drawn on a floor, such as the buildings of a site plan: `True`, `False`, or a list from `'space'`, `'power'`, `'status'`, `'tenant'`. Space and power add up the racks in the location and in every location under it. |
+| `default_location_colouring` | `'space'` | Location colouring used on a floor with no racks when the URL names none. |
 | `map_tile_url` | OpenStreetMap tiles | Raster tile URL for the globe. `{theme}` in the URL becomes `light` or `dark`. `None` draws the globe with no basemap. |
 | `map_attribution` | OpenStreetMap credit | Credit shown on the map for the tiles. |
 | `map_js` | MapLibre 5.6.1 on cdnjs | Where the browser loads MapLibre from. Empty turns the world map off. |
