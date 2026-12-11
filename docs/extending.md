@@ -300,4 +300,13 @@ Positions and sizes are in centimetres from the room's top-left corner. A rack's
 | `cabinet` | The cabinet in millimetres, centred on its footprint with its front towards +z: `width`, `depth`, `height`, `plinth`, `interior`, `faceplate`, `frontRailZ`, `rearRailZ` |
 | `devices` | For each mounted device: `id`, `label`, `url`, `assetTag`, `box` (centre x, y, z and width, height, depth, in the cabinet's millimetres), `facing` (`front` or `rear`), `images` (`front` and `rear` URLs, empty when the device type has none), `colour` and `facts` |
 
-The three models also have the usual NetBox endpoints: `floors`, `rack-placements` and `floor-layers` under `/api/plugins/spatial-lens/`.
+The four models also have the usual NetBox endpoints: `floors`, `rack-placements`, `location-placements` and `floor-layers` under `/api/plugins/spatial-lens/`.
+
+A location placement draws a location on a floor as an area: a building on the plan of its site, a storey on the section of its building, a room on the plan of its storey. Its `points` are the outline, a list of `[x, y]` corners in centimetres from the top-left corner of the floor:
+
+```json
+POST /api/plugins/spatial-lens/location-placements/
+{"floor": 2, "location": 83, "points": [[40700, 24400], [44800, 24400], [44800, 25200], [40700, 25200]]}
+```
+
+The location must be in the floor's site and, for a floor bound to a location, inside that location. The outline must lie on the floor and have between 3 and 64 corners.

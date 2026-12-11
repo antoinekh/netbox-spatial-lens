@@ -11,11 +11,11 @@ only when it lies further in and is not named like the floor.
   </h3>
   <div class="card-body">
     {% include 'netbox_spatial_lens/inc/stats.html' with stats=room.stats %}
-    {% if room.placed or room.layers %}
+    {% if room.placed or room.layers or room.areas %}
       {# The real layout rather than an icon, so a half-empty hall looks half empty here too. #}
       <a class="lens-room-card__plan" href="{{ room.floor.get_absolute_url }}"
          aria-label="Open {{ room.floor.name }}">
-        {% include 'netbox_spatial_lens/inc/floor_svg.html' with floor=room.floor view=room.view x_ticks=room.x_ticks y_ticks=room.y_ticks placed_racks=room.placed layers=room.layers linkify=False %}
+        {% include 'netbox_spatial_lens/inc/floor_svg.html' with floor=room.floor view=room.view x_ticks=room.x_ticks y_ticks=room.y_ticks placed_racks=room.placed layers=room.layers areas=room.areas linkify=False %}
       </a>
     {% else %}
       <p class="text-muted small mb-0">No rack has been placed on this floor yet.</p>

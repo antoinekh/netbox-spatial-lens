@@ -98,9 +98,29 @@
             "required": ["source", "x", "y", "width", "height", "rotation", "opacity"],
             "additionalProperties": false
           }
+        },
+        "areas": {
+          "type": "array",
+          "items": {
+            "title": "FloorArea",
+            "description": "A location laid flat on the floor, in millimetres on the floor's x and z.",
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "points": {
+                "type": "array",
+                "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+                "minItems": 3
+              },
+              "facts": { "type": "array", "items": { "$ref": "common.json#/$defs/fact" } },
+              "url": { "type": "string" }
+            },
+            "required": ["name", "points", "facts", "url"],
+            "additionalProperties": false
+          }
         }
       },
-      "required": ["room", "racks", "runs", "exits", "layers"],
+      "required": ["room", "racks", "runs", "exits", "layers", "areas"],
       "additionalProperties": false
     },
     "devicesUrl": { "type": "string" },

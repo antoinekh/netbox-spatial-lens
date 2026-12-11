@@ -1,6 +1,6 @@
 /*
  * Floor plan: the switch between the 3D room and the 2D plan, hovering the plan, finding a rack
- * by name, and the rack table under both.
+ * or a location by name, and the rack table under both.
  *
  * Picking a legend band is not here. It is the same behaviour on all three levels and lives in
  * legend.js, driven by data attributes; this file only has to compose with it, which it does by
@@ -324,7 +324,10 @@ function setupFloorPlan(svg, state) {
     },
   };
 
-  showView(state.get('view')[0] === '2d' ? '2d' : '3d');
+  // A plan with no racks has no 3D room, so it opens on the plan without keeping that as a choice.
+  const has3d = Array.from(views).some((view) => view.dataset.lensFloorPanel === '3d');
+  if (!has3d) showView('2d', { keep: false });
+  else showView(state.get('view')[0] === '2d' ? '2d' : '3d');
   applySearch();
   return floorPlan;
 }

@@ -101,6 +101,11 @@ def place(floor, rack, x=100, y=100, rotation=0):
     return RackPlacement.objects.create(floor=floor, rack=rack, x=x, y=y, rotation=rotation)
 
 
+def rectangle_outline(x: float, y: float, width: float, depth: float) -> list[list[float]]:
+    """An area's outline as a rectangle with its top-left corner at x, y: four corners, clockwise."""
+    return [[x, y], [x + width, y], [x + width, y + depth], [x, y + depth]]
+
+
 def device_image(colour: str) -> ContentFile:
     """
     A PNG at the proportions of a 1U front, for a device type's front or rear image.

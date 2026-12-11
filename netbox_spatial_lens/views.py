@@ -14,11 +14,13 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.views import View
+from netbox.object_actions import AddObject, BulkDelete, BulkExport
 from netbox.plugins import get_plugin_config
 from netbox.views import generic
 from utilities.views import ViewTab, register_model_view
 
 from netbox_spatial_lens import filtersets, forms, tables
+from netbox_spatial_lens.areas import build_areas
 from netbox_spatial_lens.buildings import RoomCard, file_cards, location_levels
 from netbox_spatial_lens.cabling import kind_legend
 from netbox_spatial_lens.colouring import Level, registry
@@ -35,7 +37,7 @@ from netbox_spatial_lens.layout import (
     rack_rows,
     unplaced_racks,
 )
-from netbox_spatial_lens.models import CM_PER_UNIT, Floor, FloorLayer, RackPlacement
+from netbox_spatial_lens.models import CM_PER_UNIT, Floor, FloorLayer, LocationPlacement, RackPlacement
 from netbox_spatial_lens.palette import (
     HIGHLIGHT,
     HIGHLIGHT_DARK,
@@ -67,6 +69,10 @@ __all__ = (
     'FloorListView',
     'FloorView',
     'LocationLensView',
+    'LocationPlacementBulkDeleteView',
+    'LocationPlacementDeleteView',
+    'LocationPlacementEditView',
+    'LocationPlacementListView',
     'RackLensView',
     'RackPlacementBulkDeleteView',
     'RackPlacementBulkEditView',
@@ -110,6 +116,10 @@ class FloorView(generic.ObjectView):
         racks = Rack.objects.restrict(request.user, 'view')
         devices = Device.objects.restrict(request.user, 'view')
         placed = build_layout(instance, colouring, racks=racks, devices=devices, user=request.user)
+        # The locations drawn on this floor: the buildings of a site plan, the storeys of a section.
+        areas = build_areas(
+            [instance], racks=racks, locations=Location.objects.restrict(request.user, 'view'), user=request.user
+        )[instance.pk]
         # The colouring the reader did not choose and that has no data here gives way to the
         # first one that has some, and the page says which one stood aside.
         silent_colouring = None
@@ -142,12 +152,13 @@ class FloorView(generic.ObjectView):
             'trail': location_trail(instance.location, user=request.user, floor=instance),
             'floor3d_config': {
                 **three_stage_config(),
-                'scene': build_floor_scene(instance, placed, runs, exits).as_json(),
+                'scene': build_floor_scene(instance, placed, runs, exits, areas).as_json(),
                 # The devices in each rack, fetched only when the reader switches to them.
                 'devicesUrl': reverse('plugins-api:netbox_spatial_lens-api:floor-devices', args=[instance.pk]),
                 'colours': {'highlight': HIGHLIGHT, 'highlightDark': HIGHLIGHT_DARK},
             },
-            'colourings': registry.all(Level.RACKS),
+            # A plan with no racks has nothing to colour, so it offers no colouring.
+            'colourings': registry.all(Level.RACKS) if placed else (),
             'colouring': colouring,
             'silent_colouring': silent_colouring,
             'stats': floor_summary(instance, placed),
@@ -157,6 +168,7 @@ class FloorView(generic.ObjectView):
             'y_ticks': metre_ticks(instance.depth_cm, step),
             'legend': colouring.legend(p.value for p in placed) if colouring else [],
             'placed_racks': placed,
+            'areas': areas,
             'rack_rows': rack_rows(placed),
             'rack_tags': tags_in_use(p.rack for p in placed),
             'field_filters': filters,
@@ -274,11 +286,11 @@ def location_trail(location, user, floor=None) -> list:
     return trail
 
 
-def _room(floor, placed, location=None) -> RoomCard:
+def _room(floor, placed, location=None, areas=()) -> RoomCard:
     """
     One floor as a card: its figures and a thumbnail of its plan.
 
-    `location` is given only if the reader may view it.
+    `location` is given only if the reader may view it, and `areas` are the locations drawn on it.
     """
     view = floor_viewport(floor)
     step = int(view.step / 100)
@@ -289,6 +301,7 @@ def _room(floor, placed, location=None) -> RoomCard:
         x_ticks=metre_ticks(floor.width_cm, step),
         y_ticks=metre_ticks(floor.depth_cm, step),
         placed=placed,
+        areas=list(areas),
         # Only a plan with no racks draws its background, the one thing it has to show: each is a full-size image.
         layers=[] if placed else list(floor.layers.all()),
         stats=floor_summary(floor, placed),
@@ -327,7 +340,9 @@ def lens_index(request, site, within=None) -> dict:
         measure=True,
         user=request.user,
     )
-    cards = [_room(floor, layouts[floor.pk], locations.get(floor.location_id)) for floor in floors]
+    # The site's locations the reader may view; a thumbnail has no card or link, so nothing under them is read.
+    areas = build_areas(floors, locations=list(locations), user=request.user, cards=False)
+    cards = [_room(floor, layouts[floor.pk], locations.get(floor.location_id), areas[floor.pk]) for floor in floors]
     return {
         'index': file_cards(cards, locations, levels, within=within.pk if within is not None else None),
         'index_site': site,
@@ -497,7 +512,8 @@ class WorldView(generic.ObjectListView):
             provider_networks=ProviderNetwork.objects.restrict(request.user, 'view'),
         )
 
-        # Where a site marker takes you: its one room where it has one, the site's rooms where
+        # Where a site marker takes you: its site plan where one plan of the site's own draws
+        # buildings the reader may view, its one room where it has one, the site's rooms where
         # it has several, and the site's Spatial Lens tab where it has none, which lists its racks and
         # offers to add a floor. It used to be a dictionary keyed by site, which kept the last
         # floor per site and dropped the rest, and it read `site_id` alone, so a room bound to a
@@ -508,11 +524,19 @@ class WorldView(generic.ObjectListView):
             site_id = floor.site_id or (floor.location.site_id if floor.location else None)
             if site_id:
                 rooms.setdefault(site_id, []).append(floor)
+        drawing_buildings = set(
+            LocationPlacement.objects.restrict(request.user, 'view')
+            .filter(floor__location__isnull=True, location__in=Location.objects.restrict(request.user, 'view'))
+            .values_list('floor_id', flat=True)
+        )
         for node in world.nodes:
             floors = rooms.get(node.object_id) if node.kind == 'site' else None
             if not floors:
                 continue
-            if len(floors) == 1:
+            site_plans = [floor for floor in floors if floor.pk in drawing_buildings]
+            if len(site_plans) == 1:
+                node.url, node.action = site_plans[0].get_absolute_url(), 'Open the site plan'
+            elif len(floors) == 1:
                 node.url, node.action = floors[0].get_absolute_url(), 'Open the floor'
             else:
                 node.url, node.action = reverse('dcim:site_lens', args=[node.object_id]), 'Open the rooms'
@@ -696,3 +720,29 @@ class FloorLayerBulkDeleteView(generic.BulkDeleteView):
     queryset = FloorLayer.objects.select_related('floor')
     filterset = filtersets.FloorLayerFilterSet
     table = tables.FloorLayerTable
+
+
+class LocationPlacementListView(generic.ObjectListView):
+    queryset = LocationPlacement.objects.select_related('floor', 'location', 'location__site')
+    # No bulk edit: an outline describes one location, so none is worth setting across several.
+    actions = (AddObject, BulkExport, BulkDelete)
+    table = tables.LocationPlacementTable
+    filterset = filtersets.LocationPlacementFilterSet
+    filterset_form = forms.LocationPlacementFilterForm
+
+
+@register_model_view(LocationPlacement, 'edit')
+class LocationPlacementEditView(generic.ObjectEditView):
+    queryset = LocationPlacement.objects.all()
+    form = forms.LocationPlacementForm
+
+
+@register_model_view(LocationPlacement, 'delete')
+class LocationPlacementDeleteView(generic.ObjectDeleteView):
+    queryset = LocationPlacement.objects.all()
+
+
+class LocationPlacementBulkDeleteView(generic.BulkDeleteView):
+    queryset = LocationPlacement.objects.select_related('floor', 'location')
+    filterset = filtersets.LocationPlacementFilterSet
+    table = tables.LocationPlacementTable

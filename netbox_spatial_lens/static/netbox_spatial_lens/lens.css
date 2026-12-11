@@ -1689,3 +1689,33 @@ a.lens-card__action:hover {
 .lens-building + .lens-building {
   border-top: 1px solid var(--lens-border-strong);
 }
+
+/* A location on a floor: translucent, so the drawing under it still reads, with a haloed name. */
+.lens-area-body {
+  fill: var(--lens-accent);
+  fill-opacity: .16;
+  stroke: var(--lens-accent);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+}
+
+.lens-area-label {
+  fill: var(--lens-text);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--lens-bg);
+  /* In em, since a site plan is drawn at a hundredth of a room's scale. */
+  stroke-width: .16em;
+  pointer-events: none;
+  user-select: none;
+}
+
+.lens-area-link:hover .lens-area-body,
+.lens-area-link:focus-visible .lens-area-body {
+  fill-opacity: .6;
+  stroke-width: 3px;
+}
+
+.lens-area.is-searched-out {
+  opacity: .25;
+}

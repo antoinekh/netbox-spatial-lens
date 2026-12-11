@@ -5,10 +5,11 @@ The scripts are type-checked against the same schemas, so a field renamed or dro
 fails here instead of on a reader's screen.
 """
 
-from dcim.models import RackReservation, Site
+from dcim.models import Location, RackReservation, Site
 from django.urls import reverse
 from utilities.testing import create_test_user
 
+from netbox_spatial_lens.models import LocationPlacement
 from netbox_spatial_lens.tests.base import (
     LensTestCase,
     assert_matches_schema,
@@ -19,6 +20,7 @@ from netbox_spatial_lens.tests.base import (
     make_rack,
     page_json,
     place,
+    rectangle_outline,
 )
 
 
@@ -41,6 +43,8 @@ class ContractTest(LensTestCase):
         cable(a.interfaces.first(), b.interfaces.first())
         cls.interface = a.interfaces.first()
         cls.empty_rack = make_rack(cls.site, name='Empty', u_height=42)
+        hall = Location.objects.create(site=cls.site, name='Hall', slug='hall')
+        LocationPlacement.objects.create(floor=cls.floor, location=hall, points=rectangle_outline(50, 50, 400, 300))
 
     def setUp(self):
         self.user = create_test_user()
@@ -71,6 +75,11 @@ class ContractTest(LensTestCase):
     def test_the_editor_config_matches_its_schema(self):
         response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.floor.pk]))
         assert_matches_schema(self, 'editor_config', page_json(response, 'lens-editor-config'))
+
+    def test_a_floor_with_an_area_matches_its_schema(self):
+        config = page_json(self.client.get(self.floor.get_absolute_url()), 'lens-floor3d-config')
+        self.assertEqual([area['name'] for area in config['scene']['areas']], ['Hall'])
+        assert_matches_schema(self, 'floor3d_config', config)
 
     def test_the_layer_upload_config_matches_its_schema(self):
         response = self.client.get(reverse('plugins:netbox_spatial_lens:floorlayer_add'))

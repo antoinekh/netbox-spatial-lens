@@ -30,6 +30,7 @@
               <button type="button" class="btn btn-outline-secondary" data-lens-floor-view="2d" aria-pressed="false">2D</button>
             </div>
           {% endif %}
+          {% if colourings %}
           <div class="btn-group btn-group-sm" role="group" aria-label="Colour the racks by">
             {% for o in colourings %}
               <a href="?colour={{ o.name }}{% if show_runs %}&amp;runs=1{% endif %}" data-lens-keep-state data-lens-drop-bands="racks"
@@ -38,6 +39,9 @@
                  title="{{ o.description }}">{{ o.label }}</a>
             {% endfor %}
           </div>
+          {% endif %}
+          {# A plan with no racks has no cable to draw between them. #}
+          {% if placed_racks %}
           {% comment %}
           A toggle rather than a colouring: the runs are drawn over whatever colouring is
           already chosen, and asking somebody to give up the power view to see the cabling
@@ -48,8 +52,9 @@
              title="Draw a line between every pair of racks joined by a cable, weighted by how many.">
             <i class="mdi mdi-transit-connection-variant"></i> Cable runs
           </a>
+          {% endif %}
           <span class="lens-toolbar__spacer"></span>
-          {% if placed_racks %}
+          {% if placed_racks or areas %}
             {% comment %}
             Finding one cabinet in a room of fifty is the commonest thing anybody does here and
             there was no way to do it but to read every label. Filters as you type, and dims
@@ -61,17 +66,33 @@
             {% include 'netbox_spatial_lens/inc/field_finders.html' %}
             <label class="lens-find">
               <i class="mdi mdi-magnify" aria-hidden="true"></i>
-              <input type="search" name="find" data-lens-find placeholder="Name or asset tag" aria-label="Find a rack or asset tag"
-                     autocomplete="off" spellcheck="false">
+              {% if placed_racks %}
+                <input type="search" name="find" data-lens-find placeholder="Name or asset tag" aria-label="Find a rack, a location or an asset tag"
+                       autocomplete="off" spellcheck="false">
+              {% else %}
+                <input type="search" name="find" data-lens-find placeholder="Name" aria-label="Find a location"
+                       autocomplete="off" spellcheck="false">
+              {% endif %}
             </label>
-            {% include 'netbox_spatial_lens/inc/export.html' with site=object.effective_site name=object.name colouring=colouring.label %}
-            {% include 'netbox_spatial_lens/inc/help.html' with text='Click a rack to go inside it. Hover a rack to see its detail. In 3D, drag to turn the room, right-drag to move it, scroll to zoom. In 2D, Ctrl + wheel zooms and dragging moves the plan when zoomed. The find box matches a name or an asset tag; Tags narrows to the racks with any tag you tick. Click legend bands to filter; you can pick several. Escape clears.' %}
+            {# The image names a colouring only where the plan offers one. #}
+            {% if colourings %}
+              {% include 'netbox_spatial_lens/inc/export.html' with site=object.effective_site name=object.name colouring=colouring.label %}
+            {% else %}
+              {% include 'netbox_spatial_lens/inc/export.html' with site=object.effective_site name=object.name colouring='' %}
+            {% endif %}
+            {% if placed_racks %}
+              {% include 'netbox_spatial_lens/inc/help.html' with text='Click a rack or an area to go inside it. Hover one to see its detail. In 3D, drag to turn the room, right-drag to move it, scroll to zoom. In 2D, Ctrl + wheel zooms and dragging moves the plan when zoomed. The find box matches a name or an asset tag; Tags narrows to the racks with any tag you tick. Click legend bands to filter; you can pick several. Escape clears.' %}
+            {% else %}
+              {# A plan with no racks has no 3D room, so its help speaks only of the plan. #}
+              {% include 'netbox_spatial_lens/inc/help.html' with text='Click an area to go inside it. Hover one to see its detail. Ctrl + wheel zooms and dragging moves the plan when zoomed. The find box matches a name. Escape clears.' %}
+            {% endif %}
           {% endif %}
         </div>
 
-        {% if placed_racks %}
+        {% if placed_racks or areas or layers %}
           {% include 'netbox_spatial_lens/inc/stats.html' with stats=stats %}
 
+          {% if placed_racks %}
           {% comment %}
           The room in 3D, drawn by floor3d.js from the scene at the foot of the page. The message
           covers the stage until the room is drawn; when it cannot be, the plan below takes its
@@ -101,8 +122,13 @@
             <div class="lens-3d__tip" data-lens-3d-tip hidden></div>
             <div class="lens-map-message" data-lens-3d-message role="status">Loading the room&hellip;</div>
           </div>
+          {% endif %}
 
-          <div class="lens-plan" data-lens-plan data-lens-floor-panel="2d" hidden>
+          {% comment %}
+          The plan. Behind the 3D room where there are racks to stand in it; on its own for a plan of
+          a site or a building, which has a drawing and areas but no racks.
+          {% endcomment %}
+          <div class="lens-plan" data-lens-plan data-lens-floor-panel="2d" {% if placed_racks %}hidden{% endif %}>
             {% include 'netbox_spatial_lens/inc/zoom.html' %}
             {% include 'netbox_spatial_lens/inc/floor_svg.html' with floor=object linkify=True zoomable=True %}
             {% comment %}
@@ -112,9 +138,15 @@
             {% endcomment %}
             <div class="lens-hover lens-card" data-lens-hover hidden aria-hidden="true"></div>
           </div>
+          {% if not placed_racks and not areas and perms.netbox_spatial_lens.change_rackplacement %}
+            <p class="text-muted small mt-2 mb-0">
+              Nothing is placed on this plan yet.
+              <a href="{% url 'plugins:netbox_spatial_lens:floor_layout' pk=object.pk %}">Place racks</a>.
+            </p>
+          {% endif %}
         {% else %}
           <div class="lens-empty">
-            <p class="mb-2">No racks are placed on this floor yet.</p>
+            <p class="mb-2">Nothing is placed on this floor yet.</p>
             {% if perms.netbox_spatial_lens.change_rackplacement %}
               <a href="{% url 'plugins:netbox_spatial_lens:floor_layout' pk=object.pk %}" class="btn btn-primary btn-sm">
                 <i class="mdi mdi-cursor-move"></i> Place racks
@@ -208,7 +240,7 @@
   </div>
 
   <div class="col col-md-3 lens-side">
-    {% if colouring %}
+    {% if colouring and placed_racks %}
       <div class="card">
         <h2 class="card-header">{{ colouring.label }}</h2>
         <div class="card-body">
@@ -229,7 +261,7 @@
     The cabling has colours of its own, and until this card existed nothing on the page said
     what they meant: a red stub and a blue line were two colours the reader had to guess at.
     {% endcomment %}
-    {% if show_runs %}
+    {% if show_runs and placed_racks %}
       <div class="card">
         <h2 class="card-header">
           <span>Cabling</span>
@@ -263,6 +295,9 @@
         <tr><th scope="row">Location</th><td>{{ object.location|linkify|placeholder }}</td></tr>
         <tr><th scope="row">Size</th><td>{{ object.width }} &times; {{ object.depth }} {{ object.get_unit_display|lower }}</td></tr>
         <tr><th scope="row">Racks placed</th><td>{{ placed_racks|length }}</td></tr>
+        {% if areas %}
+          <tr><th scope="row">Locations placed</th><td>{{ areas|length }}</td></tr>
+        {% endif %}
         <tr>
           <th scope="row">Not yet placed</th>
           <td>
