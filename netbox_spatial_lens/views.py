@@ -33,7 +33,17 @@ from netbox_spatial_lens.field_filters import cells_for, field_filters
 from netbox_spatial_lens.floor_cabling import build_floor_exits, build_floor_runs, cabling_facts, cabling_legend
 from netbox_spatial_lens.floor_scene import build_floor_scene
 from netbox_spatial_lens.geometry import floor_viewport, metre_ticks, rack_footprint_cm
-from netbox_spatial_lens.ip_space import ColourBy, build_ip_space, spaces
+from netbox_spatial_lens.ip_space import (
+    GLOBAL,
+    ColourBy,
+    SpaceCard,
+    build_ip_space,
+    choose_vrf,
+    read_holdings,
+    space_roots,
+    vrf_choices,
+    within,
+)
 from netbox_spatial_lens.layout import (
     build_layout,
     build_layouts,
@@ -500,10 +510,11 @@ IP_SPACE_DEFAULTS = {('colour', ColourBy.USAGE.value)}
 
 
 class IPSpaceView(generic.ObjectListView):
-    """The address space as a heat map, from an aggregate or a top-level prefix down."""
+    """The address space: every space as a card, or one space as a heat map in one VRF."""
 
     queryset = Prefix.objects.all()
     template_name = 'netbox_spatial_lens/ip_space.html'
+    overview_template_name = 'netbox_spatial_lens/ip_spaces.html'
 
     def get(self, request):
         try:
@@ -511,51 +522,72 @@ class IPSpaceView(generic.ObjectListView):
         except ValueError:
             colour_by = ColourBy.USAGE
         prefixes = self.queryset
-        addresses = IPAddress.objects.restrict(request.user, 'view')
-        ranges = IPRange.objects.restrict(request.user, 'view')
-
-        starts = spaces(Aggregate.objects.restrict(request.user, 'view'), prefixes)
+        sources = {
+            'prefixes': prefixes,
+            'addresses': IPAddress.objects.restrict(request.user, 'view'),
+            'ranges': IPRange.objects.restrict(request.user, 'view'),
+        }
+        roots = space_roots(Aggregate.objects.restrict(request.user, 'view'), prefixes)
         try:
             root = netaddr.IPNetwork(request.GET['root']).cidr
         except (KeyError, ValueError, netaddr.AddrFormatError):
-            root = starts[0].network if starts else None
+            return self.overview(request, roots, sources)
+
+        holdings = read_holdings([root], **sources)
+        choices = vrf_choices(root, holdings)
+        vrf = choose_vrf(choices, request.GET.get('vrf'))
 
         def link(**changes) -> str:
-            query = {'root': str(root) if root else '', 'colour': colour_by.value, **changes}
+            query = {'root': str(root), 'vrf': vrf.key, 'colour': colour_by.value, **changes}
             return '?' + urlencode({k: v for k, v in query.items() if v and (k, v) not in IP_SPACE_DEFAULTS})
 
-        space = start = None
+        space = build_ip_space(
+            root,
+            holdings,
+            vrf,
+            add_url=reverse('ipam:prefix_add') if request.user.has_perm('ipam.add_prefix') else '',
+            zoom=lambda network: reverse('plugins:netbox_spatial_lens:ip_space') + link(root=str(network)),
+            colour_by=colour_by,
+        )
+        start = next((network for network in roots if within(root, network)), None)
+        in_vrf = {'vrf__isnull': True} if vrf.key == GLOBAL else {'vrf_id': int(vrf.key)}
         trail = []
-        if root is not None:
-            space = build_ip_space(
-                root,
-                prefixes=prefixes,
-                addresses=addresses,
-                ranges=ranges,
-                add_url=reverse('ipam:prefix_add') if request.user.has_perm('ipam.add_prefix') else '',
-                zoom=lambda network: reverse('plugins:netbox_spatial_lens:ip_space') + link(root=str(network)),
-                colour_by=colour_by,
-            )
-            start = next((s for s in starts if root in s.network), None)
-            if start:
-                trail = [
-                    (p.prefix, link(root=str(p.prefix)))
-                    for p in prefixes.filter(prefix__net_contains_or_equals=str(root)).order_by('_depth')
-                    if p.prefix in start.network and p.prefix != start.network
-                ]
+        if start:
+            trail = [
+                (p.prefix, link(root=str(p.prefix)))
+                for p in prefixes.filter(prefix__net_contains_or_equals=str(root), **in_vrf).order_by('_depth')
+                if within(p.prefix, start) and p.prefix != start
+            ]
         return render(
             request,
             self.template_name,
             {
                 'model': Prefix,
-                'starts': [(s, link(root=str(s.network))) for s in starts],
                 'start': start,
-                'start_link': link(root=str(start.network)) if start else '',
+                'start_link': link(root=str(start)) if start else '',
                 'trail': trail,
                 'space': space,
+                'vrf': vrf,
+                'vrf_options': [(choice, link(vrf=choice.key)) for choice in choices],
                 'colour_by': colour_by,
                 'colour_options': [(c, link(colour=c.value)) for c in ColourBy],
             },
+        )
+
+    def overview(self, request, roots: list, sources: dict):
+        """Every space as a card with its map, read in the same few queries however many there are."""
+        holdings = read_holdings(roots, **sources)
+        cards = [
+            SpaceCard(
+                build_ip_space(root, holdings, choose_vrf(vrf_choices(root, holdings), None)),
+                '?' + urlencode({'root': str(root)}),
+            )
+            for root in roots
+        ]
+        return render(
+            request,
+            self.overview_template_name,
+            {'model': Prefix, 'cards': cards, 'space': None},
         )
 
 

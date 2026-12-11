@@ -6,6 +6,9 @@ of addresses lands on a square, or on a rectangle of two squares when its size i
 of two. So a prefix keeps its real place and its real size, and a free block shows as a hole of
 the size it is.
 
+A map draws one VRF, since two routing tables may use the same addresses and their prefixes
+would cover the same place.
+
 Usage follows NetBox's own rule, worked out for every prefix in a few queries instead of a few
 per prefix: a container counts the addresses its child prefixes cover, any other prefix counts
 its IP addresses and the ranges marked as utilised.
@@ -13,11 +16,14 @@ its IP addresses and the ranges marked as utilised.
 
 from bisect import bisect_left, bisect_right
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from enum import Enum
+from functools import reduce
+from operator import or_
 
 import netaddr
+from django.db.models import Q
 from django.utils.text import slugify
 from ipam.choices import PrefixStatusChoices
 
@@ -38,6 +44,8 @@ SIDE = 1000
 SMALLEST = 2.0
 # How many free blocks and how many full prefixes the side panel lists.
 LISTED = 6
+# The key of the global table, which is no VRF, wherever a VRF is named by its id.
+GLOBAL = 'global'
 
 
 class BlockKind(Enum):
@@ -52,7 +60,6 @@ class ColourBy(Enum):
     USAGE = 'usage'
     STATUS = 'status'
     ROLE = 'role'
-    VRF = 'vrf'
     UTILIZED = 'utilized'
 
     @property
@@ -61,7 +68,6 @@ class ColourBy(Enum):
             ColourBy.USAGE: 'Usage',
             ColourBy.STATUS: 'Status',
             ColourBy.ROLE: 'Role',
-            ColourBy.VRF: 'VRF',
             ColourBy.UTILIZED: 'Mark utilized',
         }[self]
 
@@ -92,7 +98,6 @@ class Block:
     percent: float | None = None
     status: str = ''
     role: str = ''
-    vrf: str = ''
     scope: str = ''
     description: str = ''
     url: str = ''
@@ -102,7 +107,6 @@ class Block:
     status_colour: str = ''
     utilized: bool = False
     band: str = ''
-    vrf_key: str = ''
     role_key: str = ''
     status_key: str = ''
 
@@ -126,7 +130,6 @@ class Block:
             for label, value in (
                 ('Status', self.status),
                 ('Role', self.role),
-                ('VRF', self.vrf),
                 ('Scope', self.scope),
                 ('Description', self.description),
                 ('Marked utilized', 'Yes' if self.utilized else ''),
@@ -145,15 +148,26 @@ class Block:
 
 
 @dataclass(frozen=True)
-class Space:
-    """A place a reader can start from: an aggregate, or a top-level prefix outside every aggregate."""
+class VrfChoice:
+    """A VRF that holds prefixes in a space, and how much: the map draws one at a time."""
 
-    network: netaddr.IPNetwork
-    percent: float
+    key: str
+    label: str
+    count: int = 0
+    covered: int = 0
 
-    @property
-    def colour(self) -> str:
-        return utilisation_colour(self.percent)
+
+GLOBAL_TABLE = VrfChoice(GLOBAL, 'Global')
+
+
+@dataclass(frozen=True)
+class Holdings:
+    """The prefixes, IP addresses and utilised ranges of the spaces drawn, read once for all of them."""
+
+    prefixes: list
+    # Each IP address as its version, its number and its VRF id: the number alone of ::1 is in 0.0.0.0/8.
+    hosts: list[tuple[int, int, int | None]]
+    ranges: list
 
 
 @dataclass
@@ -162,6 +176,7 @@ class IPSpaceMap:
     width: float
     height: float
     allocated: int
+    vrf: VrfChoice = GLOBAL_TABLE
     description: str = ''
     blocks: list[Block] = field(default_factory=list)
     free: list[Block] = field(default_factory=list)
@@ -185,6 +200,26 @@ class IPSpaceMap:
     @property
     def ratio(self) -> float:
         return self.width / self.height
+
+    @property
+    def colour(self) -> str:
+        return utilisation_colour(self.allocated_percent)
+
+
+@dataclass(frozen=True)
+class SpaceCard:
+    """A space on the overview: its map in the VRF it opens on, and where a click leads."""
+
+    space: IPSpaceMap
+    url: str
+
+    @property
+    def root(self) -> netaddr.IPNetwork:
+        return self.space.root
+
+    @property
+    def vrf(self) -> VrfChoice:
+        return self.space.vrf
 
 
 def host_bits(network: netaddr.IPNetwork) -> int:
@@ -276,61 +311,125 @@ def usage(prefixes: list, hosts: list[tuple[int, int | None]], ranges: list) -> 
     return result
 
 
-def spaces(aggregates, prefixes) -> list[Space]:
+def within(network: netaddr.IPNetwork, root: netaddr.IPNetwork) -> bool:
+    """Whether `network` lies in `root`; netaddr refuses to compare an IPv4 network with an IPv6 one."""
+    return network.version == root.version and network in root
+
+
+def space_roots(aggregates, prefixes) -> list[netaddr.IPNetwork]:
     """Where a reader can start: every aggregate, then every top-level prefix outside all of them."""
-    # Counted as the map's Allocated figure counts: only prefixes that hold addresses.
-    every = [p.prefix for p in prefixes.exclude(status=PrefixStatusChoices.STATUS_CONTAINER)]
-    found = []
-    covered = netaddr.IPSet()
-    for aggregate in aggregates.order_by('prefix'):
-        network = aggregate.prefix
-        inside = netaddr.IPSet(p for p in every if p in network)
-        found.append(Space(network, min(100.0, inside.size * 100 / network.size)))
-        covered.add(network)
-    found.extend(
-        Space(prefix.prefix, 0.0)
-        for prefix in prefixes.filter(_depth=0).order_by('prefix')
-        if prefix.prefix not in covered
+    roots = [aggregate.prefix for aggregate in aggregates.order_by('prefix')]
+    covered = [*roots]
+    for prefix in prefixes.filter(_depth=0).order_by('prefix'):
+        # A top-level prefix in each of several VRFs is one space.
+        if not any(within(prefix.prefix, network) for network in covered):
+            roots.append(prefix.prefix)
+            covered.append(prefix.prefix)
+    return roots
+
+
+def read_holdings(roots: Iterable[netaddr.IPNetwork], *, prefixes, addresses, ranges) -> Holdings:
+    """Everything the maps of `roots` draw, in three queries however many spaces there are."""
+    roots = list(roots)
+    if not roots:
+        return Holdings([], [], [])
+    in_prefixes = reduce(or_, (Q(prefix__net_contained_or_equal=str(root)) for root in roots))
+    in_hosts = reduce(
+        or_,
+        (
+            Q(
+                address__host_between=(
+                    netaddr.IPAddress(root.first, version=root.version),
+                    netaddr.IPAddress(root.last, version=root.version),
+                )
+            )
+            for root in roots
+        ),
     )
-    return found
+    in_ranges = reduce(or_, (Q(start_address__net_host_contained=str(root)) for root in roots))
+    return Holdings(
+        prefixes=list(
+            prefixes.filter(in_prefixes)
+            .select_related('vrf', 'role')
+            .prefetch_related('scope')
+            .order_by('_depth', 'prefix')
+        ),
+        hosts=[
+            (address.version, int(address.ip), vrf_id)
+            for address, vrf_id in addresses.filter(in_hosts).values_list('address', 'vrf_id')
+        ],
+        ranges=list(ranges.filter(in_ranges, mark_utilized=True)),
+    )
 
 
-def _add_link(add_url: str, cidr: netaddr.IPNetwork, containers: list) -> str:
-    """NetBox's form to add a prefix in a free block, in the VRF of the container it lies in."""
+def _vrf_key(prefix) -> str:
+    return str(prefix.vrf_id) if prefix.vrf_id else GLOBAL
+
+
+def vrf_choices(root: netaddr.IPNetwork, holdings: Holdings) -> list[VrfChoice]:
+    """
+    The VRFs with prefixes in `root`, the one to open on first: the most prefixes, then the most
+    addresses in prefixes that hold them, then the global table.
+    """
+    counts: Counter = Counter()
+    covered: dict[str, netaddr.IPSet] = {}
+    labels = {}
+    for prefix in holdings.prefixes:
+        if not within(prefix.prefix, root):
+            continue
+        key = _vrf_key(prefix)
+        counts[key] += 1
+        labels[key] = str(prefix.vrf) if prefix.vrf_id else GLOBAL_TABLE.label
+        held = covered.setdefault(key, netaddr.IPSet())
+        if prefix.status != PrefixStatusChoices.STATUS_CONTAINER:
+            held.add(prefix.prefix)
+    choices = [VrfChoice(key, labels[key], counts[key], covered[key].size) for key in counts]
+    return sorted(choices, key=lambda c: (-c.count, -c.covered, c.key != GLOBAL, c.label.lower()))
+
+
+def choose_vrf(choices: list[VrfChoice], asked: str | None) -> VrfChoice:
+    """The VRF asked for if the space holds it, else the one the space opens on."""
+    found = next((choice for choice in choices if choice.key == asked), None)
+    if found:
+        return found
+    if asked == GLOBAL:
+        return GLOBAL_TABLE
+    return choices[0] if choices else GLOBAL_TABLE
+
+
+def _add_link(add_url: str, cidr: netaddr.IPNetwork, vrf: VrfChoice) -> str:
+    """NetBox's form to add a prefix in a free block, in the VRF of the map."""
     if not add_url:
         return ''
-    holders = [p for p in containers if cidr in p.prefix]
-    vrf_id = max(holders, key=lambda p: p.prefix.prefixlen).vrf_id if holders else None
-    return f'{add_url}?prefix={cidr}' + (f'&vrf={vrf_id}' if vrf_id else '')
+    return f'{add_url}?prefix={cidr}' + (f'&vrf={vrf.key}' if vrf.key != GLOBAL else '')
 
 
 def build_ip_space(
     root: netaddr.IPNetwork,
+    holdings: Holdings,
+    vrf: VrfChoice = GLOBAL_TABLE,
     *,
-    prefixes,
-    addresses,
-    ranges,
     add_url: str = '',
     zoom: Callable[[netaddr.IPNetwork], str] = str,
     colour_by: ColourBy = ColourBy.USAGE,
 ) -> IPSpaceMap:
-    """The map of `root`: its prefixes down to the smallest a reader can see, and its free blocks."""
-    inside = list(
-        prefixes.filter(prefix__net_contained_or_equal=str(root))
-        .select_related('vrf', 'role')
-        .order_by('_depth', 'prefix')
-    )
+    """The map of `root` in one VRF: its prefixes down to the smallest a reader can see, and its free blocks."""
+    vrf_id = None if vrf.key == GLOBAL else int(vrf.key)
+    inside = [p for p in holdings.prefixes if p.vrf_id == vrf_id and within(p.prefix, root)]
     holder = next((p for p in inside if p.prefix == root), None)
     inside = [p for p in inside if p.prefix != root]
-    bounds = (
-        netaddr.IPAddress(root.first, version=root.version),
-        netaddr.IPAddress(root.last, version=root.version),
-    )
     hosts = [
-        (int(address.ip), vrf_id)
-        for address, vrf_id in addresses.filter(address__host_between=bounds).values_list('address', 'vrf_id')
+        (host, found)
+        for version, host, found in holdings.hosts
+        if found == vrf_id and version == root.version and root.first <= host <= root.last
     ]
-    held_ranges = list(ranges.filter(mark_utilized=True, start_address__net_host_contained=str(root)))
+    held_ranges = [
+        r
+        for r in holdings.ranges
+        if r.vrf_id == vrf_id
+        and r.start_address.version == root.version
+        and root.first <= int(r.start_address.ip) <= root.last
+    ]
     percents = usage(inside, hosts, held_ranges)
 
     top_depth = min((p._depth for p in inside), default=0)
@@ -351,12 +450,10 @@ def build_ip_space(
                 colour=utilisation_colour(percents[prefix.pk]),
                 status_colour=STATUS_COLOURS.get(prefix.get_status_color(), NO_DATA),
                 utilized=prefix.mark_utilized,
-                vrf_key=str(prefix.vrf_id or 'global'),
                 role_key=prefix.role.slug if prefix.role else 'none',
                 status_key=prefix.status,
                 status=prefix.get_status_display(),
                 role=str(prefix.role or ''),
-                vrf=str(prefix.vrf or 'Global'),
                 scope=str(prefix.scope or ''),
                 description=prefix.description,
                 url=zoom(prefix.prefix) if container else prefix.get_absolute_url(),
@@ -366,7 +463,6 @@ def build_ip_space(
     # Only a prefix that holds addresses fills the map: the empty part of a container is free.
     allocated = netaddr.IPSet(p.prefix for p in inside if p.status != PrefixStatusChoices.STATUS_CONTAINER)
     outer = [b.network for b in blocks if b.top and b.kind is BlockKind.CONTAINER]
-    containers = [p for p in [*inside, holder] if p and p.status == PrefixStatusChoices.STATUS_CONTAINER]
     free = []
     for cidr in (netaddr.IPSet([root]) - allocated).iter_cidrs():
         rect = place(root, cidr)
@@ -378,7 +474,7 @@ def build_ip_space(
                     rect=rect,
                     status='Free',
                     top=not any(cidr in network for network in outer),
-                    url=_add_link(add_url, cidr, containers),
+                    url=_add_link(add_url, cidr, vrf),
                 )
             )
 
@@ -388,6 +484,7 @@ def build_ip_space(
         width=SIDE * (1 + host_bits(root) % 2),
         height=SIDE,
         allocated=allocated.size,
+        vrf=vrf,
         description=holder.description if holder else '',
         blocks=sorted((b for b in drawn if b.kind is not BlockKind.FREE), key=lambda b: (b.depth, b.network)),
         legend=legend,
@@ -406,8 +503,6 @@ def _name(block: Block, colour_by: ColourBy) -> tuple[str, str]:
         return block.status_key, block.status
     if colour_by is ColourBy.ROLE:
         return block.role_key, block.role or 'No role'
-    if colour_by is ColourBy.VRF:
-        return block.vrf_key, block.vrf
     if colour_by is ColourBy.UTILIZED:
         return ('utilized', 'Marked utilized') if block.utilized else ('counted', 'Counted from its addresses')
     label = next(label for limit, _, label in UTILISATION if limit is None or block.percent < limit)
@@ -451,17 +546,15 @@ def recolour(blocks: list[Block], colour_by: ColourBy) -> tuple[list[Block], lis
 
 
 def finders(blocks: list[Block]) -> list[tuple[str, str, list[FieldValue]]]:
-    """The VRF, role and status of the prefixes on the map, to tick: group, label and rows."""
+    """The role and status of the prefixes on the map, to tick: group, label and rows."""
     prefixes = [b for b in blocks if b.kind is not BlockKind.FREE]
 
-    vrfs = {b.vrf_key: b.vrf for b in prefixes}
     roles = {b.role_key: b.role or 'No role' for b in prefixes}
     statuses = {b.status_key: b.status for b in prefixes}
     role_colours = distinct_colours(roles)
     # The grey the legend gives a prefix with no role, so the two never disagree.
     role_colours['none'] = NO_ROLE
     return [
-        ('ipvrf', 'VRF', _rows(prefixes, 'vrf_key', vrfs, distinct_colours(vrfs))),
         ('iprole', 'Role', _rows(prefixes, 'role_key', roles, role_colours)),
         (
             'ipstatus',

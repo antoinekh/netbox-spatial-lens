@@ -1790,6 +1790,19 @@ a.lens-card__action:hover {
   text-decoration: none;
 }
 
+/* A thumbnail on the overview is a link as a whole, and as tall as a floor's on the site page. */
+.lens-ip-card__map {
+  display: block;
+  margin-top: .75rem;
+}
+
+.lens-ip-map--thumb {
+  width: auto;
+  max-width: 100%;
+  height: 16rem;
+  margin-inline: auto;
+}
+
 .lens-ip-map a:focus-visible .lens-ip-block rect:first-of-type {
   stroke: var(--lens-accent);
   stroke-width: 3;
