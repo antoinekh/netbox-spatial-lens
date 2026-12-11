@@ -110,6 +110,7 @@ export interface FloorArea {
   fill: string;
   outline: string;
   faint: boolean;
+  dashed: boolean;
   value: string;
   band: string;
   facts: Fact[];

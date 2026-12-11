@@ -506,6 +506,11 @@ class PlacedArea:
         return self.coloured and self.value.has_data
 
     @property
+    def dashed(self) -> bool:
+        # One rule for the plan and the 3D floor, so a room with no data reads the same in both.
+        return self.coloured and not self.value.has_data
+
+    @property
     def points_attr(self) -> str:
         """The outline as an SVG `points` attribute."""
         return ' '.join(f'{x:g},{y:g}' for x, y in self.points)

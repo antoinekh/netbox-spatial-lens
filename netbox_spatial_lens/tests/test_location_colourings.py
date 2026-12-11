@@ -316,3 +316,11 @@ class SceneAreaReadingTest(SimpleTestCase):
         for value, outline in cases:
             with self.subTest(value=value):
                 self.assertEqual(self.scene(value)['outline'], outline)
+
+    def test_a_reading_with_no_data_dashes_the_outline_as_on_the_plan(self):
+        # A reader who turns to 3D must still tell a room with no data from one that has some.
+        cases = ((Reading('39% used', colour='#4c9f70'), False), (NO_READING, True), (None, False))
+        for value, dashed in cases:
+            for filled in (True, False):
+                with self.subTest(value=value, filled=filled):
+                    self.assertIs(self.scene(value, filled=filled)['dashed'], dashed)

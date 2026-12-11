@@ -221,6 +221,7 @@ class SceneArea:
             'outline': area.colour if area.has_data else '',
             # Light, as on the plan, unless a reading fills it.
             'faint': not (area.filled and area.has_data),
+            'dashed': area.dashed,
             'value': area.label,
             'band': area.band,
             'facts': [[str(label), str(value)] for label, value in area.facts],

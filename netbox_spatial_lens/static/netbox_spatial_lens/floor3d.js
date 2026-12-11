@@ -93,6 +93,9 @@ const AREA_LIT_OPACITY = 0.6;
 // A coloured area rests fuller, and one the colouring has no reading for fainter in its grey, as on the plan.
 const AREA_COLOURED_OPACITY = 0.45;
 const AREA_NO_DATA_OPACITY = 0.12;
+// The outline of a room with no data is dashed half a rack wide, in millimetres, since finer dashes on a line one pixel thin blur into a solid one at room scale.
+const AREA_DASH = 300;
+const AREA_GAP = 200;
 
 const VIEWS = {
   top: [0, 1, 0.02],
@@ -183,15 +186,17 @@ function build(stage, config, { element, state, plan, legend, finder }) {
       mesh.position.y = 0.6;
       mesh.layers.enable(PICK_LAYER);
       scene.add(mesh);
-      const outlineMaterial = new THREE.LineBasicMaterial({
-        color: area.outline ? new THREE.Color(area.outline) : highlight,
-        transparent: true,
-        opacity: 0.8,
-      });
-      const outline = new THREE.LineLoop(
-        new THREE.BufferGeometry().setFromPoints(area.points.map(([x, z]) => new THREE.Vector3(x, 1.5, z))),
+      const line = { color: area.outline ? new THREE.Color(area.outline) : highlight, transparent: true, opacity: 0.8 };
+      const outlineMaterial = area.dashed
+        ? new THREE.LineDashedMaterial({ ...line, dashSize: AREA_DASH, gapSize: AREA_GAP })
+        : new THREE.LineBasicMaterial(line);
+      // Closed by hand rather than as a loop, whose last side runs from the full length back to nought and crowds its dashes.
+      const corners = area.points.map(([x, z]) => new THREE.Vector3(x, 1.5, z));
+      const outline = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([...corners, corners[0]]),
         outlineMaterial
       );
+      if (area.dashed) outline.computeLineDistances();
       scene.add(outline);
       // No name tag: among racks 2 m tall it lands on them from every side, and the card names the area.
       const view = { area, item: AREA.fromScene(area), mesh, material, outlineMaterial, resting };

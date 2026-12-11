@@ -208,5 +208,6 @@ class SceneAreaTest(SimpleTestCase):
 
         entry = SceneArea(placed([[0, 0], [100, 0], [100, 50]])).as_json()
         self.assertEqual(
-            set(entry), {'name', 'points', 'colour', 'fill', 'outline', 'faint', 'value', 'band', 'facts', 'url'}
+            set(entry),
+            {'name', 'points', 'colour', 'fill', 'outline', 'faint', 'dashed', 'value', 'band', 'facts', 'url'},
         )

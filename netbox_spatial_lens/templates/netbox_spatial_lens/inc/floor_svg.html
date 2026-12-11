@@ -89,7 +89,7 @@ find it (`kinds.js`); the classes are for the stylesheet.
     <g class="lens-areas" style="font-size: {{ view.font|num }}px;">
       {% for a in areas %}
         {% if linkify %}<a href="{{ a.url }}" class="lens-area-link">{% endif %}
-        <g class="lens-area{% if a.coloured %} lens-area--coloured{% if not a.has_data %} lens-area--nodata{% endif %}{% if not a.filled %} lens-area--outlined{% endif %}{% endif %}"
+        <g class="lens-area{% if a.coloured %} lens-area--coloured{% if a.dashed %} lens-area--nodata{% endif %}{% if not a.filled %} lens-area--outlined{% endif %}{% endif %}"
            {% if a.coloured %}style="--lens-area-fill: {{ a.colour }};"{% endif %}
            data-lens-kind="area"
            data-location-id="{{ a.location.pk }}"
