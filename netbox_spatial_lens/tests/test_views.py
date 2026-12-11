@@ -311,6 +311,284 @@ class SiteLensViewTest(ViewTestCase):
         self.assertEqual(cost(4), cost(1))
 
 
+def bind(floor, location):
+    """Bind a floor to a location instead of to its site."""
+    floor.site, floor.location = None, location
+    floor.save()
+    return floor
+
+
+def set_level(location, level):
+    """Give a location a floor level in the custom field `levels_on` names."""
+    location.custom_field_data['floor_level'] = level
+    location.save()
+
+
+def levels_on():
+    """The plugin's settings with the floor levels read from a location custom field `floor_level`."""
+    lens = {**settings.PLUGINS_CONFIG['netbox_spatial_lens'], 'floor_level_field': 'floor_level'}
+    return override_settings(PLUGINS_CONFIG={**settings.PLUGINS_CONFIG, 'netbox_spatial_lens': lens})
+
+
+class BuildingIndexTest(ViewTestCase):
+    """
+    The floors of a site filed by building and storey, and a tab on each location.
+
+    An estate filed site > building > storey > room had every one of its rooms in one flat grid,
+    a hundred cards in name order, with nothing saying which building or storey a room is on.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from dcim.models import Location
+
+        self.enterContext(levels_on())
+        self.building = Location.objects.create(site=self.site, name='Tower', slug='tower')
+        self.ground = Location.objects.create(site=self.site, name='G', slug='g', parent=self.building)
+        self.upper = Location.objects.create(site=self.site, name='1', slug='1', parent=self.building)
+        set_level(self.ground, 0)
+        set_level(self.upper, 1)
+        self.site_plan = make_floor(self.site, name='Campus plan')
+        self.ground_floor = bind(make_floor(self.site, name='Ground hall'), self.ground)
+        self.upper_floor = bind(make_floor(self.site, name='Upper hall'), self.upper)
+
+    def _site_url(self):
+        return reverse('dcim:site_lens', args=[self.site.pk])
+
+    def _location_url(self, location):
+        return reverse('dcim:location_lens', args=[location.pk])
+
+    def _building_heading(self, location):
+        return (
+            '<h2 class="lens-index__heading"><i class="mdi mdi-office-building-outline" aria-hidden="true"></i>'
+            f'<a href="{self._location_url(location)}">{location.name}</a></h2>'
+        )
+
+    def _storey_heading(self, location):
+        return (
+            '<h3 class="lens-index__storey"><i class="mdi mdi-layers-outline" aria-hidden="true"></i>'
+            f'<a href="{self._location_url(location)}">{location.name}</a></h3>'
+        )
+
+    def test_the_site_plans_come_first_and_the_storeys_from_the_top_down(self):
+        content = self.client.get(self._site_url()).content.decode()
+        self.assertLess(content.index('Campus plan'), content.index('Tower'))
+        self.assertLess(content.index('Tower'), content.index('Upper hall'))
+        self.assertLess(content.index('Upper hall'), content.index('Ground hall'))
+
+    def test_a_site_whose_locations_have_no_level_keeps_its_grid(self):
+        # A datacentre filed hall > cage: without a level, no hall is read as a building.
+        for location in (self.ground, self.upper):
+            set_level(location, None)
+        response = self.client.get(self._site_url())
+        self.assertContains(response, 'Upper hall')
+        self.assertNotContains(response, 'lens-building')
+        self.assertNotContains(response, 'lens-index__heading')
+
+    def test_with_no_custom_field_named_the_levels_are_not_read(self):
+        lens = {**settings.PLUGINS_CONFIG['netbox_spatial_lens'], 'floor_level_field': ''}
+        with override_settings(PLUGINS_CONFIG={**settings.PLUGINS_CONFIG, 'netbox_spatial_lens': lens}):
+            response = self.client.get(self._site_url())
+        self.assertContains(response, 'Upper hall')
+        self.assertNotContains(response, 'lens-building')
+
+    def test_a_storey_holding_only_its_own_plan_has_a_heading(self):
+        # Without one, its card joined the building's run and read as one more plan of the building.
+        content = self.client.get(self._site_url()).content.decode()
+        self.assertInHTML(self._storey_heading(self.ground), content)
+        self.assertInHTML(self._storey_heading(self.upper), content)
+        self.assertNotIn('lens-scope', content)
+
+    def test_a_storey_with_more_than_its_own_plan_has_a_heading(self):
+        bind(make_floor(self.site, name='Ground annex'), self.ground)
+        self.assertInHTML(self._storey_heading(self.ground), self.client.get(self._site_url()).content.decode())
+
+    def test_a_card_does_not_repeat_the_name_of_its_location(self):
+        from dcim.models import Location
+
+        room = Location.objects.create(site=self.site, name='MDC', slug='mdc', parent=self.upper)
+        bind(make_floor(self.site, name='MDC'), room)
+        bind(make_floor(self.site, name='Store'), room)
+        response = self.client.get(self._site_url())
+        self.assertContains(response, '<span class="lens-scope">MDC</span>', count=1, html=True)
+
+    def test_a_root_location_with_a_level_is_a_storey_of_no_building(self):
+        from dcim.models import Location
+
+        hall = Location.objects.create(site=self.site, name='Hall', slug='hall')
+        corner = Location.objects.create(site=self.site, name='Corner', slug='corner', parent=hall)
+        set_level(hall, 0)
+        bind(make_floor(self.site, name='Hall floor'), hall)
+        bind(make_floor(self.site, name='Corner room'), corner)
+        content = self.client.get(self._site_url()).content.decode()
+        self.assertInHTML(self._storey_heading(hall), content)
+        self.assertInHTML(self._building_heading(hall), content, count=0)
+
+    def test_a_building_has_a_tab_with_its_own_floors(self):
+        response = self.client.get(self._location_url(self.building))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Upper hall')
+        self.assertContains(response, 'Ground hall')
+        self.assertNotContains(response, 'Campus plan')
+
+    def test_a_location_tab_heads_nothing_its_title_and_way_up_already_name(self):
+        bind(make_floor(self.site, name='Ground annex'), self.ground)
+        response = self.client.get(self._location_url(self.ground))
+        self.assertContains(response, 'Ground annex')
+        self.assertNotContains(response, 'lens-index__heading')
+        self.assertNotContains(response, 'lens-index__storey')
+
+    def test_the_location_tab_counts_no_floor_the_reader_may_not_view(self):
+        # NetBox hands a tab's badge no request, so a badge could only count every floor.
+        self.user.is_superuser = False
+        self.user.save()
+        grant(self.user, 'netbox_spatial_lens.floor', constraints={'pk': self.upper_floor.pk})
+        grant(self.user, 'dcim.site')
+        grant(self.user, 'dcim.location')
+        content = self.client.get(reverse('dcim:location', args=[self.building.pk])).content.decode()
+        self.assertRegex(content, r'Spatial Lens\s*</a>')
+
+    def test_a_storey_tab_lists_only_its_own_floors(self):
+        response = self.client.get(self._location_url(self.ground))
+        self.assertContains(response, 'Ground hall')
+        self.assertNotContains(response, 'Upper hall')
+
+    def test_the_way_up_from_a_storey_names_its_building(self):
+        response = self.client.get(self._location_url(self.ground))
+        self.assertContains(response, f'href="{self._location_url(self.building)}"')
+
+    def test_the_way_up_from_a_floor_names_its_building(self):
+        response = self.client.get(self.upper_floor.get_absolute_url())
+        self.assertContains(response, f'href="{self._location_url(self.building)}"')
+
+    def test_the_way_up_from_a_building_plan_names_the_building(self):
+        plan = bind(make_floor(self.site, name='Building plan'), self.building)
+        response = self.client.get(plan.get_absolute_url())
+        self.assertContains(response, f'href="{self._location_url(self.building)}"')
+
+    def test_the_way_up_leaves_out_a_location_named_like_the_floor(self):
+        # The floor is the next step, so the strip would say "G" twice in a row.
+        plan = bind(make_floor(self.site, name='G'), self.ground)
+        rack = make_rack(self.site, name='R-G', location=self.ground)
+        place(plan, rack)
+        for page in (plan.get_absolute_url(), reverse('dcim:rack_lens', args=[rack.pk])):
+            with self.subTest(page=page):
+                response = self.client.get(page)
+                self.assertContains(response, f'href="{self._location_url(self.building)}"')
+                self.assertNotContains(response, f'href="{self._location_url(self.ground)}"')
+
+    def _draw_behind(self, *plans):
+        from netbox_spatial_lens.models import FloorLayer
+
+        for plan in plans:
+            FloorLayer.objects.create(
+                floor=plan, name=plan.name, external_url=f'https://example.com/{plan.pk}.png', width=1000, height=800
+            )
+
+    def test_only_a_floor_with_no_racks_draws_its_background(self):
+        # Where it has no racks the drawing is what the card shows; each is a full-size image.
+        section = bind(make_floor(self.site, name='Section'), self.building)
+        place(self.ground_floor, make_rack(self.site, name='R-G', location=self.ground))
+        self._draw_behind(self.site_plan, section, self.upper_floor, self.ground_floor)
+        response = self.client.get(self._site_url())
+        for plan in (self.site_plan, section, self.upper_floor):
+            self.assertContains(response, f'https://example.com/{plan.pk}.png')
+        self.assertNotContains(response, f'https://example.com/{self.ground_floor.pk}.png')
+
+    def test_on_a_site_with_no_level_a_hall_with_racks_draws_no_background(self):
+        # The rule reads no location, so a flat datacentre's racked halls load no image, as on master.
+        for location in (self.ground, self.upper):
+            set_level(location, None)
+        place(self.site_plan, make_rack(self.site, name='R-1'))
+        self._draw_behind(self.site_plan, self.upper_floor)
+        response = self.client.get(self._site_url())
+        self.assertNotContains(response, f'https://example.com/{self.site_plan.pk}.png')
+        self.assertContains(response, f'https://example.com/{self.upper_floor.pk}.png')
+
+    def test_the_way_up_names_no_location_the_reader_may_not_view(self):
+        rack = make_rack(self.site, name='R-1', location=self.upper)
+        place(self.upper_floor, rack)
+        self.user.is_superuser = False
+        self.user.save()
+        grant(self.user, 'netbox_spatial_lens.floor', ('view', 'change'))
+        for model in ('netbox_spatial_lens.rackplacement', 'dcim.site', 'dcim.rack', 'dcim.device'):
+            grant(self.user, model)
+        grant(self.user, 'dcim.location', constraints={'name__in': ['G', '1']})
+        pages = (
+            self.upper_floor.get_absolute_url(),
+            reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.upper_floor.pk]),
+            reverse('dcim:rack_lens', args=[rack.pk]),
+            self._location_url(self.upper),
+        )
+        for page in pages:
+            with self.subTest(page=page):
+                response = self.client.get(page)
+                self.assertContains(response, f'href="{reverse("dcim:site_lens", args=[self.site.pk])}"')
+                self.assertNotContains(response, f'href="{self._location_url(self.building)}"')
+
+    def test_a_background_the_reader_may_not_view_is_not_on_the_thumbnail(self):
+        from netbox_spatial_lens.models import FloorLayer
+
+        FloorLayer.objects.create(
+            floor=self.site_plan,
+            name='Secret plan',
+            external_url='https://example.com/secret.png',
+            width=1000,
+            height=800,
+        )
+        self.user.is_superuser = False
+        self.user.save()
+        grant(self.user, 'netbox_spatial_lens.floor')
+        grant(self.user, 'dcim.site')
+        response = self.client.get(self._site_url())
+        self.assertContains(response, 'Campus plan')
+        self.assertNotContains(response, 'secret.png')
+
+    def test_a_rack_on_no_floor_in_the_building_is_reported(self):
+        make_rack(self.site, name='Homeless', location=self.upper)
+        self.assertContains(self.client.get(self._location_url(self.building)), 'Homeless')
+
+    def test_a_building_the_reader_may_not_see_is_not_named(self):
+        self.user.is_superuser = False
+        self.user.save()
+        grant(self.user, 'netbox_spatial_lens.floor')
+        grant(self.user, 'dcim.site')
+        grant(self.user, 'dcim.location', constraints={'name__in': ['G', '1']})
+        response = self.client.get(self._site_url())
+        self.assertContains(response, 'Upper hall')
+        self.assertNotContains(response, 'Tower')
+
+    def test_a_floor_bound_to_a_building_the_reader_may_not_see_does_not_name_it(self):
+        plan = bind(make_floor(self.site, name='Building plan'), self.building)
+        self.user.is_superuser = False
+        self.user.save()
+        grant(self.user, 'netbox_spatial_lens.floor', constraints={'pk': plan.pk})
+        grant(self.user, 'dcim.site')
+        grant(self.user, 'dcim.location', constraints={'name__in': ['G', '1']})
+        response = self.client.get(self._site_url())
+        self.assertContains(response, 'Building plan')
+        self.assertNotContains(response, 'Tower')
+
+    def test_the_cost_does_not_grow_with_the_buildings(self):
+        from dcim.models import Location
+
+        def cost(buildings):
+            site = Site.objects.create(name=f'{buildings} buildings', slug=f'buildings-{buildings}')
+            for n in range(buildings):
+                building = Location.objects.create(site=site, name=f'B{n}', slug=f'b{n}-{buildings}')
+                storey = Location.objects.create(site=site, name='G', slug=f'g{n}-{buildings}', parent=building)
+                set_level(storey, 0)
+                rack = make_rack(site, name=f'R{buildings}-{n}', location=storey)
+                place(bind(make_floor(site, name=f'Hall {n}'), storey), rack)
+            url = reverse('dcim:site_lens', args=[site.pk])
+            self.client.get(url)
+            with CaptureQueriesContext(connection) as captured:
+                self.client.get(url)
+            return len(captured.captured_queries)
+
+        self.assertEqual(cost(3), cost(1))
+
+
 class SiteLinkTest(ViewTestCase):
     """
     Where a marker on the world map takes you.

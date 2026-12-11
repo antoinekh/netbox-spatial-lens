@@ -28,12 +28,13 @@ None of these are the plugin's own objects, and every one of them is read throug
 | Page | Reads | Restricted on |
 |---|---|---|
 | World map | Sites, circuits, provider networks, floors, the rack and device counts of each site | `dcim.site`, `circuits.circuit`, `circuits.providernetwork`, `netbox_spatial_lens.floor`, `dcim.rack`, `dcim.device` |
-| Site | Floors, rack placements, racks | `netbox_spatial_lens.floor`, `dcim.rack` |
-| Floor, in 3D and in 2D | Rack placements, racks, the device count on each rack | `netbox_spatial_lens.rackplacement`, `dcim.rack`, `dcim.device` |
+| Site | Floors, rack placements, racks, the background layers, drawn only on a floor with no racks, and the locations that name the buildings and storeys and give their levels | `netbox_spatial_lens.floor`, `dcim.rack`, `netbox_spatial_lens.floorlayer`, `dcim.location` |
+| Location | The same, for the floors and racks in the location and the locations under it | `dcim.location`, `netbox_spatial_lens.floor`, `dcim.rack` |
+| Floor, in 3D and in 2D | Rack placements, racks, the device count on each rack, and the locations on the way up | `netbox_spatial_lens.rackplacement`, `dcim.rack`, `dcim.device`, `dcim.location` |
 | Floor, cable runs | What a cable leaving the room reaches | `circuits.circuit`, `dcim.rack`, `dcim.site` |
 | Floor, Devices view | The devices in each placed rack, with their device type images | `dcim.rack`, `dcim.device` |
 | Layout editor | The same, plus the unplaced panel | `dcim.rack` |
-| Rack | Devices with their device type images, and the device at the far end of each cable | `dcim.device` |
+| Rack | Devices with their device type images, the device at the far end of each cable, and the locations on the way up | `dcim.device`, `dcim.location` |
 | Tracing | The starting port, and every port, device, rack, cable, circuit and power feed on the path | `dcim.cable` to trace at all, then each object by its own model |
 | REST API, `floors/<pk>/layout/` | The same as the floor | the same as the floor |
 | REST API, `floors/<pk>/devices/` | The same as the floor's Devices view | the same as the Devices view |
