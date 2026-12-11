@@ -89,12 +89,17 @@ find it (`kinds.js`); the classes are for the stylesheet.
     <g class="lens-areas" style="font-size: {{ view.font|num }}px;">
       {% for a in areas %}
         {% if linkify %}<a href="{{ a.url }}" class="lens-area-link">{% endif %}
-        <g class="lens-area"
+        <g class="lens-area{% if a.coloured %} lens-area--coloured{% if a.dashed %} lens-area--nodata{% endif %}{% if not a.filled %} lens-area--outlined{% endif %}{% endif %}"
+           {% if a.coloured %}style="--lens-area-fill: {{ a.colour }};"{% endif %}
            data-lens-kind="area"
            data-location-id="{{ a.location.pk }}"
            data-name="{{ a.location.name }}"
+           data-lens-filterable="areas"
+           data-band="{{ a.band }}"
+           data-colour="{{ a.colour }}"
+           data-value="{{ a.label }}"
            data-facts="{{ a.facts|json_facts }}">
-          <title>{{ a.location.name }}</title>
+          <title>{{ a.location.name }}{% if a.label %} &#183; {{ a.label }}{% endif %}</title>
           {# An attribute, since the image export copies attributes and not this style. #}
           <polygon class="lens-area-body" vector-effect="non-scaling-stroke" points="{{ a.points_attr }}"/>
           {% with label=a.name_label %}

@@ -38,6 +38,7 @@ A colouring belongs to one level: the set of things it colours.
 | `Level.DEVICES` | The devices mounted in one rack, as `Device` objects with role, device type, tenant and tags loaded | The `Rack` | `?colour=` on the rack view |
 | `Level.SITES` | The sites on the world map, as `Site` objects with region, group and tenant loaded | `None` | `?sites=` |
 | `Level.CIRCUITS` | The circuits drawn on the world map, as `Circuit` objects with provider, type and tenant loaded | `None` | `?circuits=` |
+| `Level.LOCATIONS` | The locations drawn on one floor as areas, such as the buildings of a site plan or the storeys of a section, as `Location` objects with tenant loaded | The `Floor` | `?colour=` on a floor with no racks; on a floor with racks, an area wears the location colouring with the name of the rack colouring, if there is one, in its outline only |
 
 ### The function
 
@@ -97,9 +98,10 @@ The second argument says where the colouring is asked.
 |---|---|
 | `context.level` | The `Level`. |
 | `context.user` | The reader. `None` when nobody is logged in to ask, as in a management command. |
-| `context.scope` | What the drawing is of: the `Floor`, the `Rack`, or `None` on the map. |
+| `context.scope` | What the drawing is of: the `Floor` for racks and locations, the `Rack`, or `None` on the map. |
 | `context.visible(queryset)` | The queryset, restricted to what the reader may view. |
 | `context.mounted` | `Level.DEVICES` only: what the rack view already knows of each device, by device id, with `port_count`, `connected_count` and `power` (`allocated_watts`, `maximum_watts`, or `None`). |
+| `context.racks` | `Level.LOCATIONS` only: the racks the reader may see in each location and in every location under it, by location id, as `Rack` objects with role, tenant and location loaded. Read once for every area on the floor. |
 
 ### Permissions
 
@@ -199,13 +201,13 @@ def tier(sites, context):
 
 A colouring registered under the name of a built-in one replaces it: `@colouring(Level.RACKS, 'power', ...)` takes the place of the plugin's **Power**. If two plugins register the same name, the one imported last wins and a warning is logged.
 
-To remove a built-in colouring, leave it out of `builtin_rack_colourings`, `builtin_device_colourings`, `builtin_site_colourings` or `builtin_circuit_colourings` (see [Configuration](configuration.md)).
+To remove a built-in colouring, leave it out of `builtin_rack_colourings`, `builtin_device_colourings`, `builtin_site_colourings`, `builtin_circuit_colourings` or `builtin_location_colourings` (see [Configuration](configuration.md)).
 
 ### Which colouring a page opens with
 
-The one named in the URL. If no colouring has that name, the default from the settings (`default_rack_colouring`, `default_device_colouring`, `default_site_colouring` or `default_circuit_colouring`). If no colouring has that name either, the first one registered. A link to a colouring that no longer exists still opens the page.
+The one named in the URL. If no colouring has that name, the default from the settings (`default_rack_colouring`, `default_device_colouring`, `default_site_colouring`, `default_circuit_colouring` or `default_location_colouring`). If no colouring has that name either, the first one registered. A link to a colouring that no longer exists still opens the page.
 
-On the floor, a default colouring that has no data for any rack gives way to the first colouring that has some, and the page says so. A colouring named in the URL is kept as it is.
+On the floor, a default colouring that has no data for any rack gives way to the first colouring that has some, and the page says so. On a floor with no racks, the locations' default gives way in the same way when it has no data for any area. A colouring named in the URL is kept as it is.
 
 ### What stays stable
 

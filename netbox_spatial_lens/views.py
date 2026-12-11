@@ -37,6 +37,7 @@ from netbox_spatial_lens.layout import (
     rack_rows,
     unplaced_racks,
 )
+from netbox_spatial_lens.location_colourings import areas_lead, colour_areas
 from netbox_spatial_lens.models import CM_PER_UNIT, Floor, FloorLayer, LocationPlacement, RackPlacement
 from netbox_spatial_lens.palette import (
     HIGHLIGHT,
@@ -133,6 +134,14 @@ class FloorView(generic.ObjectView):
             )
             if fallback:
                 silent_colouring, colouring = colouring, fallback
+        # Once the racks' colouring is settled, so among racks the areas wear the one the page shows.
+        worn, gave_way = colour_areas(areas, placed, colouring, named, scope=instance, user=request.user)
+        # A plan with no racks offers no rack colouring, only the locations' if it draws any.
+        colourings, legend_group = registry.all(Level.RACKS) if placed else (), 'racks'
+        if areas_lead(placed, areas):
+            # A plan of a site or of a building: the areas are what the colourings colour.
+            colouring, silent_colouring = worn, gave_way
+            colourings, legend_group = registry.all(Level.LOCATIONS), 'areas'
         # Custom fields offered as filters, like tags: each rack carries its values for the
         # finder and the table, and names them in its hover card.
         filters = field_filters((p.rack for p in placed), Rack)
@@ -161,16 +170,17 @@ class FloorView(generic.ObjectView):
                 'devicesUrl': reverse('plugins-api:netbox_spatial_lens-api:floor-devices', args=[instance.pk]),
                 'colours': {'highlight': HIGHLIGHT, 'highlightDark': HIGHLIGHT_DARK},
             },
-            # A plan with no racks has nothing to colour, so it offers no colouring.
-            'colourings': registry.all(Level.RACKS) if placed else (),
+            'colourings': colourings,
             'colouring': colouring,
+            'colouring_areas': worn is not None,
+            'legend_group': legend_group,
             'silent_colouring': silent_colouring,
             'stats': floor_summary(instance, placed),
             # The scale, so the plan is a drawing rather than a picture of one.
             'view': view,
             'x_ticks': metre_ticks(instance.width_cm, step),
             'y_ticks': metre_ticks(instance.depth_cm, step),
-            'legend': colouring.legend(p.value for p in placed) if colouring else [],
+            'legend': colouring.legend(p.value for p in (placed or areas)) if colouring else [],
             'placed_racks': placed,
             'areas': areas,
             'rack_rows': rack_rows(placed),

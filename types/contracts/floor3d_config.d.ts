@@ -106,6 +106,13 @@ export interface FloorArea {
    * @minItems 3
    */
   points: [[number, number], [number, number], [number, number], ...[number, number][]];
+  colour: string;
+  fill: string;
+  outline: string;
+  faint: boolean;
+  dashed: boolean;
+  value: string;
+  band: string;
   facts: Fact[];
   url: string;
 }

@@ -31,9 +31,9 @@
             </div>
           {% endif %}
           {% if colourings %}
-          <div class="btn-group btn-group-sm" role="group" aria-label="Colour the racks by">
+          <div class="btn-group btn-group-sm" role="group" aria-label="Colour the {% if legend_group == 'areas' %}locations{% else %}racks{% endif %} by">
             {% for o in colourings %}
-              <a href="?colour={{ o.name }}{% if show_runs %}&amp;runs=1{% endif %}" data-lens-keep-state data-lens-drop-bands="racks"
+              <a href="?colour={{ o.name }}{% if show_runs %}&amp;runs=1{% endif %}" data-lens-keep-state data-lens-drop-bands="{{ legend_group }}"
                  class="btn btn-outline-primary{% if colouring and o.name == colouring.name %} active{% endif %}"
                  {% if colouring and o.name == colouring.name %}aria-current="true"{% endif %}
                  title="{{ o.description }}">{{ o.label }}</a>
@@ -84,7 +84,7 @@
               {% include 'netbox_spatial_lens/inc/help.html' with text='Click a rack or an area to go inside it. Hover one to see its detail. In 3D, drag to turn the room, right-drag to move it, scroll to zoom. In 2D, Ctrl + wheel zooms and dragging moves the plan when zoomed. The find box matches a name or an asset tag; Tags narrows to the racks with any tag you tick. Click legend bands to filter; you can pick several. Escape clears.' %}
             {% else %}
               {# A plan with no racks has no 3D room, so its help speaks only of the plan. #}
-              {% include 'netbox_spatial_lens/inc/help.html' with text='Click an area to go inside it. Hover one to see its detail. Ctrl + wheel zooms and dragging moves the plan when zoomed. The find box matches a name. Escape clears.' %}
+              {% include 'netbox_spatial_lens/inc/help.html' with text='Click an area to go inside it. Hover one to see its detail. Ctrl + wheel zooms and dragging moves the plan when zoomed. The find box matches a name. Click legend bands to filter; you can pick several. Escape clears.' %}
             {% endif %}
           {% endif %}
         </div>
@@ -240,7 +240,7 @@
   </div>
 
   <div class="col col-md-3 lens-side">
-    {% if colouring and placed_racks %}
+    {% if colouring and placed_racks or colouring_areas %}
       <div class="card">
         <h2 class="card-header">{{ colouring.label }}</h2>
         <div class="card-body">
@@ -249,7 +249,7 @@
           beside the colour it belongs to. A whole floor of grey must read as "nobody has
           recorded this", never as a clean bill of health.
           {% endcomment %}
-          {% include 'netbox_spatial_lens/inc/legend.html' with legend=legend filter='racks' %}
+          {% include 'netbox_spatial_lens/inc/legend.html' with legend=legend filter=legend_group %}
           {% if silent_colouring %}
             <p class="text-muted small mt-2 mb-0">{{ silent_colouring.label }} has no data on this floor.</p>
           {% endif %}
