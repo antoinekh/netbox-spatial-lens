@@ -207,7 +207,7 @@ To remove a built-in colouring, leave it out of `builtin_rack_colourings`, `buil
 
 The one named in the URL. If no colouring has that name, the default from the settings (`default_rack_colouring`, `default_device_colouring`, `default_site_colouring`, `default_circuit_colouring` or `default_location_colouring`). If no colouring has that name either, the first one registered. A link to a colouring that no longer exists still opens the page.
 
-On the floor, a default colouring that has no data for any rack gives way to the first colouring that has some, and the page says so. On a floor with no racks, the locations' default gives way in the same way when it has no data for any area. A colouring named in the URL is kept as it is.
+On the floor, a default colouring that has no data for any rack gives way to the first colouring that has some, and the page says so. The site page and a location's tab decide over the racks of all their floors together: the whole page gives way or none of it, so the racks on every thumbnail wear the colouring the toolbar shows. Each floor is still read on its own, with the floor as `context.scope`. Where some racks have data and others have none, the page keeps the default. On a floor with no racks, the locations' default gives way in the same way when it has no data for any area. A colouring named in the URL is kept as it is.
 
 ### What stays stable
 
