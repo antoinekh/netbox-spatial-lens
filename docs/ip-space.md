@@ -2,7 +2,9 @@
 
 The IP space is a heat map of your addresses: where the free blocks are, which prefixes are almost full, and how the space is shared out. Open it from **Spatial Lens → Addressing → IP space**.
 
-![The IP space of 10.112.0.0/15: two /17 containers on the left, the second one filled with the /24s of the branch offices in pale green, a free /16 on the right in white, and the hover card of 10.112.128.0/17 reading 40.6% used, Container, Global, DM branch offices, "Click to look inside"](images/ip-space.png)
+The page opens on every space as a card: each aggregate, then each top-level prefix that is in no aggregate, with its small map, the share allocated to prefixes and its largest free block. Click a card to open its map.
+
+![The IP space of 10.112.0.0/15: two /17 containers on the left, the second one filled with the /24s of the branch offices in pale green, a free /16 on the right in white, and the hover card of 10.112.128.0/17 reading 40.6% used, Container, DM branch offices, "Click to look inside"](images/ip-space.png)
 
 ## Reading the map
 
@@ -16,21 +18,24 @@ Usage is counted as NetBox counts it: a container by the addresses its child pre
 
 ## Getting around
 
-- **Spaces** lists every aggregate, then every top-level prefix that is in no aggregate. Click one to draw it.
-- **Click a container** to look inside it, and use the crumbs at the top left to come back out.
+- **Click a container** to look inside it, and use the crumbs at the top left to come back out, up to **IP space** and its cards.
 - **Click a prefix** to open its NetBox page, and **click a free block** to add a prefix there.
 - **Ctrl or Cmd + click** opens any of these in a new tab.
 
 The figures above the map give the size of the space, the share allocated to prefixes, the share free with the largest free block, and the fullest prefix.
 
+## One VRF at a time
+
+Two VRFs may use the same addresses, so a map draws one VRF: the menu after the crumbs names it and lists the VRFs with prefixes in the space, with a count each. A space opens on the VRF with the most prefixes in it. A click on a container keeps the VRF, and a free block's **Add** link fills it in.
+
 ## Colouring and narrowing
 
-**Colour by** colours the prefixes by **Usage**, **Status**, **Role**, **VRF** or **Mark utilized**. In every mode the fill level still shows how full each prefix is.
+**Colour by** colours the prefixes by **Usage**, **Status**, **Role** or **Mark utilized**. In every mode the fill level still shows how full each prefix is.
 
 The map narrows the way the other views do, without reloading the page:
 
 - **The legend** in the right column is a filter: click a band to keep only those prefixes, click it again to let go.
-- **VRF**, **Role** and **Status** list what the map holds, with a count each, to tick.
+- **Role** and **Status** list what the map holds, with a count each, to tick.
 - **The find box** keeps the prefixes whose address or description holds what you type. Escape clears it.
 
 What you narrow to stays in the address, so a reload or a shared link keeps it.
@@ -39,11 +44,10 @@ What you narrow to stays in the address, so a reload or a shared link keeps it.
 
 ## Finding a free block
 
-**Largest free blocks** lists the biggest free blocks of the space on the map, with an **Add** link to NetBox's form. The same link is behind a click on a free block. The form opens with the block filled in, and with the VRF of the container the block lies in.
+**Largest free blocks** lists the biggest free blocks of the space on the map, with an **Add** link to NetBox's form. The same link is behind a click on a free block. The form opens with the block filled in, and with the VRF of the map.
 
 ![The /22 of the DM-Albany branch office: four /24s and a /28 in pale green, the free blocks around them in white, and the card of the free 10.112.132.128/25 reading 128 addresses, "Click to add a prefix here"](images/ip-space-free.png)
 
 ## Limits
 
-- **Prefixes in different VRFs on the same addresses** cover the same place on the map. Tick one VRF in the **VRF** finder to see them apart.
 - **A block too small to see** at the current level is left out and shows through what holds it. Click into its container to see it.

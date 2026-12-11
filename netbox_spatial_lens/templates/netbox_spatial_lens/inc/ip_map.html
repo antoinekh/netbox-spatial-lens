@@ -1,0 +1,13 @@
+{% load lens %}
+{% comment %}
+A space as a heat map: the free blocks, then the prefixes, then the containers' outlines over them.
+A thumbnail draws the same blocks with no label, no link and nothing for the scripts.
+{% endcomment %}
+<svg class="lens-ip-map{% if thumbnail %} lens-ip-map--thumb{% elif colour_by.value != 'usage' %} lens-ip-map--category{% endif %}"
+     viewBox="0 0 {{ space.width|num:0 }} {{ space.height|num:0 }}"
+     {% if thumbnail %}aria-hidden="true"{% else %}role="group" aria-label="Heat map of {{ space.root }}"{% endif %}>
+  <rect class="lens-ip-ground" x="0" y="0" width="{{ space.width|num:0 }}" height="{{ space.height|num:0 }}"/>
+  {% for b in space.free %}{% include 'netbox_spatial_lens/inc/ip_block.html' with b=b thumbnail=thumbnail %}{% endfor %}
+  {% for b in space.blocks %}{% if b.kind.value == 'prefix' %}{% include 'netbox_spatial_lens/inc/ip_block.html' with b=b thumbnail=thumbnail %}{% endif %}{% endfor %}
+  {% for b in space.blocks %}{% if b.kind.value == 'container' %}{% include 'netbox_spatial_lens/inc/ip_block.html' with b=b thumbnail=thumbnail %}{% endif %}{% endfor %}
+</svg>
