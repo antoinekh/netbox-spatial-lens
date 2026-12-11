@@ -118,7 +118,11 @@ class FloorView(generic.ObjectView):
         placed = build_layout(instance, colouring, racks=racks, devices=devices, user=request.user)
         # The locations drawn on this floor: the buildings of a site plan, the storeys of a section.
         areas = build_areas(
-            [instance], racks=racks, locations=Location.objects.restrict(request.user, 'view'), user=request.user
+            [instance],
+            racks=racks,
+            locations=Location.objects.restrict(request.user, 'view'),
+            user=request.user,
+            placed_racks={instance.pk: placed},
         )[instance.pk]
         # The colouring the reader did not choose and that has no data here gives way to the
         # first one that has some, and the page says which one stood aside.
@@ -341,7 +345,7 @@ def lens_index(request, site, within=None) -> dict:
         user=request.user,
     )
     # The site's locations the reader may view; a thumbnail has no card or link, so nothing under them is read.
-    areas = build_areas(floors, locations=list(locations), user=request.user, cards=False)
+    areas = build_areas(floors, locations=list(locations), user=request.user, cards=False, placed_racks=layouts)
     cards = [_room(floor, layouts[floor.pk], locations.get(floor.location_id), areas[floor.pk]) for floor in floors]
     return {
         'index': file_cards(cards, locations, levels, within=within.pk if within is not None else None),

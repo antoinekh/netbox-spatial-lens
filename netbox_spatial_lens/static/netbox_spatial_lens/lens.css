@@ -1710,6 +1710,24 @@ a.lens-card__action:hover {
   user-select: none;
 }
 
+/* The line from a name that does not fit inside its area to a dot inside it. */
+.lens-area-leader {
+  stroke: var(--lens-text);
+  stroke-width: 1px;
+}
+
+.lens-area-anchor {
+  fill: var(--lens-text);
+  pointer-events: none;
+}
+
+/* A name inside its area lets the pointer through to the area; one beside it stands on none of
+   it, so it and its leader take the pointer for it. */
+.lens-area-label--beside,
+.lens-area-leader {
+  pointer-events: auto;
+}
+
 .lens-area-link:hover .lens-area-body,
 .lens-area-link:focus-visible .lens-area-body {
   fill-opacity: .6;

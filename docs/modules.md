@@ -8,6 +8,7 @@ What each part of the plugin holds. The Python modules are under `netbox_spatial
 | `signals` | Removing a background image from storage when no layer uses it any more |
 | `layout` / `world` | Turning those into a drawing |
 | `areas` | The locations drawn on floors as areas: the racks and floors under each, counted in bulk, and where a click on one leads |
+| `area_labels` | Where each area's name stands: inside it, broken between its words where one line is too wide, or beside it on a leader, clear of the racks and of the other names |
 | `buildings` | A site as buildings and storeys: a location with a floor level is a storey, its root location its building, the storeys of a building are ordered by level, and each floor's card is filed under them |
 | `elevation` / `scene` | A rack in rack units, then the same rack in millimetres for the 3D drawing, with every cable routed through the cable managers |
 | `floor_scene` | A floor in millimetres for the 3D drawing: cabinets, the background layers, the arcs between racks and the cabling to the walls, and each rack's devices for the Devices view |
