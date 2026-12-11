@@ -8,6 +8,7 @@ Things about NetBox and about this stack that cost time to find out. Each one is
 - **NetBox sends `Referrer-Policy: same-origin`**, so a request to another origin carries no `Referer`. OpenStreetMap's tile servers block exactly that ("Referer is required"). The world map page overrides the policy with a `<meta name="referrer">` tag.
 - **`Rack.get_utilization()` is U-space, not power.** Power is `get_power_utilization()`, and it returns 0 both for an idle rack and one with no feeds. The two are different questions and one of them has no answer.
 - **Rack units are counted in halves.** A 48U rack has 96 of them.
+- **`Prefix.get_utilization()` runs its own queries for every prefix**, and a container's usage reads every child prefix again. `ip_space.py` works out the usage of every prefix on the map from one query each for the prefixes, the IP addresses and the utilised ranges.
 - **`CableTermination` denormalises `_rack_id`**, which is what makes the floor's cable runs one query rather than one per cable.
 - **Cables built by creating `CableTermination` rows get no `CablePath`** and cannot be traced. The link exists, the drawing shows it, and `trace()` returns nothing. Use `a_terminations` / `b_terminations`.
 - **`PowerPort.get_power_draw()` walks the tree below each port**, so calling it per port costs a handful of queries per PDU. `power.py` resolves the whole rack a level at a time instead.

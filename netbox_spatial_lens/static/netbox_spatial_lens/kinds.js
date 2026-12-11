@@ -228,6 +228,37 @@ export const CIRCUIT = Object.freeze({
   }),
 });
 
+/**
+ * A block of the IP space map: a prefix, or the free space between prefixes.
+ * @typedef {object} PrefixItem
+ * @property {string} name
+ * @property {string} value Its usage, or ''.
+ * @property {string} colour
+ * @property {Fact[]} facts
+ * @property {string} action What a click does, or ''.
+ */
+
+// Not a plan kind: the IP space map is its own page, so no plan finds a prefix among its racks.
+export const PREFIX = Object.freeze({
+  name: 'prefix',
+  selector: '[data-lens-kind="prefix"]',
+  /** @type {(element: Element) => PrefixItem} */
+  read: (element) => ({
+    name: element.dataset.name || '',
+    value: element.dataset.value || '',
+    colour: element.dataset.colour || '',
+    facts: readFacts(element.dataset.facts),
+    action: element.dataset.action || '',
+  }),
+  /** @type {(prefix: PrefixItem) => Card} */
+  card: (prefix) => ({
+    title: prefix.name,
+    reading: prefix.value ? { value: prefix.value, colour: prefix.colour } : null,
+    facts: prefix.facts,
+    action: prefix.action || null,
+  }),
+});
+
 /** @typedef {PlanKind<RackItem> | PlanKind<CableItem> | PlanKind<AreaItem>} AnyPlanKind */
 
 /**

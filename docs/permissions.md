@@ -29,6 +29,7 @@ None of these are the plugin's own objects, and every one of them is read throug
 | Page | Reads | Restricted on |
 |---|---|---|
 | World map | Sites, circuits, provider networks, floors, the rack and device counts of each site | `dcim.site`, `circuits.circuit`, `circuits.providernetwork`, `netbox_spatial_lens.floor`, `dcim.rack`, `dcim.device` |
+| IP space | Aggregates, prefixes, and the IP addresses and IP ranges that make a prefix's usage; the menu item needs `ipam.view_prefix` | `ipam.aggregate`, `ipam.prefix`, `ipam.ipaddress`, `ipam.iprange` |
 | Site | Floors, rack placements, racks, the background layers, drawn only on a floor with no racks, the locations that name the buildings and storeys and give their levels, and the locations drawn on each plan | `netbox_spatial_lens.floor`, `dcim.rack`, `netbox_spatial_lens.floorlayer`, `dcim.location`, `netbox_spatial_lens.locationplacement` |
 | Location | The same, for the floors and racks in the location and the locations under it | `dcim.location`, `netbox_spatial_lens.floor`, `dcim.rack` |
 | Floor, in 3D and in 2D | Rack placements, racks, the device count on each rack, the locations on the way up, and the locations drawn on the floor with the racks and floors under each | `netbox_spatial_lens.rackplacement`, `dcim.rack`, `dcim.device`, `dcim.location`, `netbox_spatial_lens.locationplacement`, `netbox_spatial_lens.floor` |

@@ -1,0 +1,46 @@
+{% extends 'generic/_base.html' %}
+{% load lens %}
+{% load humanize %}
+
+{% block title %}IP space{% endblock %}
+
+{% block head %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% lens_static 'netbox_spatial_lens/lens.css' %}">
+  {% include 'netbox_spatial_lens/inc/palette.html' %}
+{% endblock %}
+
+{% block content %}
+{% comment %}
+Every aggregate, then every top-level prefix outside all of them, each drawn in the VRF it opens on.
+{% endcomment %}
+<div class="lens-rooms">
+  {% for card in cards %}
+    <div class="card lens-room-card">
+      <h3 class="card-header">
+        <a href="{{ card.url }}" class="font-monospace">{{ card.root }}</a>
+        <span class="lens-scope">{{ card.vrf.label }}</span>
+      </h3>
+      <div class="card-body">
+        <div class="lens-stats">
+          <div class="lens-stat lens-stat--toned" style="--lens-stat-tone: {{ card.space.colour }};">
+            <span class="lens-stat__label">Allocated</span>
+            <span class="lens-stat__value">{{ card.space.allocated_percent|floatformat:1 }}%</span>
+            <span class="lens-stat__detail">{{ card.space.allocated|intcomma }} of {{ card.space.size|intcomma }}</span>
+          </div>
+          <div class="lens-stat">
+            <span class="lens-stat__label">Largest free</span>
+            <span class="lens-stat__value font-monospace">{% if card.space.largest_free %}/{{ card.space.largest_free.0.network.prefixlen }}{% else %}none{% endif %}</span>
+            <span class="lens-stat__detail">{% if card.space.largest_free %}{{ card.space.largest_free.0.network }}{% else %}nothing left{% endif %}</span>
+          </div>
+        </div>
+        <a class="lens-ip-card__map" href="{{ card.url }}" aria-label="Open {{ card.root }}">
+          {% include 'netbox_spatial_lens/inc/ip_map.html' with space=card.space thumbnail=True %}
+        </a>
+      </div>
+    </div>
+  {% empty %}
+    <p class="text-muted mb-0">No aggregate or prefix to draw yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}
