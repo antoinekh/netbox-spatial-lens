@@ -13,7 +13,7 @@ one shows through the container that holds it.
    data-band="{{ b.band }}" data-ipvrf="{{ b.vrf_key }}" data-iprole="{{ b.role_key }}" data-ipstatus="{{ b.status_key }}"
    data-find="{{ b.network }} {{ b.description|lower }}"
    {% if b.top %}
-     data-lens-ip-block
+     data-lens-kind="prefix"
      data-name="{% if b.kind.value == 'free' %}Free · {% endif %}{{ b.network }}"
      data-value="{% if b.percent is not None %}{{ b.percent|floatformat:1 }}% used{% endif %}"
      data-colour="{{ b.colour }}" data-facts="{{ b.facts|json_facts }}" data-action="{{ b.action }}"
