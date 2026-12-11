@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- **Site page:** with the new `floor_level_field` setting, which names a decimal custom field on Location, the floors are filed by building and storey, from the top storey down. ([#11](https://github.com/antoinekh/netbox-spatial-lens/pull/11) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **Locations:** every location has a Spatial Lens tab with the floors in it and under it, and the floor, layout editor, rack and location pages name the locations on the way up. ([#11](https://github.com/antoinekh/netbox-spatial-lens/pull/11) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **Site page:** the thumbnail of a floor with no racks shows its background layers. ([#11](https://github.com/antoinekh/netbox-spatial-lens/pull/11) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **Floor:** a location can be drawn on a floor as an area, in 2D and 3D, from the new Location placements menu or the REST API; a click on an area opens the location's floor or its tab, and a floor with no racks opens on its 2D plan. ([#12](https://github.com/antoinekh/netbox-spatial-lens/pull/12) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **Floor:** an area's name is drawn inside it where it fits, on several lines if needed, else beside it on a leader. ([#21](https://github.com/antoinekh/netbox-spatial-lens/pull/21) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+
 ### Changed
 
 - **CI:** the suite also runs on NetBox 4.7.7, the latest 4.7 release.
