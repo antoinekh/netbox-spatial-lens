@@ -3,6 +3,7 @@ The colourings of the locations on a floor: a building reads what is in all its 
 """
 
 import re
+from collections.abc import Iterable
 from types import SimpleNamespace
 from unittest import mock
 
@@ -14,7 +15,7 @@ from django.urls import reverse
 from tenancy.models import Tenant
 
 from netbox_spatial_lens import rack_colourings
-from netbox_spatial_lens.areas import build_areas, racks_under
+from netbox_spatial_lens.areas import _descendants, _racks_in, build_areas
 from netbox_spatial_lens.colouring import NO_READING, Level, Reading, registry
 from netbox_spatial_lens.floor_scene import SceneArea
 from netbox_spatial_lens.geometry import PlacedArea
@@ -44,6 +45,11 @@ def read_whole(racks) -> list:
     return [(rack.role, rack.tenant, rack.location) for rack in racks]
 
 
+def racks_under(locations: Iterable[Location]) -> dict[int, list[Rack]]:
+    """What a floor hands a location colouring as `context.racks`, without drawing the floor."""
+    return _racks_in(_descendants(locations), Rack.objects.all())
+
+
 class LocationLevelTest(SimpleTestCase):
     def test_the_locations_level_offers_its_built_ins_and_opens_on_space(self):
         names = [colouring.name for colouring in registry.all(Level.LOCATIONS)]
@@ -66,7 +72,7 @@ class LocationColouringTest(LensTestCase):
 
     def read(self, name, *locations):
         colouring = registry.get(Level.LOCATIONS, name)
-        return colouring.evaluate(locations, racks=racks_under(locations, Rack.objects.all()))
+        return colouring.evaluate(locations, racks=racks_under(locations))
 
     def test_a_building_reads_the_space_of_all_its_storeys(self):
         readings = self.read('space', self.building, self.ground)
@@ -89,7 +95,7 @@ class LocationColouringTest(LensTestCase):
 
     def test_space_is_walked_once_for_every_location(self):
         def cost(*locations):
-            racks = racks_under(locations, Rack.objects.all())
+            racks = racks_under(locations)
             with CaptureQueriesContext(connection) as captured:
                 registry.get(Level.LOCATIONS, 'space').evaluate(locations, racks=racks)
             return len(captured.captured_queries)
@@ -102,7 +108,7 @@ class LocationColouringTest(LensTestCase):
             role=RackRole.objects.create(name='Hot aisle', slug='hot-aisle'),
             tenant=Tenant.objects.create(name='Broadcast', slug='broadcast'),
         )
-        racks = racks_under([self.building], Rack.objects.all())[self.building.pk]
+        racks = racks_under([self.building])[self.building.pk]
         with self.assertNumQueries(0):
             read_whole(racks)
 

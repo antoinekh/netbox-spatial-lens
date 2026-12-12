@@ -19,7 +19,6 @@ __all__ = (
     'build_areas',
     'editor_config',
     'placeable_locations',
-    'racks_under',
 )
 
 
@@ -176,8 +175,3 @@ def _racks_in(under: dict[int, set[int]], racks=None, drawn: Sequence[Rack] = ()
     for rack in (*drawn, *read):
         by_location.setdefault(rack.location_id, []).append(rack)
     return {pk: [rack for inside in within for rack in by_location.get(inside, ())] for pk, within in under.items()}
-
-
-def racks_under(locations: Iterable, racks=None) -> dict[int, list[Rack]]:
-    """The racks in each location and every location under it, by location id; `racks` is what the reader may see."""
-    return _racks_in(_descendants(locations), racks)
