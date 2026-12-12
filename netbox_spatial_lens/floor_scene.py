@@ -285,7 +285,7 @@ def _exit(exit_, racks: dict[int, SceneRack], tray_y: float) -> SceneExit:
     )
 
 
-def build_floor_scene(floor, placed, runs=(), exits=(), areas=()) -> FloorScene:
+def build_floor_scene(floor, placed, runs=(), exits=(), areas=(), layers=()) -> FloorScene:
     """
     Stand a floor up in 3D, from the layout the reader is allowed to see.
     """
@@ -303,7 +303,7 @@ def build_floor_scene(floor, placed, runs=(), exits=(), areas=()) -> FloorScene:
         runs=[_run(run, by_id) for run in runs if run.a.rack.pk in by_id and run.b.rack.pk in by_id],
         exits=[_exit(exit_, by_id, tray_y) for exit_ in exits if exit_.rack.rack.pk in by_id],
         # In the plan's order, so layers that overlap stack in 3D as they do on the plan.
-        layers=[SceneLayer(layer) for layer in floor.layers.filter(enabled=True)],
+        layers=[SceneLayer(layer) for layer in layers],
         areas=[SceneArea(area) for area in areas],
     )
 

@@ -15,7 +15,7 @@ from django.db.models import Count
 
 from netbox_spatial_lens.colouring import NO_READING, Colouring, Level, registry
 from netbox_spatial_lens.geometry import PlacedRack, natural_key, rack_footprint_cm, size_labels
-from netbox_spatial_lens.models import Floor, RackPlacement
+from netbox_spatial_lens.models import Floor, FloorLayer, RackPlacement
 from netbox_spatial_lens.palette import utilisation_colour
 from netbox_spatial_lens.rack_colourings import floor_power_utilisation, floor_space_utilisation
 from netbox_spatial_lens.stats import Stat
@@ -25,6 +25,7 @@ __all__ = (
     'build_layout',
     'build_layouts',
     'colour_layout',
+    'drawn_layers',
     'floor_summary',
     'rack_rows',
     'settle_colouring',
@@ -214,6 +215,15 @@ def _rack_facts(rack, width: float, depth: float, estimated: bool, device_count:
         )
     )
     return facts
+
+
+def drawn_layers(floor: Floor, user, every: bool = False):
+    """
+    The background layers of `floor` that the reader may view, in the order they stack: the enabled
+    ones, or `every` one for an editor that switches them on and off.
+    """
+    layers = FloorLayer.objects.restrict(user, 'view').filter(floor=floor)
+    return layers if every else layers.filter(enabled=True)
 
 
 def unplaced_racks(floor, racks=None):

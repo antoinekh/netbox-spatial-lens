@@ -27,6 +27,7 @@
 - **Floor:** an area whose location moved to another building or site, or whose floor was bound to another location, is no longer drawn there, in the editor or on the site page, and comes back if the move is undone.
 - **Floor:** an area outline that crosses itself, repeats a corner or has all its corners on one line is refused, as it could not be seen or clicked.
 - **Layout editor:** a save that NetBox refuses says why on the status line when one change fails, and in the console, instead of a status code.
+- **Floor, layout editor and REST API:** a background layer the reader may not view is no longer drawn, listed or sent, as on the site page.
 - **Site page:** when no rack on the page has data for the default colouring, the page opens on the first colouring that has some and says so, as a floor does. ([#24](https://github.com/antoinekh/netbox-spatial-lens/pull/24) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 
 ## v0.8.0 (2026-12-07)

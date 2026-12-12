@@ -44,7 +44,7 @@ class FloorViewSet(NetBoxModelViewSet):
 
         from netbox_spatial_lens.colouring import Level, registry
         from netbox_spatial_lens.floor_cabling import build_floor_exits, build_floor_runs
-        from netbox_spatial_lens.layout import build_layout
+        from netbox_spatial_lens.layout import build_layout, drawn_layers
 
         floor = self.get_object()
         colouring = registry.resolve(Level.RACKS, request.GET.get('colour'))
@@ -115,7 +115,7 @@ class FloorViewSet(NetBoxModelViewSet):
                         'rotation': float(layer.rotation),
                         'opacity': float(layer.opacity),
                     }
-                    for layer in floor.layers.filter(enabled=True)
+                    for layer in drawn_layers(floor, request.user)
                 ],
                 'runs': [
                     {

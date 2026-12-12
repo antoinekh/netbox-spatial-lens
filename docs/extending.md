@@ -276,7 +276,7 @@ The dev stack registers every example on this page, read from this page, so what
 
 ## Read a floor through the REST API
 
-`GET /api/plugins/spatial-lens/floors/<id>/layout/` returns everything one drawing of the floor needs, for a renderer of your own. It applies the same permissions as the floor page: racks and devices the caller may not view are left out.
+`GET /api/plugins/spatial-lens/floors/<id>/layout/` returns everything one drawing of the floor needs, for a renderer of your own. It applies the same permissions as the floor page: racks, devices and background layers the caller may not view are left out.
 
 | Query parameter | Effect |
 |---|---|

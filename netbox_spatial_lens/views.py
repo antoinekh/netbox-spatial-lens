@@ -32,6 +32,7 @@ from netbox_spatial_lens.geometry import floor_viewport, metre_ticks, rack_footp
 from netbox_spatial_lens.layout import (
     build_layout,
     build_layouts,
+    drawn_layers,
     floor_summary,
     rack_rows,
     settle_colouring,
@@ -151,6 +152,8 @@ class FloorView(generic.ObjectView):
         # otherwise answer "show me the cabling" with an empty plan.
         exits = build_floor_exits(placed, instance, user=request.user) if show_runs else []
         cabled = cabling_facts(runs, exits)
+        # One list for the plan and the 3D room, so the two draw the same backgrounds.
+        layers = list(drawn_layers(instance, request.user))
         for p in placed:
             if p.rack.pk in cabled:
                 p.rack_facts.append(('Cabling', cabled[p.rack.pk]))
@@ -158,7 +161,7 @@ class FloorView(generic.ObjectView):
             'trail': location_trail(instance.location, user=request.user, floor=instance),
             'floor3d_config': {
                 **three_stage_config(),
-                'scene': build_floor_scene(instance, placed, runs, exits, areas).as_json(),
+                'scene': build_floor_scene(instance, placed, runs, exits, areas, layers).as_json(),
                 # The devices in each rack, fetched only when the reader switches to them.
                 'devicesUrl': reverse('plugins-api:netbox_spatial_lens-api:floor-devices', args=[instance.pk]),
                 'colours': {'highlight': HIGHLIGHT, 'highlightDark': HIGHLIGHT_DARK},
@@ -180,7 +183,7 @@ class FloorView(generic.ObjectView):
             'rack_tags': tags_in_use(p.rack for p in placed),
             'field_filters': filters,
             'unplaced_count': unplaced_racks(instance, racks=racks).count(),
-            'layers': instance.layers.filter(enabled=True),
+            'layers': layers,
             'show_runs': show_runs,
             'runs': runs,
             'exits': exits,
@@ -230,7 +233,7 @@ class FloorLayoutView(generic.ObjectView):
             'grid_size': get_plugin_config('netbox_spatial_lens', 'grid_size'),
             # Every layer, shown or not, when the reader may change them: one switched off is
             # still one to switch on.
-            'layers': instance.layers.all() if can_change_layers else instance.layers.filter(enabled=True),
+            'layers': drawn_layers(instance, request.user, every=can_change_layers),
             'can_change_layers': can_change_layers,
             'can_add_layers': request.user.has_perm('netbox_spatial_lens.add_floorlayer'),
             'unit_cm': CM_PER_UNIT[instance.unit],

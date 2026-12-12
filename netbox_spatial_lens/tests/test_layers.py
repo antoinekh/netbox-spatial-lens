@@ -298,3 +298,41 @@ class LayerUploadTest(LensTestCase):
         with Image.open(BytesIO(Command()._plan_png(750, 1208, 17))) as image:
             self.assertEqual(image.format, 'PNG')
             self.assertEqual(image.size, (1500, 2416))
+
+
+class LayerVisibilityTest(LensTestCase):
+    """A background layer the reader may not view is drawn nowhere, as on the site page."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.floor = make_floor(cls.site, width=20, depth=20)
+        place(cls.floor, make_rack(cls.site, name='RA'))
+        for name in ('Plan', 'Secret'):
+            FloorLayer.objects.create(
+                floor=cls.floor, name=name, external_url=f'https://example.invalid/{name}.png', width=2000, height=2000
+            )
+
+    def setUp(self):
+        self.user = create_test_user()
+        self.client.force_login(self.user)
+        for model in ('dcim.site', 'dcim.rack', 'dcim.device', 'netbox_spatial_lens.floor'):
+            grant(self.user, model)
+        grant(self.user, 'netbox_spatial_lens.rackplacement', actions=('view', 'change'))
+        grant(self.user, 'netbox_spatial_lens.floorlayer', actions=('view', 'change'), constraints={'name': 'Plan'})
+
+    def test_the_floor_page_draws_only_the_layers_the_reader_may_view(self):
+        response = self.client.get(self.floor.get_absolute_url())
+        self.assertContains(response, 'https://example.invalid/Plan.png')
+        self.assertNotContains(response, 'https://example.invalid/Secret.png')
+        scene = response.context['floor3d_config']['scene']
+        self.assertEqual([layer['source'] for layer in scene['layers']], ['https://example.invalid/Plan.png'])
+
+    def test_the_editor_lists_only_the_layers_the_reader_may_view(self):
+        response = self.client.get(reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.floor.pk]))
+        self.assertContains(response, 'https://example.invalid/Plan.png')
+        self.assertNotContains(response, 'https://example.invalid/Secret.png')
+
+    def test_the_layout_api_sends_only_the_layers_the_reader_may_view(self):
+        response = self.client.get(reverse('plugins-api:netbox_spatial_lens-api:floor-layout', args=[self.floor.pk]))
+        self.assertEqual([layer['name'] for layer in response.json()['layers']], ['Plan'])
