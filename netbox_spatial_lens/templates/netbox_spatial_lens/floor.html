@@ -250,9 +250,7 @@
           recorded this", never as a clean bill of health.
           {% endcomment %}
           {% include 'netbox_spatial_lens/inc/legend.html' with legend=legend filter=legend_group %}
-          {% if silent_colouring %}
-            <p class="text-muted small mt-2 mb-0">{{ silent_colouring.label }} has no data on this floor.</p>
-          {% endif %}
+          {% include 'netbox_spatial_lens/inc/gave_way.html' with gave_way=silent_colouring where='on this floor' classes='mt-2' %}
         </div>
       </div>
     {% endif %}

@@ -14,7 +14,7 @@ from django.urls import reverse
 from users.models import User
 from utilities.testing import create_test_user
 
-from netbox_spatial_lens.colouring import Colouring, Level, Reading, registry
+from netbox_spatial_lens.colouring import NO_READING, Colouring, Level, Reading, registry
 from netbox_spatial_lens.models import Floor
 from netbox_spatial_lens.palette import NO_DATA, categorical_colour, distinct_colours
 from netbox_spatial_lens.tests.base import (
@@ -587,6 +587,88 @@ class BuildingIndexTest(ViewTestCase):
             return len(captured.captured_queries)
 
         self.assertEqual(cost(3), cost(1))
+
+
+class SiteColouringFallbackTest(ViewTestCase):
+    """
+    The site page opens on a colouring with data, as a floor does.
+
+    It opened on the racks' default, Power, whatever the racks had, so on a site with no feeds every
+    thumbnail was grey, and a click on one opened a floor in Space: the colours changed on the way in.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        from dcim.models import Location
+
+        super().setUpTestData()
+        cls.tower = Location.objects.create(site=cls.site, name='Tower', slug='tower')
+        storey = Location.objects.create(site=cls.site, name='G', slug='g', parent=cls.tower)
+        room = Location.objects.create(site=cls.site, name='Room', slug='room', parent=storey)
+        # A quarter full and fed by nothing on either floor: Space has a reading, Power has none.
+        cls.hall = make_floor(cls.site, name='Hall', width=20, depth=10)
+        cls.hall.site, cls.hall.location = None, storey
+        cls.hall.save()
+        hall_rack = make_rack(cls.site, name='H1', u_height=40, location=room)
+        make_device(cls.site, hall_rack, 'hall-server', cls.role, cls.manufacturer, position=1, u_height=10)
+        place(cls.hall, hall_rack, x=500, y=500)
+        cls.yard = make_floor(cls.site, name='Yard', width=20, depth=10)
+        cls.yard_rack = make_rack(cls.site, name='Y1', u_height=40)
+        make_device(cls.site, cls.yard_rack, 'yard-server', cls.role, cls.manufacturer, position=1, u_height=10)
+        place(cls.yard, cls.yard_rack, x=500, y=500)
+        cls.site_page = reverse('dcim:site_lens', args=[cls.site.pk])
+        cls.tower_page = reverse('dcim:location_lens', args=[cls.tower.pk])
+
+    def drawn(self, url, name):
+        """The data attributes of the rack named `name` on the page at `url`."""
+        html = self.client.get(url).content.decode()
+        (tag,) = re.findall(rf'<g class="lens-rack[^"]*"[^>]*data-name="{name}"[^>]*>', html)
+        return dict(re.findall(r'data-(band|colour|value)="([^"]*)"', tag))
+
+    def test_a_site_with_no_power_opens_on_the_first_colouring_with_data(self):
+        response = self.client.get(self.site_page)
+        self.assertEqual(response.context['colouring'].name, 'space')
+        self.assertContains(response, 'Power has no data on this site.')
+        # The thumbnails wear what their floors open with, so a click keeps the colours.
+        for floor, rack in ((self.hall, 'H1'), (self.yard, 'Y1')):
+            thumbnail = self.drawn(self.site_page, rack)
+            self.assertIn('used', thumbnail['value'])
+            self.assertEqual(thumbnail, self.drawn(floor.get_absolute_url(), rack))
+
+    def test_a_colouring_named_in_the_link_is_kept(self):
+        response = self.client.get(f'{self.site_page}?colour=power')
+        self.assertEqual(response.context['colouring'].name, 'power')
+        self.assertNotContains(response, 'has no data')
+        self.assertEqual(self.drawn(f'{self.site_page}?colour=power', 'H1')['value'], NO_READING.label)
+
+    def test_one_rack_with_power_keeps_the_whole_page_on_power(self):
+        power_feed(self.yard_rack)
+        response = self.client.get(self.site_page)
+        self.assertEqual(response.context['colouring'].name, 'power')
+        self.assertNotContains(response, 'has no data')
+        # The page falls back as a whole or not at all, so the hall stays grey under Power.
+        self.assertEqual(self.drawn(self.site_page, 'H1')['value'], NO_READING.label)
+
+    def test_a_location_tab_falls_back_as_the_site_page_does(self):
+        response = self.client.get(self.tower_page)
+        self.assertEqual(response.context['colouring'].name, 'space')
+        self.assertContains(response, 'Power has no data in this location.')
+        self.assertIn('used', self.drawn(self.tower_page, 'H1')['value'])
+
+    def test_falling_back_costs_the_same_for_one_floor_as_for_several(self):
+        def cost(floors):
+            site = Site.objects.create(name=f'{floors} unfed', slug=f'unfed-{floors}')
+            for n in range(floors):
+                rack = make_rack(site, name=f'U{floors}-{n}', u_height=40)
+                make_device(site, rack, f'unfed-{floors}-{n}', self.role, self.manufacturer, u_height=10)
+                place(make_floor(site, name=f'Room {n}'), rack)
+            url = reverse('dcim:site_lens', args=[site.pk])
+            self.assertEqual(self.client.get(url).context['colouring'].name, 'space')
+            with CaptureQueriesContext(connection) as captured:
+                self.client.get(url)
+            return len(captured.captured_queries)
+
+        self.assertEqual(cost(4), cost(1))
 
 
 class SiteLinkTest(ViewTestCase):

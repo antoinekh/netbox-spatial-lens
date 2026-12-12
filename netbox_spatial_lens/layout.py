@@ -7,13 +7,13 @@ touches a request: given a floor and a colouring it returns positions and colour
 what makes it usable from the API, from a management command, or from a future renderer.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from dcim.models import Device, Rack
 from django.db.models import Count
 
-from netbox_spatial_lens.colouring import NO_READING
+from netbox_spatial_lens.colouring import NO_READING, Level, registry
 from netbox_spatial_lens.geometry import PlacedRack, natural_key, rack_footprint_cm, size_labels
 from netbox_spatial_lens.models import RackPlacement
 from netbox_spatial_lens.palette import utilisation_colour
@@ -25,9 +25,9 @@ __all__ = (
     'build_layout',
     'build_layouts',
     'colour_layout',
-    'first_colouring_with_data',
     'floor_summary',
     'rack_rows',
+    'settle_colouring',
     'unplaced_racks',
 )
 
@@ -144,30 +144,44 @@ def colour_layout(placed: Sequence[PlacedRack], colouring, scope=None, user=None
     """
     Colour the racks of one floor, `scope`, by `colouring`, in place.
     """
-    readings = colouring.evaluate([p.rack for p in placed], scope=scope, user=user)
+    _wear(placed, colouring.evaluate([p.rack for p in placed], scope=scope, user=user))
+
+
+def _wear(placed: Sequence[PlacedRack], readings: Mapping) -> None:
+    """Give each rack in `placed` its reading from `readings`, by rack id."""
     for p in placed:
         p.value = readings[p.rack.pk]
         p.band = p.value.band
 
 
-def first_colouring_with_data(
-    placed: Sequence[PlacedRack], colourings: Sequence, tried, scope=None, user=None
-) -> object | None:
+def settle_colouring(layouts: Mapping, colouring, named: str | None, user=None) -> tuple:
     """
-    Colour the floor by the first of `colourings` that has an answer for any rack, and return it.
+    The colouring the floors in `layouts` are drawn in, and the one that gave way to it, or None.
 
-    For a floor opened with no colouring named, when the default one, `tried`, has nothing to
-    say: a room drawn all grey on arrival reads as an empty inventory. None, and the floor left
-    as it was, when no colouring has data either.
+    `layouts` maps each floor to its racks, coloured by `colouring`, which the page resolved from
+    `named`, the name in its URL. A colouring the reader named is kept as it is. The default, when
+    it has no answer for any rack on any of the floors, gives way to the first colouring that has
+    one, and the racks are coloured by it in place: a page drawn all grey on arrival reads as an
+    empty inventory. The floors give way together or not at all, so the thumbnails under one
+    toolbar never show two colourings.
     """
-    racks = [p.rack for p in placed]
-    for colouring in colourings:
-        if colouring is tried:
+    drawn = [p for placed in layouts.values() for p in placed]
+    if not colouring or registry.get(Level.RACKS, named) is not None or not drawn or any(p.has_data for p in drawn):
+        return colouring, None
+    for other in registry.all(Level.RACKS):
+        if other is colouring:
             continue
-        if any(reading.has_data for reading in colouring.evaluate(racks, scope=scope, user=user).values()):
-            colour_layout(placed, colouring, scope=scope, user=user)
-            return colouring
-    return None
+        # A floor at a time, as `extending.md` promises a colouring, and the readings found are the ones drawn.
+        readings = {
+            floor: other.evaluate([p.rack for p in placed], scope=floor, user=user)
+            for floor, placed in layouts.items()
+            if placed
+        }
+        if any(reading.has_data for found in readings.values() for reading in found.values()):
+            for floor, found in readings.items():
+                _wear(layouts[floor], found)
+            return other, colouring
+    return colouring, None
 
 
 def _rack_facts(rack, width: float, depth: float, estimated: bool, device_count: int) -> list[tuple[str, str]]:

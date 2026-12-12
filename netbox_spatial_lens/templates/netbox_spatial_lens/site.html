@@ -28,6 +28,7 @@ site with four rooms that it has one.
          title="{{ o.description }}">{{ o.label }}</a>
     {% endfor %}
   </div>
+  {% include 'netbox_spatial_lens/inc/gave_way.html' with gave_way=silent_colouring where=index_location|yesno:'in this location,on this site' %}
 </div>
 
 {% if room_count %}

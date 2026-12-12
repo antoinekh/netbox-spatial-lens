@@ -1,0 +1,5 @@
+{% comment %}
+The colouring that stood aside because it has no data here, so the reader knows why the page opened on
+another. Takes `gave_way`, that colouring or None, `where`, such as 'on this floor', and `classes` for its spacing.
+{% endcomment %}
+{% if gave_way %}<p class="text-muted small mb-0{% if classes %} {{ classes }}{% endif %}">{{ gave_way.label }} has no data {{ where }}.</p>{% endif %}
