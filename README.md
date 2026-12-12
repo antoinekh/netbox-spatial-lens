@@ -82,7 +82,7 @@ Optional: add a background plan (an image or a PDF) and put it to scale with **C
 
 ### Sites with several buildings
 
-Draw a floor for the whole site, with its site plan as the background, and a floor for each building, with its section. In the layout editor, the **Locations** panel offers the next level down: the buildings of the site on the site plan, the storeys of a building on its section, the rooms of a storey on its plan. Put each one down where it is drawn and pull its corners to its outline. The plan then colours every building and every storey by what is in it, **space** or **power** of all the racks inside, or by its **status** or **tenant**. A hover on one says what is in it, and a click opens its floor. On the world map, the site then opens on its site plan.
+Draw a floor for the whole site, with its site plan as the background, and a floor for each building, with its section. In the layout editor, the **Locations** panel offers the next level down: the buildings of the site on the site plan, the storeys of a building on its section, the rooms of a storey on its plan. Put each one down where it is drawn and pull its corners to its outline. The plan then colours every building and every storey by what is in it, **space** or **power** of all the racks inside, or by its **status** or **tenant**. A hover on one says what is in it, and a click opens its floor. On the world map, the site then opens on its site plan. [Buildings and storeys](docs/buildings.md) walks through it with pictures.
 
 For the development stack, the demo database, and the commands that populate it, see [docs/development.md](docs/development.md).
 
@@ -103,6 +103,7 @@ For the development stack, the demo database, and the commands that populate it,
 | | |
 |---|---|
 | [Compatibility](COMPATIBILITY.md) | Which NetBox versions each release supports |
+| [Buildings and storeys](docs/buildings.md) | A site of several buildings: floor levels, plans of plans, and the areas they colour |
 | [Configuration](docs/configuration.md) | Every setting, and a site with no internet access |
 | [Extending](docs/extending.md) | Colouring from another plugin, filtering by custom fields, and the floor layout API |
 | [Modules](docs/modules.md) | What each module and script holds |

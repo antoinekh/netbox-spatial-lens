@@ -15,6 +15,7 @@
 
 ### Changed
 
+- **Docs:** a new page, `docs/buildings.md`, shows with four captures how to file a site by building and storey, put the locations on the plans and read their colourings.
 - **CI:** the suite also runs on NetBox 4.7.7, the latest 4.7 release.
 - **Development:** the dev stack runs on port 8900 and serves the CSS and JS from the source, so `make static` is gone; `make test` takes `ARGS`.
 
