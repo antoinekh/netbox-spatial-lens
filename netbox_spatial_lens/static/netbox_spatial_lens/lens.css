@@ -1838,22 +1838,23 @@ a.lens-card__action:hover {
   fill: var(--lens-subtle-bg-strong);
 }
 
-.lens-ip-block {
-  transition: opacity .12s ease;
-}
-
-/* Grey as well as faint, so the only saturated colour left is the one the reader picked. */
+/* Grey as well as faint, so the only saturated colour left is the one the reader picked. The tone
+   and the paint opacities change rather than a filter or a group opacity, which would make the
+   browser paint each of thousands of blocks on a layer of its own. */
 .lens-ip-block.is-filtered,
 .lens-ip-block.is-unfocused,
 .lens-ip-block.is-searched-out {
-  opacity: .2;
-  filter: grayscale(1);
+  --lens-tone: var(--lens-muted);
   pointer-events: none;
+}
+
+.lens-ip-block:is(.is-filtered, .is-unfocused, .is-searched-out) :is(rect, text) {
+  fill-opacity: .2;
+  stroke-opacity: .2;
 }
 
 .lens-ip-block rect {
   vector-effect: non-scaling-stroke;
-  transition: stroke .1s;
 }
 
 .lens-ip-block:not(.is-top) {
