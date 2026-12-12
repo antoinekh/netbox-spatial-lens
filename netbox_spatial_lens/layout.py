@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from dcim.models import Device, Rack
 from django.db.models import Count
 
-from netbox_spatial_lens.colouring import NO_READING, Level, registry
+from netbox_spatial_lens.colouring import NO_READING, Colouring, Level, registry
 from netbox_spatial_lens.geometry import PlacedRack, natural_key, rack_footprint_cm, size_labels
-from netbox_spatial_lens.models import RackPlacement
+from netbox_spatial_lens.models import Floor, RackPlacement
 from netbox_spatial_lens.palette import utilisation_colour
 from netbox_spatial_lens.rack_colourings import floor_power_utilisation, floor_space_utilisation
 from netbox_spatial_lens.stats import Stat
@@ -154,7 +154,9 @@ def _wear(placed: Sequence[PlacedRack], readings: Mapping) -> None:
         p.band = p.value.band
 
 
-def settle_colouring(layouts: Mapping, colouring, named: str | None, user=None) -> tuple:
+def settle_colouring(
+    layouts: Mapping[Floor, Sequence[PlacedRack]], colouring: Colouring | None, named: str | None, user=None
+) -> tuple[Colouring | None, Colouring | None]:
     """
     The colouring the floors in `layouts` are drawn in, and the one that gave way to it, or None.
 
