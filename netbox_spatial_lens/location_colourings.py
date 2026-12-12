@@ -1,10 +1,11 @@
 """
 The colourings of the locations drawn on a floor, by the racks in each and in every location under
 it, so a building reads the space and power of all its storeys together; and which of them the
-areas of a floor wear.
+areas of a floor wear, and so which colouring a floor shows.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from netbox_spatial_lens.colouring import (
@@ -12,12 +13,14 @@ from netbox_spatial_lens.colouring import (
     UTILISATION,
     Colouring,
     Context,
+    LegendEntry,
     Level,
     Reading,
     builtin,
     by_name,
     registry,
 )
+from netbox_spatial_lens.layout import settle_colouring
 from netbox_spatial_lens.palette import STATUS_COLOURS
 from netbox_spatial_lens.rack_colourings import floor_power_utilisation, floor_space_utilisation
 
@@ -26,14 +29,70 @@ if TYPE_CHECKING:  # pragma: no cover
     from netbox_spatial_lens.models import Floor
 
 __all__ = (
+    'FloorColouring',
     'areas_lead',
     'colour_areas',
+    'colour_floor',
 )
 
 
 def areas_lead(placed: Sequence['PlacedRack'], areas: Sequence['PlacedArea']) -> bool:
     """Whether a floor's colourings colour its areas: a plan of a site or of a building, with areas and no racks."""
     return bool(areas) and not placed
+
+
+@dataclass(frozen=True)
+class FloorColouring:
+    """What a floor is drawn in, decided once for its page and for the REST API, so the two never differ."""
+
+    # The colouring the toolbar marks and the legend explains, or None when none is registered.
+    shown: Colouring | None
+    # The default that had no reading here and stood aside for `shown`, or None.
+    gave_way: Colouring | None
+    # What `shown` colours: the racks, or the areas of a plan with no racks.
+    colours: str
+    # The colourings the toolbar offers.
+    offered: tuple[Colouring, ...]
+    # Whether the areas wear a colouring, in their outline among racks or filled where they lead.
+    areas_coloured: bool
+    legend: list[LegendEntry]
+
+
+def colour_floor(
+    floor: 'Floor',
+    placed: Sequence['PlacedRack'],
+    areas: Sequence['PlacedArea'],
+    colouring: Colouring | None,
+    named: str | None,
+    user=None,
+) -> FloorColouring:
+    """
+    Colour the racks and areas of `floor` as its page shows them, and say what they are coloured by.
+
+    `placed` are its racks, coloured by `colouring`, which was resolved from `named`, the name in the
+    link. A default with no reading gives way, for the racks first, then for the areas where they lead.
+    """
+    shown, gave_way = settle_colouring({floor: placed}, colouring, named, user=user)
+    # Once the racks' colouring is settled, so among racks the areas wear the one the page shows.
+    worn, areas_gave_way = colour_areas(areas, placed, shown, named, scope=floor, user=user)
+    if areas_lead(placed, areas):
+        return FloorColouring(
+            shown=worn,
+            gave_way=areas_gave_way,
+            colours='areas',
+            offered=tuple(registry.all(Level.LOCATIONS)),
+            areas_coloured=worn is not None,
+            legend=worn.legend(area.value for area in areas) if worn else [],
+        )
+    return FloorColouring(
+        shown=shown,
+        gave_way=gave_way,
+        colours='racks',
+        # A plan with nothing on it offers no colouring at all.
+        offered=tuple(registry.all(Level.RACKS)) if placed else (),
+        areas_coloured=worn is not None,
+        legend=shown.legend(p.value for p in placed) if shown else [],
+    )
 
 
 def colour_areas(
