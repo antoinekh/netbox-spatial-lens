@@ -276,11 +276,11 @@ The dev stack registers every example on this page, read from this page, so what
 
 ## Read a floor through the REST API
 
-`GET /api/plugins/spatial-lens/floors/<id>/layout/` returns everything one drawing of the floor needs, for a renderer of your own. It applies the same permissions as the floor page: racks, devices and background layers the caller may not view are left out.
+`GET /api/plugins/spatial-lens/floors/<id>/layout/` returns everything one drawing of the floor needs, for a renderer of your own. It applies the same permissions as the floor page: racks, devices, background layers, locations and location placements the caller may not view are left out.
 
 | Query parameter | Effect |
 |---|---|
-| `colour=<name>` | The colouring to evaluate, chosen as the floor page chooses it (see [Which colouring a page opens with](#which-colouring-a-page-opens-with)). |
+| `colour=<name>` | The colouring to evaluate, chosen as the floor page chooses it (see [Which colouring a page opens with](#which-colouring-a-page-opens-with)): a rack colouring, or a location colouring on a floor with no racks that draws areas. |
 | `runs=1` | Also return the cable runs between racks and the cables that leave the floor. |
 
 Positions and sizes are in centimetres from the room's top-left corner. A rack's `x` and `y` are its centre.
@@ -288,8 +288,9 @@ Positions and sizes are in centimetres from the room's top-left corner. A rack's
 | Key | Holds |
 |---|---|
 | `floor` | `id`, `name`, `width_cm`, `depth_cm` |
-| `colouring` | `name`, `label`, `gave_way` (the name of the default that had no data and gave way, or `null`), and `legend` as a list of `band` (its key), `colour`, `label` and `count`; `null` when no colouring is registered |
+| `colouring` | `name`, `label`, `colours` (`racks`, or `areas` on a floor with no racks that draws areas), `gave_way` (the name of the default that had no data and gave way, or `null`), and `legend` as a list of `band` (its key), `colour`, `label` and `count`; `null` when no colouring is registered |
 | `racks` | For each rack: `rack_id`, `name`, `x`, `y`, `rotation` (degrees clockwise), `width`, `depth`, `u_height`, `estimated_footprint`, `colour`, `label`, `band` (the key of its legend band), `fraction` (0 to 1, or `null` when the colouring measures no quantity) and `facts` (label and value pairs) |
+| `areas` | The locations drawn on the floor: `location_id`, `name`, `points` (the outline's corners), `colour`, `label`, `band`, `filled` (`true` where the areas lead, `false` among racks, where only the outline is coloured), `url` (where a click on it leads), `facts` (label and value pairs) and `name_label`, where the page writes the name: its `lines`, centred on `x` and `y`, the type `size`, and `leader`, the two ends of the line to the area when the name stands outside it, or `null` |
 | `layers` | The enabled background images: `id`, `name`, `source` (the image URL), `x`, `y`, `width`, `height`, `rotation`, `opacity` |
 | `runs` | With `runs=1`: `rack_a`, `rack_b` and the `count` of cables between them |
 | `exits` | With `runs=1`: `rack`, the `label` and `kind` of what the cables reach, their `count`, and the `x` and `y` of the point on the wall |

@@ -40,8 +40,9 @@ class FloorViewSet(NetBoxModelViewSet):
         renderer, such as a 3D projection, consumes the floor without restating how a
         footprint is resolved or how a colouring is evaluated.
         """
-        from dcim.models import Device, Rack
+        from dcim.models import Device, Location, Rack
 
+        from netbox_spatial_lens.areas import build_areas
         from netbox_spatial_lens.colouring import Level, registry
         from netbox_spatial_lens.floor_cabling import build_floor_exits, build_floor_runs
         from netbox_spatial_lens.layout import build_layout, drawn_layers
@@ -60,7 +61,14 @@ class FloorViewSet(NetBoxModelViewSet):
             devices=Device.objects.restrict(request.user, 'view'),
             user=request.user,
         )
-        decided = colour_floor(floor, placed, (), colouring, named, user=request.user)
+        areas = build_areas(
+            [floor],
+            racks=racks,
+            locations=Location.objects.restrict(request.user, 'view'),
+            user=request.user,
+            placed_racks={floor.pk: placed},
+        )[floor.pk]
+        decided = colour_floor(floor, placed, areas, colouring, named, user=request.user)
         # As on the page: the runs cost a query, so they are sent only when asked for.
         show_runs = request.GET.get('runs') == '1'
         runs = build_floor_runs(placed) if show_runs else []
@@ -77,6 +85,7 @@ class FloorViewSet(NetBoxModelViewSet):
                 'colouring': {
                     'name': decided.shown.name,
                     'label': decided.shown.label,
+                    'colours': decided.colours,
                     'gave_way': decided.gave_way.name if decided.gave_way else None,
                     'legend': [
                         {'band': e.key, 'colour': e.colour, 'label': e.label, 'count': e.count} for e in decided.legend
@@ -106,6 +115,32 @@ class FloorViewSet(NetBoxModelViewSet):
                         'facts': [[label, value] for label, value in p.facts],
                     }
                     for p in placed
+                ],
+                'areas': [
+                    {
+                        'location_id': area.location.pk,
+                        'name': area.location.name,
+                        'points': area.points,
+                        'colour': area.colour,
+                        'label': area.label,
+                        'band': area.band,
+                        # Filled where the areas lead, on a plan with no racks; outlined among racks.
+                        'filled': area.filled,
+                        'url': area.url,
+                        'facts': [[label, value] for label, value in area.facts],
+                        'name_label': {
+                            'lines': area.name_label.lines,
+                            'x': area.name_label.x,
+                            'y': area.name_label.y,
+                            'size': area.name_label.size,
+                            'leader': [list(point) for point in area.name_label.leader]
+                            if area.name_label.leader
+                            else None,
+                        }
+                        if area.name_label
+                        else None,
+                    }
+                    for area in areas
                 ],
                 'layers': [
                     {
