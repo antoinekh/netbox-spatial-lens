@@ -1,6 +1,5 @@
 {% extends 'generic/_base.html' %}
 {% load lens %}
-{% load humanize %}
 
 {% block title %}IP space{% endblock %}
 
@@ -26,13 +25,9 @@ Every aggregate, then every top-level prefix outside all of them, each drawn in 
           <div class="lens-stat lens-stat--toned" style="--lens-stat-tone: {{ card.space.colour }};">
             <span class="lens-stat__label">Allocated</span>
             <span class="lens-stat__value">{{ card.space.allocated_percent|floatformat:1 }}%</span>
-            <span class="lens-stat__detail">{{ card.space.allocated|intcomma }} of {{ card.space.size|intcomma }}</span>
+            <span class="lens-stat__detail">{{ card.space.allocated|address_count }} of {{ card.space.size|address_count }}</span>
           </div>
-          <div class="lens-stat">
-            <span class="lens-stat__label">Largest free</span>
-            <span class="lens-stat__value font-monospace">{% if card.space.largest_free %}/{{ card.space.largest_free.0.network.prefixlen }}{% else %}none{% endif %}</span>
-            <span class="lens-stat__detail">{% if card.space.largest_free %}{{ card.space.largest_free.0.network }}{% else %}nothing left{% endif %}</span>
-          </div>
+          {% include 'netbox_spatial_lens/inc/ip_largest_free.html' with space=card.space %}
         </div>
         <a class="lens-ip-card__map" href="{{ card.url }}" aria-label="Open {{ card.root }}">
           {% include 'netbox_spatial_lens/inc/ip_map.html' with space=card.space thumbnail=True %}

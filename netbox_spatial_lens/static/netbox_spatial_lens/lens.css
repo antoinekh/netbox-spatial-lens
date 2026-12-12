@@ -1833,6 +1833,11 @@ a.lens-card__action:hover {
   fill: var(--lens-subtle-bg);
 }
 
+/* The legend's container grey, under what a container holds: what is too small to draw keeps it. */
+.lens-ip-shade {
+  fill: var(--lens-subtle-bg-strong);
+}
+
 .lens-ip-block {
   transition: opacity .12s ease;
 }
@@ -1886,6 +1891,13 @@ a.lens-card__action:hover {
 .lens-ip-block--prefix .lens-ip-level {
   fill: var(--lens-tone);
   stroke: none;
+}
+
+/* A prefix inside a prefix is its outline, so the gauge of the prefix around it stays whole. */
+.lens-ip-map .lens-ip-block--prefix.is-nested rect {
+  fill: none;
+  stroke: var(--lens-tone);
+  stroke-width: 1;
 }
 
 /* A container is drawn as its outline, so what it holds and what it leaves free both show. */

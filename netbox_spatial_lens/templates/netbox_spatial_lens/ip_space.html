@@ -1,7 +1,6 @@
 {% extends 'generic/_base.html' %}
 {% load lens %}
 {% load helpers %}
-{% load humanize %}
 
 {% block title %}IP space{% endblock %}
 
@@ -31,6 +30,7 @@
               {% if forloop.last %}<span class="lens-levels__here">{{ network }}</span>{% else %}<a href="{{ url }}">{{ network }}</a>{% endif %}
             {% endfor %}
           </nav>
+          <span class="lens-toolbar__spacer"></span>
           {% if vrf_options %}
             {% comment %}
             One VRF at a time: two routing tables may use the same addresses, and their prefixes
@@ -40,7 +40,7 @@
               <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
                 <i class="mdi mdi-router-network" aria-hidden="true"></i> {{ vrf.label }}
               </button>
-              <ul class="dropdown-menu">
+              <ul class="dropdown-menu dropdown-menu-end">
                 {% for choice, url in vrf_options %}
                   <li>
                     <a class="dropdown-item d-flex justify-content-between gap-3{% if choice.key == vrf.key %} active{% endif %}" href="{{ url }}"
@@ -52,6 +52,9 @@
               </ul>
             </div>
           {% endif %}
+        </div>
+
+        <div class="lens-toolbar">
           <div class="btn-group btn-group-sm" role="group" aria-label="Colour the prefixes by">
             {% for option, url in colour_options %}
               <a href="{{ url }}" class="btn btn-outline-primary{% if option == colour_by %} active{% endif %}"
@@ -59,47 +62,43 @@
             {% endfor %}
           </div>
           <span class="lens-toolbar__spacer"></span>
-            {% for group, label, rows in space.finders %}
-              {% if rows %}
-                {% include 'netbox_spatial_lens/inc/finder.html' with group=group key=group noun=label|lower label=label icon='filter-variant' rows=rows row_template='netbox_spatial_lens/inc/finder_field.html' %}
-              {% endif %}
-            {% endfor %}
-            <label class="lens-find">
-              <i class="mdi mdi-magnify" aria-hidden="true"></i>
-              <input type="search" data-lens-find placeholder="Prefix or description" aria-label="Find a prefix"
-                     autocomplete="off" spellcheck="false">
-            </label>
-          {% include 'netbox_spatial_lens/inc/help.html' with text='Each block sits at its place in the address space and covers an area in proportion to its size, so blocks side by side on the map are side by side in the space. A prefix is coloured by what Colour by names and filled from the bottom to how full it is; white is free. Click a container to look inside it, a prefix to open it, and a free block to add a prefix there. The VRF menu picks the routing table the map draws, and the legend, the Role and Status filters and the find box narrow the map.' %}
+          {% for group, label, rows in space.finders %}
+            {% if rows %}
+              {% include 'netbox_spatial_lens/inc/finder.html' with group=group key=group noun=label|lower label=label icon='filter-variant' rows=rows row_template='netbox_spatial_lens/inc/finder_field.html' %}
+            {% endif %}
+          {% endfor %}
+          <label class="lens-find">
+            <i class="mdi mdi-magnify" aria-hidden="true"></i>
+            <input type="search" data-lens-find placeholder="Prefix or description" aria-label="Find a prefix"
+                   autocomplete="off" spellcheck="false">
+          </label>
+          {% include 'netbox_spatial_lens/inc/help.html' with text='Each block sits at its place in the address space and covers an area in proportion to its size, so blocks side by side on the map are side by side in the space. A prefix is coloured by what Colour by names and filled from the bottom to how full it is; a prefix inside a prefix is its outline. A free block is left blank, and grey is space inside a container too small to draw. Click a container to look inside it, a prefix to open it, and a free block to add a prefix there. The VRF menu picks the routing table the map draws, and the legend, the Role and Status filters and the find box narrow the map.' %}
         </div>
 
-          <div class="lens-stats">
-            <div class="lens-stat">
-              <span class="lens-stat__label">Addresses</span>
-              <span class="lens-stat__value">{{ space.size|intcomma }}</span>
-              <span class="lens-stat__detail">{{ space.root }}{% if space.description %} · {{ space.description }}{% endif %}</span>
-            </div>
-            <div class="lens-stat">
-              <span class="lens-stat__label">Allocated</span>
-              <span class="lens-stat__value">{{ space.allocated_percent|floatformat:1 }}%</span>
-              <span class="lens-stat__detail">{{ space.allocated|intcomma }} in prefixes</span>
-            </div>
-            <div class="lens-stat">
-              <span class="lens-stat__label">Free</span>
-              <span class="lens-stat__value">{{ space.free_percent|floatformat:1 }}%</span>
-              <span class="lens-stat__detail">{% if space.largest_free %}largest {{ space.largest_free.0.network }}{% else %}nothing left{% endif %}</span>
-            </div>
-            <div class="lens-stat{% if space.fullest %} lens-stat--toned{% endif %}"
-                 {% if space.fullest %}style="--lens-stat-tone: {{ space.fullest.0.colour }};"{% endif %}>
-              <span class="lens-stat__label">Fullest prefix</span>
-              <span class="lens-stat__value">{% if space.fullest %}{{ space.fullest.0.percent|floatformat:0 }}%{% else %}none{% endif %}</span>
-              <span class="lens-stat__detail">{% if space.fullest %}{{ space.fullest.0.network }}{% else %}every prefix is empty{% endif %}</span>
-            </div>
+        <div class="lens-stats">
+          <div class="lens-stat">
+            <span class="lens-stat__label">Addresses</span>
+            <span class="lens-stat__value">{{ space.size|address_count }}</span>
+            <span class="lens-stat__detail">{{ space.root }}{% if space.description %} · {{ space.description }}{% endif %}</span>
           </div>
+          <div class="lens-stat lens-stat--toned" style="--lens-stat-tone: {{ space.colour }};">
+            <span class="lens-stat__label">Allocated</span>
+            <span class="lens-stat__value">{{ space.allocated_percent|floatformat:1 }}%</span>
+            <span class="lens-stat__detail">{{ space.allocated|address_count }} in prefixes</span>
+          </div>
+          {% include 'netbox_spatial_lens/inc/ip_largest_free.html' with space=space %}
+          <div class="lens-stat{% if space.fullest %} lens-stat--toned{% endif %}"
+               {% if space.fullest %}style="--lens-stat-tone: {{ space.fullest.0.colour }};"{% endif %}>
+            <span class="lens-stat__label">Fullest prefix</span>
+            <span class="lens-stat__value">{% if space.fullest %}{{ space.fullest.0.percent|floatformat:0 }}%{% else %}none{% endif %}</span>
+            <span class="lens-stat__detail">{% if space.fullest %}{{ space.fullest.0.network }}{% else %}no prefix is 1% used{% endif %}</span>
+          </div>
+        </div>
 
-          <div class="lens-ip-frame" data-lens-ip style="--lens-ratio: {{ space.ratio|num:0 }};">
-            {% include 'netbox_spatial_lens/inc/ip_map.html' with space=space colour_by=colour_by %}
-            <div class="lens-hover lens-card" data-lens-hover hidden aria-hidden="true"></div>
-          </div>
+        <div class="lens-ip-frame" data-lens-ip style="--lens-ratio: {{ space.ratio|num:0 }};">
+          {% include 'netbox_spatial_lens/inc/ip_map.html' with space=space colour_by=colour_by %}
+          <div class="lens-hover lens-card" data-lens-hover hidden aria-hidden="true"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -118,7 +117,7 @@
           {% for b in space.largest_free %}
             <li class="list-group-item lens-ip-row">
               <span class="font-monospace">{{ b.network }}</span>
-              <span class="text-muted text-end">{{ b.size|intcomma }}</span>
+              <span class="text-muted text-end">{{ b.size|address_count }}</span>
               {% if b.url %}<a href="{{ b.url }}" class="lens-ip-row__action" title="Add a prefix in {{ b.network }}">Add</a>{% else %}<span></span>{% endif %}
             </li>
           {% empty %}
@@ -133,11 +132,11 @@
           {% for b in space.fullest %}
             <li class="list-group-item lens-ip-row">
               <a href="{{ b.url }}" class="font-monospace">{{ b.network }}</a>
-              <span class="lens-ip-row__gauge" style="--lens-tone: {{ b.colour }}; --lens-fill: {{ b.percent|floatformat:1 }}%;"></span>
+              <span class="lens-ip-row__gauge" style="--lens-tone: {{ b.colour }}; --lens-fill: {{ b.percent|num:1 }}%;"></span>
               <span class="text-end">{{ b.percent|floatformat:0 }}%</span>
             </li>
           {% empty %}
-            <li class="list-group-item text-muted">No prefix holds an address yet.</li>
+            <li class="list-group-item text-muted">No prefix is 1% used.</li>
           {% endfor %}
         </ul>
       </div>

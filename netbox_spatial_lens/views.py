@@ -12,8 +12,8 @@ import netaddr
 from circuits.models import Circuit, ProviderNetwork
 from dcim.models import Device, Location, Rack, Site
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Count, Prefetch
-from django.http import JsonResponse
+from django.db.models import Count, Prefetch, QuerySet
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.views import View
@@ -34,14 +34,14 @@ from netbox_spatial_lens.floor_cabling import build_floor_exits, build_floor_run
 from netbox_spatial_lens.floor_scene import build_floor_scene
 from netbox_spatial_lens.geometry import floor_viewport, metre_ticks, rack_footprint_cm
 from netbox_spatial_lens.ip_space import (
-    GLOBAL,
+    THUMBNAIL_SMALLEST,
     ColourBy,
     SpaceCard,
     build_ip_space,
     choose_vrf,
     read_holdings,
+    read_vrf_choices,
     space_roots,
-    vrf_choices,
     within,
 )
 from netbox_spatial_lens.layout import (
@@ -520,7 +520,7 @@ class IPSpaceView(generic.ObjectListView):
     template_name = 'netbox_spatial_lens/ip_space.html'
     overview_template_name = 'netbox_spatial_lens/ip_spaces.html'
 
-    def get(self, request):
+    def get(self, request: HttpRequest) -> HttpResponse:
         try:
             colour_by = ColourBy(request.GET.get('colour', ColourBy.USAGE.value))
         except ValueError:
@@ -537,11 +537,11 @@ class IPSpaceView(generic.ObjectListView):
         except (KeyError, ValueError, netaddr.AddrFormatError):
             return self.overview(request, roots, sources)
 
-        holdings = read_holdings([root], **sources)
-        choices = vrf_choices(root, holdings)
+        choices = read_vrf_choices(root, prefixes)
         vrf = choose_vrf(choices, request.GET.get('vrf'))
+        holdings = read_holdings([root], vrf=vrf, **sources)
 
-        def link(**changes) -> str:
+        def link(**changes: str) -> str:
             query = {'root': str(root), 'vrf': vrf.key, 'colour': colour_by.value, **changes}
             return '?' + urlencode({k: v for k, v in query.items() if v and (k, v) not in IP_SPACE_DEFAULTS})
 
@@ -554,12 +554,13 @@ class IPSpaceView(generic.ObjectListView):
             colour_by=colour_by,
         )
         start = next((network for network in roots if within(root, network)), None)
-        in_vrf = {'vrf__isnull': True} if vrf.key == GLOBAL else {'vrf_id': int(vrf.key)}
         trail = []
         if start:
             trail = [
                 (p.prefix, link(root=str(p.prefix)))
-                for p in prefixes.filter(prefix__net_contains_or_equals=str(root), **in_vrf).order_by('_depth')
+                for p in prefixes.filter(prefix__net_contains_or_equals=str(root), vrf_id=vrf.vrf_id)
+                .only('prefix')
+                .order_by('_depth')
                 if within(p.prefix, start) and p.prefix != start
             ]
         return render(
@@ -578,12 +579,17 @@ class IPSpaceView(generic.ObjectListView):
             },
         )
 
-    def overview(self, request, roots: list, sources: dict):
+    def overview(
+        self, request: HttpRequest, roots: list[netaddr.IPNetwork], sources: dict[str, QuerySet]
+    ) -> HttpResponse:
         """Every space as a card with its map, read in the same few queries however many there are."""
-        holdings = read_holdings(roots, **sources)
+        # The spaces hold every prefix between them, so the whole of IPAM is read without naming each space.
+        holdings = read_holdings(None, **sources)
         cards = [
             SpaceCard(
-                build_ip_space(root, holdings, choose_vrf(vrf_choices(root, holdings), None)),
+                build_ip_space(
+                    root, holdings, choose_vrf(holdings.vrf_choices(root), None), smallest=THUMBNAIL_SMALLEST
+                ),
                 '?' + urlencode({'root': str(root)}),
             )
             for root in roots

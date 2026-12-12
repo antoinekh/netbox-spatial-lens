@@ -4,10 +4,14 @@
  * what it drew.
  */
 import { cardHtml } from 'lens/cards';
-import { requiredElement } from 'lens/core';
+import { requiredElement, requiredNumber } from 'lens/core';
 import { PREFIX } from 'lens/kinds';
 
 const SEARCHED_OUT = 'is-searched-out';
+const UNLABELLED = 'is-unlabelled';
+// The room a label needs around its text, in screen pixels: its inset and its two lines.
+const LABEL_INSET = 16;
+const LABEL_HEIGHT = 44;
 
 /** The IP space page: its hover card, its labels and its find box. */
 export function startIpSpace() {
@@ -50,25 +54,36 @@ export function startIpSpace() {
   });
   frame.addEventListener('pointerleave', () => setHovered(null));
 
-  /* Labels keep one size on screen, so the map tells them its scale and drops each label that
-     no longer fits its block once drawn. */
+  /* Labels keep one size on screen, so each labelled block learns the map's scale and drops a label
+     that no longer fits. The sizes and label lengths are read once from what the server wrote, and
+     only the labelled blocks take the scale, so a resize restyles them and not the thousands below. */
+  const labelled = Array.from(map.querySelectorAll('[data-chars]'), function (block) {
+    const room = /** @type {SVGRectElement} */ (requiredElement(block, 'rect'));
+    return {
+      block: /** @type {SVGGElement} */ (block),
+      width: room.width.baseVal.value,
+      height: room.height.baseVal.value,
+      chars: requiredNumber(/** @type {HTMLElement} */ (block), 'chars'),
+    };
+  });
+  // The labels are monospaced, so one measure gives the width of every character in screen pixels;
+  // it is taken before the first write, when it lays nothing out again.
+  let charWidth = 0;
   function fitLabels() {
     const width = map.getBoundingClientRect().width;
-    if (!width) return;
+    if (!width || !labelled.length) return;
+    if (!charWidth) {
+      const sample = /** @type {SVGTextElement} */ (requiredElement(labelled[0].block, 'text'));
+      charWidth = sample.getComputedTextLength() / (sample.textContent || ' ').length;
+    }
     const scale = map.viewBox.baseVal.width / width;
-    map.style.setProperty('--lens-ip-scale', String(scale));
-    map.querySelectorAll('.lens-ip-block.is-top').forEach(function (block) {
-      /** @type {SVGTextElement[]} */
-      const labels = Array.from(block.querySelectorAll('text.lens-ip-label'));
-      if (!labels.length) return;
-      block.classList.remove('is-unlabelled');
-      /** @type {SVGRectElement} */
-      const room = requiredElement(block, 'rect');
-      const bounds = room.getBBox();
-      const widest = Math.max(...labels.map((label) => label.getBBox().width));
-      const fits = widest + 16 * scale <= bounds.width && 44 * scale <= bounds.height;
-      block.classList.toggle('is-unlabelled', !fits);
-    });
+    for (const { block, width: room, height, chars } of labelled) {
+      block.style.setProperty('--lens-ip-scale', String(scale));
+      block.classList.toggle(
+        UNLABELLED,
+        (chars * charWidth + LABEL_INSET) * scale > room || LABEL_HEIGHT * scale > height
+      );
+    }
   }
   fitLabels();
   new ResizeObserver(fitLabels).observe(map);
