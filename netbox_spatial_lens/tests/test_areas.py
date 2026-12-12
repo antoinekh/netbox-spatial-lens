@@ -59,6 +59,52 @@ class OutlineErrorsTest(SimpleTestCase):
         many = [[i % 100, i % 50] for i in range(300)]
         self.assertTrue(outline_errors(many, 100, 100))
 
+    def test_a_corner_on_an_edge_is_accepted(self):
+        # The editor adds a corner on an edge with a double click, before it is dragged anywhere.
+        self.assertEqual(outline_errors([[0, 0], [50, 0], [100, 0], [100, 50], [0, 50]], 100, 50), [])
+
+    def test_an_l_shape_is_accepted(self):
+        self.assertEqual(outline_errors([[0, 0], [60, 0], [60, 20], [30, 20], [30, 50], [0, 50]], 100, 50), [])
+
+    def test_an_outline_whose_corners_lie_on_one_line_is_refused(self):
+        errors = outline_errors([[0, 0], [50, 0], [100, 0]], 100, 50)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('no area', errors[0])
+
+    def test_a_repeated_corner_is_refused(self):
+        for points in (
+            [[0, 0], [100, 0], [100, 0], [0, 50]],
+            [[0, 0], [100, 0], [100, 50], [0, 50], [0, 0]],
+            [[0, 0], [50, 25], [100, 0], [100, 50], [50, 25], [0, 50]],
+        ):
+            with self.subTest(points=points):
+                errors = outline_errors(points, 100, 50)
+                self.assertEqual(len(errors), 1)
+                self.assertIn('more than once', errors[0])
+
+    def test_an_outline_that_crosses_itself_is_refused(self):
+        bow_tie = [[0, 0], [100, 50], [100, 0], [0, 50]]
+        errors = outline_errors(bow_tie, 100, 50)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('crosses itself', errors[0])
+
+    def test_an_edge_that_touches_another_is_refused(self):
+        # The corner [50, 0] lands on the first edge, so the outline pinches into two.
+        errors = outline_errors([[0, 0], [100, 0], [100, 50], [50, 0], [0, 50]], 100, 50)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('crosses itself', errors[0])
+
+    def test_a_spike_that_folds_back_on_its_edge_is_refused(self):
+        errors = outline_errors([[0, 0], [100, 0], [50, 0], [50, 50], [0, 50]], 100, 50)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('crosses itself', errors[0])
+
+    def test_a_shape_is_judged_only_once_every_corner_is_on_the_floor(self):
+        # One message for the corner off the floor, none about a shape drawn with it.
+        errors = outline_errors([[0, 0], [120, 50], [100, 0], [0, 50]], 100, 50)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('120', errors[0])
+
 
 class OutlineCentreTest(SimpleTestCase):
     def test_the_centre_of_a_rectangle_is_its_middle(self):

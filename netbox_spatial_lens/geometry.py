@@ -401,7 +401,61 @@ def outline_errors(points, width: float, depth: float) -> list[str]:
             errors.append(f'{corner!r} is not a corner: give [x, y] in centimetres.')
         elif not (_within(corner[0], width) and _within(corner[1], depth)):
             errors.append(f'[{corner[0]:g}, {corner[1]:g}] is off the floor, which is {width:g} by {depth:g} cm.')
-    return errors
+    if errors:
+        return errors
+    shape = _shape_error(points)
+    return [shape] if shape else []
+
+
+def _shape_error(points: Sequence[Sequence[float]]) -> str | None:
+    """Why corners that all lie on the floor make no area a reader can see and click, or None."""
+    seen = set()
+    for x, y in points:
+        if (x, y) in seen:
+            return f'[{x:g}, {y:g}] is a corner more than once.'
+        seen.add((x, y))
+    if all(_turn(points[0], points[1], corner) == 0 for corner in points[2:]):
+        return 'The outline encloses no area: its corners lie on one line.'
+    count = len(points)
+    folds = any(_folds_back(points[k - 1], points[k], points[(k + 1) % count]) for k in range(count))
+    edges = list(outline_edges(points))
+    # Two edges that follow each other share a corner, so only the others may not meet.
+    if folds or any(
+        _edges_meet(edges[i], edges[j]) for i in range(count) for j in range(i + 2, count) if (i, j) != (0, count - 1)
+    ):
+        return 'The outline crosses itself: give its corners in order around the area.'
+    return None
+
+
+def _turn(a: Sequence[float], b: Sequence[float], c: Sequence[float]) -> float:
+    """Positive when a, b, c turn one way, negative the other way, zero when they lie on one line."""
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def _between(a: Sequence[float], b: Sequence[float], point: Sequence[float]) -> bool:
+    """Whether a point on the line through a and b lies on the segment between them."""
+    return min(a[0], b[0]) <= point[0] <= max(a[0], b[0]) and min(a[1], b[1]) <= point[1] <= max(a[1], b[1])
+
+
+def _edges_meet(first: Sequence[Sequence[float]], second: Sequence[Sequence[float]]) -> bool:
+    """Whether two edges share any point, their ends included."""
+    (a, b), (c, d) = first, second
+    ab_c, ab_d, cd_a, cd_b = _turn(a, b, c), _turn(a, b, d), _turn(c, d, a), _turn(c, d, b)
+    if ab_c * ab_d < 0 and cd_a * cd_b < 0:
+        return True
+    return (
+        (ab_c == 0 and _between(a, b, c))
+        or (ab_d == 0 and _between(a, b, d))
+        or (cd_a == 0 and _between(c, d, a))
+        or (cd_b == 0 and _between(c, d, b))
+    )
+
+
+def _folds_back(before: Sequence[float], corner: Sequence[float], after: Sequence[float]) -> bool:
+    """Whether the edge leaving a corner runs back along the edge that reached it."""
+    if _turn(before, corner, after) != 0:
+        return False
+    return (before[0] - corner[0]) * (after[0] - corner[0]) + (before[1] - corner[1]) * (after[1] - corner[1]) > 0
 
 
 Rect = tuple[float, float, float, float]

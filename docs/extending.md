@@ -311,4 +311,4 @@ POST /api/plugins/spatial-lens/location-placements/
 {"floor": 2, "location": 83, "points": [[40700, 24400], [44800, 24400], [44800, 25200], [40700, 25200]]}
 ```
 
-The location must be in the floor's site and, for a floor bound to a location, inside that location. The outline must lie on the floor and have between 3 and 64 corners. A placement whose location moves away later, or whose floor is bound to another location, stays in the API but is not drawn until it fits again.
+The location must be in the floor's site and, for a floor bound to a location, inside that location. The outline must lie on the floor, have between 3 and 64 corners, give each corner once, enclose some area and not cross itself. A placement whose location moves away later, or whose floor is bound to another location, stays in the API but is not drawn until it fits again.
