@@ -20,6 +20,7 @@
 ### Fixed
 
 - **Floor and layout editor:** a hovered zoom button stays readable, as the 3D and 2D buttons do, instead of going white on white. ([#20](https://github.com/antoinekh/netbox-spatial-lens/pull/20) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **Floor:** an area whose location moved to another building or site, or whose floor was bound to another location, is no longer drawn there, in the editor or on the site page, and comes back if the move is undone.
 - **Site page:** when no rack on the page has data for the default colouring, the page opens on the first colouring that has some and says so, as a floor does. ([#24](https://github.com/antoinekh/netbox-spatial-lens/pull/24) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 
 ## v0.8.0 (2026-12-07)

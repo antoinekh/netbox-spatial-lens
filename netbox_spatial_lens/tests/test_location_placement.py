@@ -397,3 +397,64 @@ class AreaPagesTest(CampusTestCase):
                 )
                 self.assertEqual(response.status_code, 400, response.content)
                 self.assertEqual(response.json(), {'location': [refusal]})
+
+
+class StaleAreaTest(CampusTestCase):
+    """A location or a floor moved after its area was drawn: the area no longer fits, so no page draws it."""
+
+    def setUp(self):
+        self.user = create_test_user()
+        self.user.is_superuser = True
+        self.user.save()
+        self.client.force_login(self.user)
+
+    def drawn(self, floor, cards=True):
+        return [area.location for area in build_areas([floor], cards=cards)[floor.pk]]
+
+    def test_a_storey_moved_to_another_building_leaves_its_old_section(self):
+        self.area(self.section, self.upper).save()
+        self.upper.parent = self.other
+        self.upper.save()
+        self.assertEqual(self.drawn(self.section), [])
+        self.assertEqual(self.drawn(self.section, cards=False), [])
+
+    def test_a_storey_moved_back_is_drawn_again(self):
+        # The placement is kept, so undoing the move undoes its effect.
+        self.area(self.section, self.upper).save()
+        self.upper.parent = self.other
+        self.upper.save()
+        self.upper.parent = self.building
+        self.upper.save()
+        self.assertEqual(self.drawn(self.section), [self.upper])
+
+    def test_a_section_bound_to_another_building_draws_none_of_the_old_storeys(self):
+        self.area(self.section, self.ground).save()
+        bind(self.section, self.other)
+        self.assertEqual(self.drawn(self.section), [])
+
+    def test_a_building_moved_to_another_site_leaves_the_site_plan(self):
+        self.area(self.site_plan, self.other).save()
+        self.other.site = Site.objects.create(name='Elsewhere', slug='elsewhere')
+        self.other.save()
+        self.assertEqual(self.drawn(self.site_plan), [])
+
+    def test_the_floor_page_and_the_editor_leave_a_stale_area_out(self):
+        self.area(self.section, self.upper).save()
+        self.upper.parent = self.other
+        self.upper.save()
+        for url in (
+            self.section.get_absolute_url(),
+            reverse('plugins:netbox_spatial_lens:floor_layout', args=[self.section.pk]),
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).context['areas'], [])
+
+    def test_a_site_plan_whose_only_building_moved_away_is_not_the_way_in(self):
+        self.area(self.site_plan, self.other).save()
+        self.other.site = Site.objects.create(name='Elsewhere', slug='elsewhere')
+        self.other.save()
+        self.site.latitude, self.site.longitude = 47.4, 8.5
+        self.site.save()
+        nodes = self.client.get(reverse('plugins:netbox_spatial_lens:world')).context['map_config']['nodes']
+        marker = next(node for node in nodes if node['key'] == f'site:{self.site.pk}')
+        self.assertNotEqual(marker['url'], self.site_plan.get_absolute_url())

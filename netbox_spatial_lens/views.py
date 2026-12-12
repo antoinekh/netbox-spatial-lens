@@ -38,7 +38,7 @@ from netbox_spatial_lens.layout import (
     unplaced_racks,
 )
 from netbox_spatial_lens.location_colourings import areas_lead, colour_areas
-from netbox_spatial_lens.models import CM_PER_UNIT, Floor, FloorLayer, LocationPlacement, RackPlacement
+from netbox_spatial_lens.models import CM_PER_UNIT, Floor, FloorLayer, LocationPlacement, RackPlacement, fits_its_floor
 from netbox_spatial_lens.palette import (
     HIGHLIGHT,
     HIGHLIGHT_DARK,
@@ -549,6 +549,7 @@ class WorldView(generic.ObjectListView):
         drawing_buildings = set(
             LocationPlacement.objects.restrict(request.user, 'view')
             .filter(floor__location__isnull=True, location__in=Location.objects.restrict(request.user, 'view'))
+            .filter(fits_its_floor())
             .values_list('floor_id', flat=True)
         )
         for node in world.nodes:

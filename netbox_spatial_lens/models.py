@@ -15,6 +15,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models import F, Q
 from django.urls import reverse
 from netbox.models import NetBoxModel, PrimaryModel
 
@@ -26,6 +27,7 @@ __all__ = (
     'FloorLayer',
     'LocationPlacement',
     'RackPlacement',
+    'fits_its_floor',
 )
 
 # Centimetres per unit, for the two units a floor can be quoted in.
@@ -296,6 +298,19 @@ class LocationPlacement(NetBoxModel):
 
         if errors := outline_errors(self.points, floor.width_cm, floor.depth_cm):
             raise ValidationError({'points': errors})
+
+
+def fits_its_floor() -> Q:
+    """
+    The location placements whose location still lies where their floor shows it: at the floor's site
+    on a site plan, strictly under the floor's location otherwise.
+
+    A location or a floor moved after its outline was drawn leaves the placement out, and nothing draws
+    it until it fits again, so the outline is kept for a move that is undone.
+    """
+    return Q(floor__location__isnull=True, location__site=F('floor__site')) | Q(
+        location__path__descendant=F('floor__location__path')
+    )
 
 
 # What a background layer may upload: the raster formats every browser draws. An SVG or a PDF

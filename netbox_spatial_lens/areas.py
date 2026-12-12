@@ -13,7 +13,7 @@ from django.urls import reverse
 
 from netbox_spatial_lens.area_labels import place_area_labels
 from netbox_spatial_lens.geometry import MAX_OUTLINE_CORNERS, PlacedArea, PlacedRack, floor_viewport
-from netbox_spatial_lens.models import Floor, LocationPlacement
+from netbox_spatial_lens.models import Floor, LocationPlacement, fits_its_floor
 
 __all__ = (
     'build_areas',
@@ -60,7 +60,11 @@ def build_areas(
     shares their `Rack` objects, so what a colouring measured on them is not read again.
     """
     floors = list(floors)
-    placements = LocationPlacement.objects.filter(floor__in=floors).select_related('location', 'location__tenant')
+    placements = (
+        LocationPlacement.objects.filter(floor__in=floors)
+        .filter(fits_its_floor())
+        .select_related('location', 'location__tenant')
+    )
     # The outline is the plugin's own object, and a reader may be allowed the location but not it.
     if user is not None:
         placements = placements.restrict(user, 'view')
