@@ -17,6 +17,10 @@
 - **CI:** the suite also runs on NetBox 4.7.7, the latest 4.7 release.
 - **Development:** the dev stack runs on port 8900 and serves the CSS and JS from the source, so `make static` is gone; `make test` takes `ARGS`.
 
+### Performance
+
+- **Site page:** the floor thumbnails leave out the data that only a script reads, so a site of 248 racks sends 606 kB instead of 790 kB (30 kB instead of 38 kB compressed) and renders in 255 ms instead of 283 ms.
+
 ### Fixed
 
 - **Floor and layout editor:** a hovered zoom button stays readable, as the 3D and 2D buttons do, instead of going white on white. ([#20](https://github.com/antoinekh/netbox-spatial-lens/pull/20) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))

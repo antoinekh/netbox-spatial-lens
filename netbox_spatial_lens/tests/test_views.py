@@ -15,7 +15,7 @@ from users.models import User
 from utilities.testing import create_test_user
 
 from netbox_spatial_lens.colouring import NO_READING, Colouring, Level, Reading, registry
-from netbox_spatial_lens.models import Floor
+from netbox_spatial_lens.models import Floor, FloorLayer
 from netbox_spatial_lens.palette import NO_DATA, categorical_colour, distinct_colours
 from netbox_spatial_lens.tests.base import (
     LensTestCase,
@@ -272,6 +272,20 @@ class SiteLensViewTest(ViewTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Hall')
         self.assertContains(response, 'Row 1 floor')
+
+    def test_a_thumbnail_carries_no_data_for_a_script(self):
+        # The site page runs no script, and on a site of 250 racks the data a script reads was a fifth of the page.
+        place(self.hall, make_rack(self.site, name='R1'))
+        # A floor with no racks shows its background instead.
+        FloorLayer.objects.create(
+            floor=self.row_floor, name='Plan', external_url='https://example.invalid/plan.png', width=2000, height=2000
+        )
+        self.assertContains(self.client.get(self.hall.get_absolute_url()), 'data-facts=')
+        drawings = re.findall(r'<svg class="lens-floor".*?</svg>', self.client.get(self._url()).content.decode(), re.S)
+        self.assertTrue(any('class="lens-rack' in drawing for drawing in drawings))
+        self.assertTrue(any('<image ' in drawing for drawing in drawings))
+        for drawing in drawings:
+            self.assertNotIn(' data-', drawing)
 
     def test_a_room_in_another_site_is_not_listed(self):
         other = Site.objects.create(name='Elsewhere', slug='elsewhere')
@@ -620,10 +634,13 @@ class SiteColouringFallbackTest(ViewTestCase):
         cls.tower_page = reverse('dcim:location_lens', args=[cls.tower.pk])
 
     def drawn(self, url, name):
-        """The data attributes of the rack named `name` on the page at `url`."""
+        """What a reader sees of the rack named `name` on the page at `url`: the reading in its title, and its fill."""
         html = self.client.get(url).content.decode()
-        (tag,) = re.findall(rf'<g class="lens-rack[^"]*"[^>]*data-name="{name}"[^>]*>', html)
-        return dict(re.findall(r'data-(band|colour|value)="([^"]*)"', tag))
+        ((title, body),) = re.findall(
+            rf'<title>({name}(?: &#183; [^<]*)?)</title>\s*<rect class="lens-rack-body"([^>]*)>', html
+        )
+        fill = re.search(r'style="fill: ([^;]*);"', body)
+        return {'value': title.split(' &#183; ')[1] if ' &#183; ' in title else '', 'colour': fill[1] if fill else ''}
 
     def test_a_site_with_no_power_opens_on_the_first_colouring_with_data(self):
         response = self.client.get(self.site_page)

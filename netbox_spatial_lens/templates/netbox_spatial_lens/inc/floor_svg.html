@@ -13,15 +13,19 @@ a footprint back, which is what offset_x and offset_y are.
 Identity and geometry ride on data attributes. The editor reads and writes those, and never
 re-parses the page. `data-lens-kind` names what each drawn object is, which is how the scripts
 find it (`kinds.js`); the classes are for the stylesheet.
+
+A `thumbnail` has no script to read them, so it leaves them out.
 {% endcomment %}
 <svg class="lens-floor"
      viewBox="-{{ view.margin|num }} -{{ view.margin|num }} {{ view.view_width|num }} {{ view.view_depth|num }}"
      preserveAspectRatio="xMidYMid meet"
      {% if zoomable %}data-lens-zoomable{% endif %}
+     {% if not thumbnail %}
      data-floor-id="{{ floor.pk }}"
      data-width="{{ floor.width_cm|num }}" data-depth="{{ floor.depth_cm|num }}"
      data-font="{{ view.font|num }}"
-     data-grid="{{ grid_size|default:0|num }}">
+     data-grid="{{ grid_size|default:0|num }}"
+     {% endif %}>
 
   <defs>
     {% comment %}
@@ -68,11 +72,13 @@ find it (`kinds.js`); the classes are for the stylesheet.
                width="{{ layer.width|num }}" height="{{ layer.height|num }}"
                opacity="{{ layer.opacity|num:2 }}"
                preserveAspectRatio="none"
+               {% if not thumbnail %}
                data-layer-id="{{ layer.pk }}" data-name="{{ layer.name }}"
                data-x="{{ layer.x|num }}" data-y="{{ layer.y|num }}"
                data-width="{{ layer.width|num }}" data-height="{{ layer.height|num }}"
                data-rotation="{{ layer.rotation|num }}" data-opacity="{{ layer.opacity|num:2 }}"
                data-weight="{{ layer.weight }}" data-enabled="{{ layer.enabled|yesno:'true,false' }}"
+               {% endif %}
                {% if not layer.enabled %}display="none"{% endif %}
                {% if layer.rotation %}transform="rotate({{ layer.rotation|num }} {{ layer.centre_x|num }} {{ layer.centre_y|num }})"{% endif %}>
           <title>{{ layer.name }}</title>
@@ -91,6 +97,7 @@ find it (`kinds.js`); the classes are for the stylesheet.
         {% if linkify %}<a href="{{ a.url }}" class="lens-area-link">{% endif %}
         <g class="lens-area{% if a.coloured %} lens-area--coloured{% if a.dashed %} lens-area--nodata{% endif %}{% if not a.filled %} lens-area--outlined{% endif %}{% endif %}"
            {% if a.coloured %}style="--lens-area-fill: {{ a.colour }};"{% endif %}
+           {% if not thumbnail %}
            data-lens-kind="area"
            data-location-id="{{ a.location.pk }}"
            data-name="{{ a.location.name }}"
@@ -98,7 +105,8 @@ find it (`kinds.js`); the classes are for the stylesheet.
            data-band="{{ a.band }}"
            data-colour="{{ a.colour }}"
            data-value="{{ a.label }}"
-           data-facts="{{ a.facts|json_facts }}">
+           data-facts="{{ a.facts|json_facts }}"
+           {% endif %}>
           <title>{{ a.location.name }}{% if a.label %} &#183; {{ a.label }}{% endif %}</title>
           {# An attribute, since the image export copies attributes and not this style. #}
           <polygon class="lens-area-body" vector-effect="non-scaling-stroke" points="{{ a.points_attr }}"/>
@@ -163,6 +171,7 @@ find it (`kinds.js`); the classes are for the stylesheet.
       {% endcomment %}
       {% if linkify %}<a href="{% url 'dcim:rack_lens' pk=p.rack.pk %}" class="lens-rack-link">{% endif %}
       <g class="lens-rack{% if colouring and not p.has_data %} lens-rack--nodata{% endif %}{% if p.fraction != None %} lens-rack--gauged{% endif %}"
+         {% if not thumbnail %}
          data-lens-kind="rack"
          data-rack-id="{{ p.rack.pk }}"
          data-name="{{ p.rack.name }}"
@@ -177,6 +186,7 @@ find it (`kinds.js`); the classes are for the stylesheet.
          data-x="{{ p.x|num }}" data-y="{{ p.y|num }}"
          data-rotation="{{ p.rotation|num }}"
          data-width="{{ p.width|num }}" data-depth="{{ p.depth|num }}"
+         {% endif %}
          transform="translate({{ p.x|num }} {{ p.y|num }}) rotate({{ p.rotation|num }})">
         <title>{{ p.rack.name }}{% if p.label %} &#183; {{ p.label }}{% endif %}{% if p.estimated %} &#183; footprint estimated{% endif %}</title>
         <rect class="lens-rack-body"

@@ -219,18 +219,18 @@ class SitePlanThumbnailTest(LensTestCase):
         self.client.force_login(superuser())
 
     def area_on(self, url, name):
-        """The opening tag of the area named `name` on the page at `url`."""
+        """The area named `name` on the page at `url`, from its opening tag to its title."""
         html = self.client.get(url).content.decode()
-        (tag,) = re.findall(rf'<g class="lens-area[^"]*"[^>]*data-name="{name}"[^>]*>', html)
-        return tag
+        (area,) = re.findall(rf'<g class="lens-area[^"]*"[^>]*>\s*<title>{name}[^<]*</title>', html)
+        return area
 
     def test_a_plan_of_buildings_opens_on_space(self):
         self.assertIn('used', self.area_on(self.site_plan.get_absolute_url(), 'Tower'))
 
     def test_the_thumbnails_leave_their_areas_plain(self):
-        tag = self.area_on(self.site_page, 'Tower')
-        self.assertIn('class="lens-area"', tag)
-        self.assertIn('data-value=""', tag)
+        area = self.area_on(self.site_page, 'Tower')
+        self.assertIn('class="lens-area"', area)
+        self.assertIn('<title>Tower</title>', area)
 
     def test_a_plan_whose_default_has_no_reading_opens_on_the_first_that_has_one(self):
         response = self.client.get(self.yard.get_absolute_url())
