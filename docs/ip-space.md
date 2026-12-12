@@ -12,11 +12,11 @@ The page opens on every space as a card: each aggregate, then each top-level pre
 
 - **Place and size are real.** Every block sits at its place in the address space and covers an area in proportion to its size, along a Hilbert curve. Blocks side by side on the map are side by side in the space, a /24 is a quarter of a /22, and a free /20 shows as a hole of that size.
 - **White is free:** the addresses in no prefix that holds addresses.
-- **An outline is a container.** What it holds is drawn inside it, and its empty part is white like any free space.
-- **A coloured block is a prefix**, filled from the bottom to how full it is. Under **Usage**, its colour is its usage band, so a nearly full prefix stands out in red.
+- **An outline is a container.** What it holds is drawn inside it, and its empty part is white like any free space. Grey inside a container is space taken by prefixes too small to draw at this level.
+- **A coloured block is a prefix**, filled from the bottom to how full it is. Under **Usage**, its colour is its usage band, so a nearly full prefix stands out in red. A prefix inside another prefix is drawn as an outline on top of it.
 - **A hover card** gives each block's facts and what a click does. A label is written on a block where it fits.
 
-Usage is counted as NetBox counts it: a container by the addresses its child prefixes cover, any other prefix by its IP addresses and the IP ranges marked as utilised, and a prefix marked utilised is full.
+Usage is counted as NetBox counts it: a container by the addresses its child prefixes in the same VRF cover, any other prefix by its IP addresses and the utilised IP ranges that lie wholly inside it, each address counted once, and a prefix marked utilised is full.
 
 ## Getting around
 
@@ -24,7 +24,7 @@ Usage is counted as NetBox counts it: a container by the addresses its child pre
 - **Click a prefix** to open its NetBox page, and **click a free block** to add a prefix there.
 - **Ctrl or Cmd + click** opens any of these in a new tab.
 
-The figures above the map give the size of the space, the share allocated to prefixes, the share free with the largest free block, and the fullest prefix.
+The figures above the map give the size of the space, the share allocated to prefixes, the largest free block and the fullest prefix. An IPv6 count too long to read is written as a power of two, such as 2⁹⁶.
 
 ## One VRF at a time
 
@@ -46,10 +46,11 @@ What you narrow to stays in the address, so a reload or a shared link keeps it.
 
 ## Finding a free block
 
-**Largest free blocks** lists the biggest free blocks of the space on the map, with an **Add** link to NetBox's form. The same link is behind a click on a free block. The form opens with the block filled in, and with the VRF of the map.
+**Largest free blocks** lists the biggest free blocks of the space on the map, small ones included, with an **Add** link to NetBox's form. The same link is behind a click on a free block. The form opens with the block filled in, and with the VRF of the map.
 
 ![The 10.112.132.0/22 of a branch office: three /24s and a /28 in pale green, the free blocks around them in white, and the card of the free 10.112.132.128/25 reading 128 addresses, "Click to add a prefix here"](images/ip-space-free.png)
 
 ## Limits
 
-- **A block too small to see** at the current level is left out and shows through what holds it. Click into its container to see it.
+- **A block too small to see** at the current level is left out and shows through what holds it. Click into its container to see it. The side lists still count it.
+- **Fullest prefixes** lists the prefixes at 1% or more, so an IPv6 /64, which never reaches it, is not listed.
