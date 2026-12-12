@@ -35,6 +35,15 @@
     "kinds",
     "stage3d"
   ],
+  "ip": [
+    "ip_space",
+    "page"
+  ],
+  "ip_space": [
+    "cards",
+    "core",
+    "kinds"
+  ],
   "kinds": [],
   "layer_upload": [
     "pdf_layer"

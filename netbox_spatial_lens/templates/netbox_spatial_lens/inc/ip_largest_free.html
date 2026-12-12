@@ -1,0 +1,8 @@
+{% comment %}
+The largest free block of a space, the same on its card and on its map.
+{% endcomment %}
+<div class="lens-stat">
+  <span class="lens-stat__label">Largest free</span>
+  <span class="lens-stat__value font-monospace">{% if space.largest_free %}/{{ space.largest_free.0.network.prefixlen }}{% else %}none{% endif %}</span>
+  <span class="lens-stat__detail">{% if space.largest_free %}{{ space.largest_free.0.network }}{% else %}nothing left{% endif %}</span>
+</div>

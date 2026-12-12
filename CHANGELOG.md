@@ -12,6 +12,7 @@
 - **Layout editor:** a new Locations panel offers the next level down, such as the buildings of a site or the storeys of a building; pick one, click the plan to put it down, then move it, drag its corners, add or remove corners and take it off, saved and undone with the racks. ([#22](https://github.com/antoinekh/netbox-spatial-lens/pull/22) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **REST API:** the floor layout sends the areas drawn on the floor, with their outline, colour, legend band, hover card facts, link and name position, and says whether the colouring colours the racks or the areas.
 - **Floor:** the areas of a floor are coloured by the new location colourings, space, power, status or tenant, filled on a plan with no racks and outlined among racks; another plugin can add its own at `Level.LOCATIONS`. ([#13](https://github.com/antoinekh/netbox-spatial-lens/pull/13) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **IP space:** a heat map of IPv4 and IPv6 address space, one VRF at a time, where each prefix and free block sits at its real place and size.
 
 ### Changed
 

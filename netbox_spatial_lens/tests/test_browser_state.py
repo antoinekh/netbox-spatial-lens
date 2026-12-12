@@ -3,10 +3,13 @@ What the reader has narrowed a drawing to survives what it should: a link, a col
 reload, the way back, a new tab. Only a running script keeps it, so only a browser can test it.
 """
 
+import netaddr
 from django.urls import reverse
+from ipam.models import Prefix
 
 from netbox_spatial_lens.tests.base import BrowserTestCase, cable, make_device, make_floor, make_rack, place
 
+IP_DRAWN = "document.querySelector('[data-chars]')?.style.getPropertyValue('--lens-ip-scale') > ''"
 DRAWN_3D = "document.querySelector('[data-lens-3d-controls]')?.hidden === false"
 
 # The state the rack page shows, read from its controls rather than from the hash.
@@ -164,3 +167,31 @@ class FloorStateTest(BrowserTestCase):
         box = page.evaluate("document.querySelector('svg[data-lens-zoomable]').getAttribute('viewBox')").split()
         self.assertEqual([round(float(v)) for v in box[:3]], [x, y, width])
         self.assertEqual(self.console_errors(page), [])
+
+
+class IpSpaceStateTest(BrowserTestCase):
+    def setUp(self):
+        super().setUp()
+        Prefix.objects.create(prefix=netaddr.IPNetwork('10.0.0.0/16'), status='container')
+        for third in (1, 2):
+            Prefix.objects.create(prefix=netaddr.IPNetwork(f'10.0.{third}.0/24'))
+        self.url = f'{reverse("plugins:netbox_spatial_lens:ip_space")}?root=10.0.0.0/16'
+
+    def searched_out(self, page) -> list[str]:
+        return page.evaluate(
+            "[...document.querySelectorAll('.lens-ip-block--prefix.is-searched-out')].map((b) => b.dataset.name)"
+        )
+
+    def test_a_reload_keeps_the_find_box_and_escape_clears_it(self):
+        page = self.open(self.url)
+        self.wait_for(page, IP_DRAWN)
+        page.fill('[data-lens-find]', '10.0.2.')
+        self.assertEqual(self.searched_out(page), ['10.0.1.0/24'])
+        page.reload()
+        self.wait_for(page, IP_DRAWN)
+        self.assertEqual(page.input_value('[data-lens-find]'), '10.0.2.')
+        self.assertEqual(self.searched_out(page), ['10.0.1.0/24'])
+        page.click('.lens-ip-map', position={'x': 5, 'y': 5})
+        page.keyboard.press('Escape')
+        self.assertEqual(page.input_value('[data-lens-find]'), '')
+        self.assertEqual(self.searched_out(page), [])

@@ -6,14 +6,18 @@ and rotate, and saves through the REST API rather than through a private endpoin
 so there is one way to write a placement and one set of permissions guarding it.
 """
 
+from urllib.parse import urlencode
+
+import netaddr
 from circuits.models import Circuit, ProviderNetwork
 from dcim.models import Device, Location, Rack, Site
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Count, Prefetch
-from django.http import JsonResponse
+from django.db.models import Count, Prefetch, QuerySet
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.views import View
+from ipam.models import Aggregate, IPAddress, IPRange, Prefix
 from netbox.object_actions import AddObject, BulkDelete, BulkExport
 from netbox.plugins import get_plugin_config
 from netbox.views import generic
@@ -29,6 +33,17 @@ from netbox_spatial_lens.field_filters import cells_for, field_filters
 from netbox_spatial_lens.floor_cabling import build_floor_exits, build_floor_runs, cabling_facts, cabling_legend
 from netbox_spatial_lens.floor_scene import build_floor_scene
 from netbox_spatial_lens.geometry import floor_viewport, metre_ticks, rack_footprint_cm
+from netbox_spatial_lens.ip_space import (
+    THUMBNAIL_SMALLEST,
+    ColourBy,
+    SpaceCard,
+    build_ip_space,
+    choose_vrf,
+    read_holdings,
+    read_vrf_choices,
+    space_roots,
+    within,
+)
 from netbox_spatial_lens.layout import (
     build_layout,
     build_layouts,
@@ -492,6 +507,98 @@ class RackLensView(generic.ObjectView):
                 },
             },
         }
+
+
+# Left out of a link, so the plainest view has the plainest address.
+IP_SPACE_DEFAULTS = {('colour', ColourBy.USAGE.value)}
+
+
+class IPSpaceView(generic.ObjectListView):
+    """The address space: every space as a card, or one space as a heat map in one VRF."""
+
+    queryset = Prefix.objects.all()
+    template_name = 'netbox_spatial_lens/ip_space.html'
+    overview_template_name = 'netbox_spatial_lens/ip_spaces.html'
+
+    def get(self, request: HttpRequest) -> HttpResponse:
+        try:
+            colour_by = ColourBy(request.GET.get('colour', ColourBy.USAGE.value))
+        except ValueError:
+            colour_by = ColourBy.USAGE
+        prefixes = self.queryset
+        sources = {
+            'prefixes': prefixes,
+            'addresses': IPAddress.objects.restrict(request.user, 'view'),
+            'ranges': IPRange.objects.restrict(request.user, 'view'),
+        }
+        roots = space_roots(Aggregate.objects.restrict(request.user, 'view'), prefixes)
+        try:
+            root = netaddr.IPNetwork(request.GET['root']).cidr
+        except (KeyError, ValueError, netaddr.AddrFormatError):
+            return self.overview(request, roots, sources)
+
+        choices = read_vrf_choices(root, prefixes)
+        vrf = choose_vrf(choices, request.GET.get('vrf'))
+        holdings = read_holdings([root], vrf=vrf, **sources)
+
+        def link(**changes: str) -> str:
+            query = {'root': str(root), 'vrf': vrf.key, 'colour': colour_by.value, **changes}
+            return '?' + urlencode({k: v for k, v in query.items() if v and (k, v) not in IP_SPACE_DEFAULTS})
+
+        space = build_ip_space(
+            root,
+            holdings,
+            vrf,
+            add_url=reverse('ipam:prefix_add') if request.user.has_perm('ipam.add_prefix') else '',
+            zoom=lambda network: reverse('plugins:netbox_spatial_lens:ip_space') + link(root=str(network)),
+            colour_by=colour_by,
+        )
+        start = next((network for network in roots if within(root, network)), None)
+        trail = []
+        if start:
+            trail = [
+                (p.prefix, link(root=str(p.prefix)))
+                for p in prefixes.filter(prefix__net_contains_or_equals=str(root), vrf_id=vrf.vrf_id)
+                .only('prefix')
+                .order_by('_depth')
+                if within(p.prefix, start) and p.prefix != start
+            ]
+        return render(
+            request,
+            self.template_name,
+            {
+                'model': Prefix,
+                'start': start,
+                'start_link': link(root=str(start)) if start else '',
+                'trail': trail,
+                'space': space,
+                'vrf': vrf,
+                'vrf_options': [(choice, link(vrf=choice.key)) for choice in choices],
+                'colour_by': colour_by,
+                'colour_options': [(c, link(colour=c.value)) for c in ColourBy],
+            },
+        )
+
+    def overview(
+        self, request: HttpRequest, roots: list[netaddr.IPNetwork], sources: dict[str, QuerySet]
+    ) -> HttpResponse:
+        """Every space as a card with its map, read in the same few queries however many there are."""
+        # The spaces hold every prefix between them, so the whole of IPAM is read without naming each space.
+        holdings = read_holdings(None, **sources)
+        cards = [
+            SpaceCard(
+                build_ip_space(
+                    root, holdings, choose_vrf(holdings.vrf_choices(root), None), smallest=THUMBNAIL_SMALLEST
+                ),
+                '?' + urlencode({'root': str(root)}),
+            )
+            for root in roots
+        ]
+        return render(
+            request,
+            self.overview_template_name,
+            {'model': Prefix, 'cards': cards, 'space': None},
+        )
 
 
 class WorldView(generic.ObjectListView):

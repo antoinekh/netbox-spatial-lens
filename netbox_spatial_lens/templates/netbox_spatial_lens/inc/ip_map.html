@@ -1,0 +1,42 @@
+{% load lens %}
+{% comment %}
+A space as a heat map: the top containers' grey, the free blocks, the prefixes, then the
+containers' outlines over them. Every block takes part in the legend, the finders and the find
+box; only a block one level down from the root is a link with a hover card and labels, so a
+deeper one shows through the container that holds it. A thumbnail draws the same blocks with no
+label, no link and nothing for the scripts.
+
+The block is written in the loop rather than included, because a map holds thousands of them
+and an include costs more than the block itself.
+{% endcomment %}
+<svg class="lens-ip-map{% if thumbnail %} lens-ip-map--thumb{% elif colour_by.value != 'usage' %} lens-ip-map--category{% endif %}"
+     viewBox="0 0 {{ space.width|num:0 }} {{ space.height|num:0 }}"
+     {% if thumbnail %}aria-hidden="true"{% else %}role="group" aria-label="Heat map of {{ space.root }}"{% endif %}>
+  <rect class="lens-ip-ground" x="0" y="0" width="{{ space.width|num:0 }}" height="{{ space.height|num:0 }}"/>
+  {% for r in space.shades %}<rect class="lens-ip-shade" {{ r.attributes }}/>{% endfor %}
+  {% for b in space.painted %}
+    {% if thumbnail %}
+      <g class="lens-ip-block lens-ip-block--{{ b.kind.value }}{% if b.nested %} is-nested{% endif %}"{% if b.colour %} style="--lens-tone: {{ b.colour }};"{% endif %}>
+        <rect {{ b.rect.attributes }}/>
+        {% with level=b.level %}{% if level %}<rect class="lens-ip-level" {{ level.attributes }}/>{% endif %}{% endwith %}
+      </g>
+    {% else %}
+      {% if b.top and b.url %}<a href="{{ b.url }}" aria-label="{% if b.kind.value == 'free' %}Free {{ b.network }}{% else %}{{ b.network }}, {{ b.percent|floatformat:0 }}% used{% endif %}. {{ b.action }}">{% endif %}
+      <g class="lens-ip-block lens-ip-block--{{ b.kind.value }}{% if b.top %} is-top{% endif %}{% if b.nested %} is-nested{% endif %}"
+         {% if b.kind.value == 'free' %}data-lens-filterable="prefixes"{% else %}data-lens-filterable="prefixes iprole ipstatus" data-iprole="{{ b.role_key }}" data-ipstatus="{{ b.status_key }}"{% endif %}
+         data-band="{{ b.band }}" data-find="{{ b.network }} {{ b.description|lower }}"
+         {% if b.top %}data-lens-kind="prefix" data-name="{% if b.kind.value == 'free' %}Free · {% endif %}{{ b.network }}"
+         data-value="{% if b.percent is not None %}{{ b.percent|floatformat:1 }}% used{% endif %}"
+         data-colour="{{ b.colour }}" data-facts="{{ b.facts|json_facts }}" data-action="{{ b.action }}" data-chars="{{ b.label_chars }}"{% endif %}
+         {% if b.colour %}style="--lens-tone: {{ b.colour }};"{% endif %}>
+        <rect {{ b.rect.attributes }}/>
+        {% with level=b.level %}{% if level %}<rect class="lens-ip-level" {{ level.attributes }}/>{% endif %}{% endwith %}
+        {% if b.top %}
+          <text x="{{ b.rect.x|num:1 }}" y="{{ b.rect.y|num:1 }}" dx=".6em" dy="1.4em" class="lens-ip-label">{{ b.network }}</text>
+          <text x="{{ b.rect.x|num:1 }}" y="{{ b.rect.y|num:1 }}" dx=".65em" dy="2.9em" class="lens-ip-label lens-ip-label--value">{% if b.kind.value == 'free' %}free{% else %}{{ b.percent|floatformat:0 }}%{% endif %}</text>
+        {% endif %}
+      </g>
+      {% if b.top and b.url %}</a>{% endif %}
+    {% endif %}
+  {% endfor %}
+</svg>

@@ -12,6 +12,7 @@ urlpatterns = (
         name='trace',
     ),
     path('world/', views.WorldView.as_view(), name='world'),
+    path('ip-space/', views.IPSpaceView.as_view(), name='ip_space'),
     path('floors/', views.FloorListView.as_view(), name='floor_list'),
     path('floors/add/', views.FloorEditView.as_view(), name='floor_add'),
     # Bulk routes must exist even where they are barely used: NetBox's list template renders

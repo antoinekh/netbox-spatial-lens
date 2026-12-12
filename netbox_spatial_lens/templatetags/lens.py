@@ -11,7 +11,7 @@ from django.contrib.staticfiles import finders
 from django.templatetags.static import static
 from netbox.plugins import get_plugin_config
 
-from netbox_spatial_lens import __version__
+from netbox_spatial_lens import __version__, ip_space
 
 register = template.Library()
 
@@ -72,6 +72,12 @@ def num(value, places: int = 1) -> str:
     reader's language. Django writes `12,5` for a French reader, which none of the three parse.
     """
     return f'{float(value):.{int(places)}f}'
+
+
+@register.filter
+def address_count(count: int) -> str:
+    """A number of addresses in digits, or as a power of two when it is too long to read."""
+    return ip_space.address_count(count)
 
 
 @register.filter
