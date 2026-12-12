@@ -20,18 +20,19 @@ __all__ = (
 
 def _memoised_on_racks(racks: Sequence, attribute: str, compute: Callable) -> dict:
     """
-    A per-rack answer, computed once per set of rack objects.
+    A per-rack answer, computed once for each rack object.
 
     The floor asks for space and power twice in one render: once for the overlay and once for
     the stat strip. The answer is stored on the rack instances themselves, which live only as
     long as the request, so it cannot go stale across requests the way a module cache would.
     """
-    if racks and all(hasattr(rack, attribute) for rack in racks):
-        return {rack.pk: getattr(rack, attribute) for rack in racks if getattr(rack, attribute) is not None}
-    result = compute(racks)
-    for rack in racks:
-        setattr(rack, attribute, result.get(rack.pk))
-    return result
+    # An area holds the racks of the layout, measured already, and others: only the others are read.
+    missing = [rack for rack in racks if not hasattr(rack, attribute)]
+    if missing:
+        result = compute(missing)
+        for rack in missing:
+            setattr(rack, attribute, result.get(rack.pk))
+    return {rack.pk: getattr(rack, attribute) for rack in racks if getattr(rack, attribute) is not None}
 
 
 def floor_power_utilisation(racks: Sequence) -> dict[int, tuple[float, float]]:

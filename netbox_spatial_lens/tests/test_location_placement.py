@@ -194,19 +194,14 @@ class AreaPagesTest(CampusTestCase):
         self.assertNotContains(response, 'data-lens-floor-view="3d"')
         self.assertNotContains(response, 'In 3D')
 
-    def test_a_plan_with_no_racks_offers_no_legend(self):
-        # Its areas wear no colouring, so a legend of the racks' colouring would explain nothing there.
-        response = self.client.get(self.site_plan.get_absolute_url())
-        self.assertNotContains(response, 'class="lens-legend')
-        self.assertNotContains(response, 'legend bands')
-
     def test_a_plan_with_no_racks_offers_no_control_for_racks(self):
-        # Nothing on it to colour, to cable or to find by asset tag, so no control there pretends otherwise.
+        # Nothing on it to cable or to find by asset tag, so no control there pretends otherwise.
         response = self.client.get(self.site_plan.get_absolute_url() + '?runs=1')
         for control in ('Colour the racks by', 'Cable runs', 'asset tag', 'Cabling'):
             self.assertNotContains(response, control)
-        # The exported image names no colouring either.
-        self.assertContains(response, 'data-lens-colouring=""')
+        # Its areas are what it colours, and the exported image names the colouring they wear.
+        self.assertContains(response, 'Colour the locations by')
+        self.assertContains(response, f'data-lens-colouring="{response.context["colouring"].label}"')
 
     def test_the_3d_floor_lays_its_areas_under_the_racks(self):
         hall = bind(make_floor(self.site, name='Ground hall', width=20, depth=10), self.ground)

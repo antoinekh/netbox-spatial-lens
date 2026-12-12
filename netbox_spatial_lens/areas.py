@@ -19,6 +19,7 @@ __all__ = (
     'build_areas',
     'editor_config',
     'placeable_locations',
+    'racks_under',
 )
 
 
@@ -56,7 +57,8 @@ def build_areas(
     `racks`, `locations` and `user` are what the reader may see, and nothing else is drawn or counted.
     `cards` reads what an area's hover card lists and where a click on it leads, which a thumbnail
     with neither does without.
-    `placed_racks` are the racks drawn on each floor, by floor id, which the names keep off.
+    `placed_racks` are the racks drawn on each floor, by floor id, which the names keep off; an area
+    shares their `Rack` objects, so what a colouring measured on them is not read again.
     """
     floors = list(floors)
     placements = LocationPlacement.objects.filter(floor__in=floors).select_related('location', 'location__tenant')
@@ -76,9 +78,9 @@ def build_areas(
 
     under = _descendants({placement.location for placement in placements})
     every = set().union(*under.values())
-    # Only counted, so only their location is read.
-    rack_rows = (Rack.objects.all() if racks is None else racks).filter(location_id__in=every)
-    rack_count = _count_under(under, rack_rows.values_list('location_id', flat=True))
+    # Read whole, since a colouring of the areas reads them; counting them instead costs as many queries.
+    drawn = [placed.rack for on_floor in (placed_racks or {}).values() for placed in on_floor]
+    contents = _racks_in(under, racks, drawn)
     plans = Floor.objects.all() if user is None else Floor.objects.restrict(user, 'view')
     plans = list(plans.filter(location_id__in=every).only('pk', 'location_id'))
     floor_count = _count_under(under, (plan.location_id for plan in plans))
@@ -96,7 +98,8 @@ def build_areas(
             PlacedArea(
                 placement=placement,
                 url=url,
-                facts=_area_facts(location, rack_count[location.pk], floor_count[location.pk]),
+                facts=_area_facts(location, len(contents[location.pk]), floor_count[location.pk]),
+                racks=contents[location.pk],
             )
         )
     return _name_areas(floors, by_floor, placed_racks)
@@ -152,3 +155,29 @@ def editor_config(floor, user) -> dict:
         # A new area is a sixth of the floor's smaller side, at least a metre, and never wider than the floor.
         'side': min(max(100, min(floor.width_cm, floor.depth_cm) / 6), floor.width_cm, floor.depth_cm),
     }
+
+
+def _racks_in(under: dict[int, set[int]], racks=None, drawn: Sequence[Rack] = ()) -> dict[int, list[Rack]]:
+    """
+    The racks in each location and every location under it, by location id, with what `context.racks` promises.
+
+    `drawn` are racks already read with role, tenant and location, such as those of the floor's layout:
+    they are taken as they are, and only the others are read.
+    """
+    every = set().union(*under.values()) if under else set()
+    drawn = [rack for rack in drawn if rack.location_id in every]
+    read = (
+        (Rack.objects.all() if racks is None else racks)
+        .filter(location_id__in=every)
+        .exclude(pk__in=[rack.pk for rack in drawn])
+        .select_related('role', 'tenant', 'location')
+    )
+    by_location: dict[int, list[Rack]] = {}
+    for rack in (*drawn, *read):
+        by_location.setdefault(rack.location_id, []).append(rack)
+    return {pk: [rack for inside in within for rack in by_location.get(inside, ())] for pk, within in under.items()}
+
+
+def racks_under(locations: Iterable, racks=None) -> dict[int, list[Rack]]:
+    """The racks in each location and every location under it, by location id; `racks` is what the reader may see."""
+    return _racks_in(_descendants(locations), racks)

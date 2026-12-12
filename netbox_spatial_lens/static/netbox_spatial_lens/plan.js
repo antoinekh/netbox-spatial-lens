@@ -128,7 +128,7 @@ function setupFloorPlan(svg, state) {
   // A band was picked or cleared, so the "nothing matches" message and the row count may have
   // changed even though the term did not.
   document.addEventListener(EVENTS.FILTER, function (event) {
-    if (event.detail.group === 'racks') report();
+    if (event.detail.group === 'racks' || event.detail.group === 'areas') report();
   });
 
   // Tags, or a custom field offered as a filter: any finder on this page narrows the racks.

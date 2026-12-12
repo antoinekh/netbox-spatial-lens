@@ -1699,6 +1699,26 @@ a.lens-card__action:hover {
   stroke-linejoin: round;
 }
 
+/* A coloured location is filled and outlined in its group's colour, as in 3D; one with no reading comes
+   after it, faint in its grey and outlined in the accent, which a light drawing does not swallow. */
+.lens-area--coloured .lens-area-body {
+  fill: var(--lens-area-fill);
+  fill-opacity: .45;
+  stroke: var(--lens-area-fill);
+}
+
+.lens-area--nodata .lens-area-body {
+  fill-opacity: .12;
+  stroke: var(--lens-accent);
+  stroke-dasharray: 6 4;
+}
+
+/* Among racks the racks are what the floor shows, so the area keeps its plain faint fill and only its outline reads. */
+.lens-area--outlined .lens-area-body {
+  fill: var(--lens-accent);
+  fill-opacity: .16;
+}
+
 .lens-area-label {
   fill: var(--lens-text);
   font-weight: 600;
