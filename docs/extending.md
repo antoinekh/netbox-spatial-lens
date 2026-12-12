@@ -288,7 +288,7 @@ Positions and sizes are in centimetres from the room's top-left corner. A rack's
 | Key | Holds |
 |---|---|
 | `floor` | `id`, `name`, `width_cm`, `depth_cm` |
-| `colouring` | `name`, `label`, and `legend` as a list of `band` (its key), `colour`, `label` and `count`; `null` when no colouring is registered |
+| `colouring` | `name`, `label`, `gave_way` (the name of the default that had no data and gave way, or `null`), and `legend` as a list of `band` (its key), `colour`, `label` and `count`; `null` when no colouring is registered |
 | `racks` | For each rack: `rack_id`, `name`, `x`, `y`, `rotation` (degrees clockwise), `width`, `depth`, `u_height`, `estimated_footprint`, `colour`, `label`, `band` (the key of its legend band), `fraction` (0 to 1, or `null` when the colouring measures no quantity) and `facts` (label and value pairs) |
 | `layers` | The enabled background images: `id`, `name`, `source` (the image URL), `x`, `y`, `width`, `height`, `rotation`, `opacity` |
 | `runs` | With `runs=1`: `rack_a`, `rack_b` and the `count` of cables between them |

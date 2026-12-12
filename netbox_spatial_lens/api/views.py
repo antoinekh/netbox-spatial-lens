@@ -45,18 +45,22 @@ class FloorViewSet(NetBoxModelViewSet):
         from netbox_spatial_lens.colouring import Level, registry
         from netbox_spatial_lens.floor_cabling import build_floor_exits, build_floor_runs
         from netbox_spatial_lens.layout import build_layout, drawn_layers
+        from netbox_spatial_lens.location_colourings import colour_floor
 
         floor = self.get_object()
-        colouring = registry.resolve(Level.RACKS, request.GET.get('colour'))
+        named = request.GET.get('colour')
+        colouring = registry.resolve(Level.RACKS, named)
         # Restricted as the floor page is: a placement is the plugin's own object, the rack and
         # the devices behind it are not, and the API must not show what the page hides.
+        racks = Rack.objects.restrict(request.user, 'view')
         placed = build_layout(
             floor,
             colouring,
-            racks=Rack.objects.restrict(request.user, 'view'),
+            racks=racks,
             devices=Device.objects.restrict(request.user, 'view'),
             user=request.user,
         )
+        decided = colour_floor(floor, placed, (), colouring, named, user=request.user)
         # As on the page: the runs cost a query, so they are sent only when asked for.
         show_runs = request.GET.get('runs') == '1'
         runs = build_floor_runs(placed) if show_runs else []
@@ -71,14 +75,14 @@ class FloorViewSet(NetBoxModelViewSet):
                     'depth_cm': floor.depth_cm,
                 },
                 'colouring': {
-                    'name': colouring.name,
-                    'label': colouring.label,
+                    'name': decided.shown.name,
+                    'label': decided.shown.label,
+                    'gave_way': decided.gave_way.name if decided.gave_way else None,
                     'legend': [
-                        {'band': e.key, 'colour': e.colour, 'label': e.label, 'count': e.count}
-                        for e in colouring.legend(p.value for p in placed)
+                        {'band': e.key, 'colour': e.colour, 'label': e.label, 'count': e.count} for e in decided.legend
                     ],
                 }
-                if colouring
+                if decided.shown
                 else None,
                 'racks': [
                     {
