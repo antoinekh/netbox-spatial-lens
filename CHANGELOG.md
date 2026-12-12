@@ -10,6 +10,7 @@
 - **Floor:** a location can be drawn on a floor as an area, in 2D and 3D, from the new Location placements menu or the REST API; a click on an area opens the location's floor or its tab, and a floor with no racks opens on its 2D plan. ([#12](https://github.com/antoinekh/netbox-spatial-lens/pull/12) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Floor:** an area's name is drawn inside it where it fits, on several lines if needed, else beside it on a leader. ([#21](https://github.com/antoinekh/netbox-spatial-lens/pull/21) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Layout editor:** a new Locations panel offers the next level down, such as the buildings of a site or the storeys of a building; pick one, click the plan to put it down, then move it, drag its corners, add or remove corners and take it off, saved and undone with the racks. ([#22](https://github.com/antoinekh/netbox-spatial-lens/pull/22) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **Floor:** the areas of a floor are coloured by the new location colourings, space, power, status or tenant, filled on a plan with no racks and outlined among racks; another plugin can add its own at `Level.LOCATIONS`. ([#13](https://github.com/antoinekh/netbox-spatial-lens/pull/13) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 
 ### Changed
 
@@ -19,6 +20,7 @@
 ### Fixed
 
 - **Floor and layout editor:** a hovered zoom button stays readable, as the 3D and 2D buttons do, instead of going white on white. ([#20](https://github.com/antoinekh/netbox-spatial-lens/pull/20) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
+- **Site page:** when no rack on the page has data for the default colouring, the page opens on the first colouring that has some and says so, as a floor does. ([#24](https://github.com/antoinekh/netbox-spatial-lens/pull/24) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 
 ## v0.8.0 (2026-12-07)
 
