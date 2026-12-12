@@ -7,14 +7,18 @@ import { cardHtml } from 'lens/cards';
 import { requiredElement, requiredNumber } from 'lens/core';
 import { PREFIX } from 'lens/kinds';
 
+// The class on what the find box leaves out; this page is its only writer.
 const SEARCHED_OUT = 'is-searched-out';
 const UNLABELLED = 'is-unlabelled';
 // The room a label needs around its text, in screen pixels: its inset and its two lines.
 const LABEL_INSET = 16;
 const LABEL_HEIGHT = 44;
 
-/** The IP space page: its hover card, its labels and its find box. */
-export function startIpSpace() {
+/**
+ * The IP space page: its hover card, its labels and its find box.
+ * @param {import('lens/page').SharedParts} parts
+ */
+export function startIpSpace({ state }) {
   const frame = requiredElement(document, '[data-lens-ip]');
   const hover = requiredElement(frame, '[data-lens-hover]');
   /** @type {SVGSVGElement} */
@@ -91,12 +95,35 @@ export function startIpSpace() {
   // A prefix whose address or description does not hold what is typed recedes, as a rack does on the floor.
   const find = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-lens-find]'));
   if (find) {
-    const blocks = Array.from(frame.querySelectorAll('[data-find]'));
-    find.addEventListener('input', function () {
-      const needle = find.value.trim().toLowerCase();
-      blocks.forEach((block) =>
-        block.classList.toggle(SEARCHED_OUT, Boolean(needle) && !(block.dataset.find || '').includes(needle))
-      );
+    // The box, not the input inside it: the stylesheet draws the warning on the bordered label.
+    const findBox = find.closest('.lens-find');
+    const blocks = /** @type {HTMLElement[]} */ (Array.from(frame.querySelectorAll('[data-find]')));
+    let term = '';
+
+    // The only writer of the term, from the box, the link or Escape.
+    /** @param {string} typed */
+    function setTerm(typed) {
+      const next = typed.trim().toLowerCase();
+      if (next === term) return;
+      term = next;
+      let shown = 0;
+      for (const block of blocks) {
+        const out = Boolean(term) && !(block.dataset.find || '').includes(term);
+        block.classList.toggle(SEARCHED_OUT, out);
+        if (!out) shown += 1;
+      }
+      if (findBox) findBox.classList.toggle('is-empty', Boolean(term) && shown === 0);
+      state.set('find', term ? [term] : []);
+    }
+
+    find.addEventListener('input', () => setTerm(find.value));
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || !term) return;
+      find.value = '';
+      setTerm('');
     });
+    // A term carried in the link, from a reload or a shared link.
+    find.value = state.get('find')[0] || '';
+    setTerm(find.value);
   }
 }
