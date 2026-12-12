@@ -19,7 +19,6 @@ from netbox_spatial_lens.colouring import NO_READING, Level, Reading, registry
 from netbox_spatial_lens.floor_scene import SceneArea
 from netbox_spatial_lens.geometry import PlacedArea
 from netbox_spatial_lens.models import LocationPlacement
-from netbox_spatial_lens.palette import NO_DATA
 from netbox_spatial_lens.tests.base import (
     LensTestCase,
     make_device,
@@ -279,36 +278,22 @@ class SitePlanColouringLinkTest(LensTestCase):
 
 
 class SceneAreaReadingTest(SimpleTestCase):
-    """What the 3D floor is told of an area's reading, which it draws as the plan does."""
+    """What the 3D floor is told of an area's reading: the 3D floor has racks, so a reading only outlines an area."""
 
-    def scene(self, value, filled=True):
+    def scene(self, value):
         location = SimpleNamespace(pk=7, name='Room 101')
         placement = SimpleNamespace(pk=5, location=location, points=rectangle_outline(0, 0, 100, 50))
-        area = PlacedArea(placement=placement, value=value, filled=filled, facts=[('Racks', '192')])
+        area = PlacedArea(placement=placement, value=value, facts=[('Racks', '192')])
         return SceneArea(area).as_json()
 
     def test_an_area_no_colouring_reaches_has_no_colour_of_its_own(self):
         entry = self.scene(None)
-        self.assertEqual((entry['colour'], entry['fill'], entry['value']), ('', '', ''))
-        self.assertTrue(entry['faint'])
+        self.assertEqual((entry['colour'], entry['outline'], entry['value']), ('', '', ''))
 
-    def test_a_coloured_area_carries_its_reading(self):
+    def test_a_coloured_area_carries_its_reading_in_its_outline(self):
         entry = self.scene(Reading('39% used', colour='#4c9f70'))
-        self.assertEqual((entry['colour'], entry['fill'], entry['value']), ('#4c9f70', '#4c9f70', '39% used'))
-        self.assertFalse(entry['faint'])
+        self.assertEqual((entry['colour'], entry['outline'], entry['value']), ('#4c9f70', '#4c9f70', '39% used'))
         self.assertIn(['Racks', '192'], entry['facts'])
-
-    def test_a_coloured_area_with_no_data_is_grey_and_faint_as_on_the_plan(self):
-        entry = self.scene(NO_READING)
-        # Grey, as a rack the colouring has no reading for is.
-        self.assertEqual((entry['colour'], entry['fill']), (NO_DATA, NO_DATA))
-        self.assertTrue(entry['faint'])
-
-    def test_among_racks_a_reading_colours_the_outline_and_leaves_the_fill_faint(self):
-        # The racks are what that floor shows, and a filled area would tint their colours.
-        entry = self.scene(Reading('39% used', colour='#4c9f70'), filled=False)
-        self.assertEqual((entry['colour'], entry['fill'], entry['outline']), ('#4c9f70', '', '#4c9f70'))
-        self.assertTrue(entry['faint'])
 
     def test_only_a_reading_draws_the_outline_in_its_colour(self):
         # A grey outline would vanish on a light drawing in the dark theme; the highlight, '', stays in sight in both.
@@ -321,6 +306,5 @@ class SceneAreaReadingTest(SimpleTestCase):
         # A reader who turns to 3D must still tell a room with no data from one that has some.
         cases = ((Reading('39% used', colour='#4c9f70'), False), (NO_READING, True), (None, False))
         for value, dashed in cases:
-            for filled in (True, False):
-                with self.subTest(value=value, filled=filled):
-                    self.assertIs(self.scene(value, filled=filled)['dashed'], dashed)
+            with self.subTest(value=value):
+                self.assertIs(self.scene(value)['dashed'], dashed)

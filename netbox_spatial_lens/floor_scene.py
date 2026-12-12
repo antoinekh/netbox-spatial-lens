@@ -215,12 +215,9 @@ class SceneArea:
             'name': area.location.name,
             'points': [[_mm(px), _mm(py)] for px, py in area.points],
             'colour': area.colour,
-            # Among racks the reading leaves the fill to the highlight, '', as on the plan.
-            'fill': area.colour if area.filled else '',
-            # Only a reading colours the outline: the highlight, '', stays in sight on a light drawing in the dark.
+            # The 3D floor has racks, so a reading colours only the outline, and the highlight, '', stays
+            # in sight on a light drawing in the dark where there is no reading.
             'outline': area.colour if area.has_data else '',
-            # Light, as on the plan, unless a reading fills it.
-            'faint': not (area.filled and area.has_data),
             'dashed': area.dashed,
             'value': area.label,
             'band': area.band,

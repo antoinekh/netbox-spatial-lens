@@ -107,9 +107,7 @@ export interface FloorArea {
    */
   points: [[number, number], [number, number], [number, number], ...[number, number][]];
   colour: string;
-  fill: string;
   outline: string;
-  faint: boolean;
   dashed: boolean;
   value: string;
   band: string;
