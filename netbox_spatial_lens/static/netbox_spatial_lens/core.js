@@ -30,6 +30,18 @@ export function errorText(error) {
 }
 
 /**
+ * The reasons the REST API gave for refusing a request, in one line: NetBox answers with the messages for each field,
+ * or with a detail.
+ * @param {unknown} body The parsed body of the refusal.
+ * @returns {string}
+ */
+export function refusalText(body) {
+  if (Array.isArray(body)) return body.map(refusalText).filter(Boolean).join(' ');
+  if (body && typeof body === 'object') return refusalText(Object.values(body));
+  return typeof body === 'string' ? body : '';
+}
+
+/**
  * The element a page's template always holds at `selector`: a missing one is a template that no longer matches its
  * script, which this names rather than failing later on a null.
  * @template {Element} [T=HTMLElement]

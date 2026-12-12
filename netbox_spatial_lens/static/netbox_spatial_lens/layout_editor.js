@@ -12,7 +12,7 @@
  * restore.
  */
 import { setupAreas } from 'lens/areas';
-import { errorText, readConfig, requiredData, requiredElement, requiredNumber } from 'lens/core';
+import { errorText, readConfig, refusalText, requiredData, requiredElement, requiredNumber } from 'lens/core';
 import { RACK } from 'lens/kinds';
 import { setupLayers } from 'lens/layers';
 import { fromScreen, makePlansZoomable } from 'lens/zoom';
@@ -682,7 +682,9 @@ function setupEditor(svg, config) {
       body: body ? JSON.stringify(body) : undefined,
     });
     if (!response.ok) {
-      throw new Error(`${method} ${url} returned ${response.status}`);
+      // A body that is not JSON, such as a server error page, has no reasons to give.
+      const reasons = refusalText(await response.json().catch(() => null));
+      throw new Error(reasons || `${method} ${url} returned ${response.status}`);
     }
     return response.status === 204 ? null : response.json();
   }
@@ -762,8 +764,9 @@ function setupEditor(svg, config) {
 
     if (failures.length) {
       console.error('netbox-spatial-lens could not save:', failures);
+      // One failure fits on the status line; several are listed in the console.
       return {
-        text: `${failures.length} change${failures.length === 1 ? '' : 's'} failed. See the console.`,
+        text: failures.length === 1 ? failures[0] : `${failures.length} changes failed. See the console.`,
         failed: true,
       };
     }
