@@ -142,8 +142,8 @@ def _graph(path: Path, mtime_ns: int) -> dict[str, tuple[str, ...]]:
     return {module: tuple(imports) for module, imports in json.loads(path.read_text()).items()}
 
 
-@register.simple_tag
-def lens_scripts(entry: str) -> str:
+@register.simple_tag(takes_context=True)
+def lens_scripts(context, entry: str) -> str:
     """
     A page's scripts, for its head: a full page load under Turbo Drive, the import map, a preload
     of every module `entry` imports, and `entry` itself.
@@ -154,20 +154,26 @@ def lens_scripts(entry: str) -> str:
     `json_script` cannot write the map: it writes `type="application/json"`, and a browser only
     resolves module specifiers from `type="importmap"`. The escaping is the same as
     `json_script`'s, so a URL holding an angle bracket cannot end the tag early.
+
+    Each tag carries the page's `csp_nonce` when there is one, as NetBox's own scripts do: under a
+    Content Security Policy that asks for a nonce, a script without it does not run.
     """
     from django.template.loader import render_to_string
     from django.utils.html import format_html, format_html_join
     from django.utils.safestring import mark_safe
 
+    # NetBox puts it in the context from 4.8 on; before, no tag names a nonce.
+    nonce = context.get('csp_nonce')
+    nonced = format_html(' nonce="{}"', nonce) if nonce is not None else ''
     imports = script_imports()
     payload = json.dumps({'imports': imports})
     payload = payload.replace('<', '\\u003C').replace('>', '\\u003E').replace('&', '\\u0026')
     # A module removed after the graph is only not preloaded, until `make js-modules`, as one written after it is.
     preloaded = [imports[key] for name in static_imports(entry) if (key := f'lens/{name}') in imports]
-    preloads = format_html_join('', '<link rel="modulepreload" href="{}">', ((url,) for url in preloaded))
+    preloads = format_html_join('', '<link rel="modulepreload" href="{}"{}>', ((url, nonced) for url in preloaded))
     return (
         mark_safe(render_to_string('netbox_spatial_lens/inc/full_page_load.html'))
-        + mark_safe(f'<script type="importmap">{payload}</script>')
+        + format_html('<script type="importmap"{}>{}</script>', nonced, mark_safe(payload))
         + preloads
-        + format_html('<script type="module" src="{}"></script>', imports[f'lens/{entry}'])
+        + format_html('<script type="module" src="{}"{}></script>', imports[f'lens/{entry}'], nonced)
     )

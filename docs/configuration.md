@@ -56,3 +56,22 @@ PLUGINS_CONFIG = {
 The 2D floor plan needs nothing from the network. When the 3D floor cannot be drawn, the floor opens in 2D and the 3D button says why.
 
 The world map sends the page's origin, and nothing more, as the `Referer` of each tile request. OpenStreetMap's tile servers refuse a tile requested without one, and NetBox's own `Referrer-Policy` would otherwise leave it out.
+
+## A Content Security Policy
+
+From NetBox 4.8, the `SECURE_CSP` setting sends a Content Security Policy. Every script tag of the plugin carries the page's nonce, as NetBox's own do. With the default settings, this policy lets every page draw:
+
+```python
+from django.utils.csp import CSP
+
+SECURE_CSP = {
+    'default-src': [CSP.SELF],
+    'script-src': [CSP.SELF, CSP.NONCE, 'https://cdn.jsdelivr.net', 'https://cdnjs.cloudflare.com'],
+    'style-src': [CSP.SELF, CSP.UNSAFE_INLINE, 'https://cdnjs.cloudflare.com'],
+    'img-src': [CSP.SELF, 'data:', 'blob:'],
+    'connect-src': [CSP.SELF, 'https://tile.openstreetmap.org', 'https://fonts.openmaptiles.org'],
+    'worker-src': [CSP.SELF, 'blob:'],
+}
+```
+
+The hosts are those of `three_base`, `pdfjs_base`, `map_js`, `map_css`, `map_tile_url` and `map_glyphs`: change them with those settings. `style-src` needs `'unsafe-inline'` because the colours of a drawing are in style attributes, as they are on NetBox's own pages.
