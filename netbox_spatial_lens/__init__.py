@@ -12,7 +12,7 @@ class SpatialLensConfig(PluginConfig):
     # The rack cooling fields this plugin colours by (cooling_capability, cooling_capacity)
     # arrived in NetBox 4.7, so there is no earlier release to support.
     min_version = '4.7.0'
-    max_version = '4.7.99'
+    max_version = '4.8.99'
     default_settings = {  # noqa: RUF012
         # Footprint used when a rack declares no outer_width or outer_depth, in millimetres.
         # 600x1070 is a standard 19-inch cabinet. A rack drawn at this size is reported as

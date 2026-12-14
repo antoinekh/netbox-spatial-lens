@@ -423,7 +423,7 @@ class RackViewTest(ViewTestCase):
 
     def test_three_is_loaded_through_an_import_map(self):
         response = self._get()
-        self.assertContains(response, '<script type="importmap">')
+        self.assertContains(response, '<script type="importmap"')
         self.assertContains(response, 'build/three.module.js')
         self.assertContains(response, '"three/addons/"')
         self.assertContains(response, '"lens/stage3d": "/static/netbox_spatial_lens/stage3d.js?v=')

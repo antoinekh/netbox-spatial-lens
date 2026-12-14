@@ -288,6 +288,9 @@ def extension(source: str):
 # The schemas of the JSON the pages and the API hand to the scripts; the scripts are typed from them.
 CONTRACTS = Path(__file__).parent.parent / 'contracts'
 
+# NetBox installs it from 4.8, and sends a policy only when `SECURE_CSP` is set.
+SENDS_CSP = 'django.middleware.csp.ContentSecurityPolicyMiddleware' in settings.MIDDLEWARE
+
 
 @functools.cache
 def _contracts() -> Registry:
@@ -495,14 +498,16 @@ class BrowserTestCase(StaticLiveServerTestCase):
         """
         Wait until the JavaScript expression `condition` is true in `page`.
         """
-        from playwright.sync_api import TimeoutError as PlaywrightTimeout
-
-        try:
-            page.wait_for_function(condition, timeout=self.TIMEOUT_MS)
-        except PlaywrightTimeout:
-            self.fail(
-                f'{condition} never held on {page.url} ("{page.title()}"); console errors: {self.console_errors(page)}'
-            )
+        # Polled from here: Playwright's own polling runs the condition through eval in the page,
+        # which a Content Security Policy refuses.
+        deadline = time.monotonic() + self.TIMEOUT_MS / 1000
+        while not page.evaluate(condition):
+            if time.monotonic() >= deadline:
+                self.fail(
+                    f'{condition} never held on {page.url} ("{page.title()}"); '
+                    f'console errors: {self.console_errors(page)}'
+                )
+            page.wait_for_timeout(50)
 
     def wait_until_still(self, page, expression: str, still_ms: int = 300) -> object:
         """
