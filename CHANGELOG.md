@@ -4,6 +4,7 @@
 
 ### Added
 
+- **NetBox 4.8:** the plugin runs on NetBox 4.8 as well as 4.7.
 - **Security:** the plugin's scripts carry the page's nonce, so every page draws under a Content Security Policy set with NetBox 4.8's `SECURE_CSP`; `docs/configuration.md` gives a policy for the default settings.
 - **Site page:** with the new `floor_level_field` setting, which names a decimal custom field on Location, the floors are filed by building and storey, from the top storey down. ([#11](https://github.com/antoinekh/netbox-spatial-lens/pull/11) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Locations:** every location has a Spatial Lens tab with the floors in it and under it, and the floor, layout editor, rack and location pages name the locations on the way up. ([#11](https://github.com/antoinekh/netbox-spatial-lens/pull/11) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
@@ -18,6 +19,7 @@
 
 - **Docs:** a new page, `docs/buildings.md`, shows with four captures how to file a site by building and storey, put the locations on the plans and read their colourings.
 - **CI:** the suite also runs on NetBox 4.7.7, the latest 4.7 release.
+- **CI:** the suite runs on NetBox 4.8 with Python 3.12 and 3.14, and the browser tests run on 4.7 and 4.8.
 - **Development:** the dev stack runs on port 8900 and serves the CSS and JS from the source, so `make static` is gone; `make test` takes `ARGS`.
 
 ### Performance
