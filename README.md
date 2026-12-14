@@ -6,7 +6,7 @@
   <p><strong>Your estate through one lens: world, floor and rack, drawn from NetBox and recoloured by what you need to see</strong></p>
   <p>world &bull; site &bull; floor &bull; rack</p>
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License" />
-  <img src="https://img.shields.io/badge/NetBox-%3E%3D%204.7.0%2C%20%3C%204.8-00857d" alt="NetBox compatibility" />
+  <img src="https://img.shields.io/badge/NetBox-%3E%3D%204.7.0%2C%20%3C%204.9-00857d" alt="NetBox compatibility" />
   <img src="https://img.shields.io/badge/python-%3E%3D%203.12-blue" alt="Python version" />
   <p>
     <strong><a href="docs/">Documentation</a></strong> |
