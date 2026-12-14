@@ -5,6 +5,8 @@ imports, and the entry.
 A module imported by a name the map does not carry fails to load, and one mapped to a URL that
 does not change with the file is served stale after an upgrade, mixed with fresh ones. A module
 not preloaded is only requested once the module importing it has arrived, one round trip later.
+Under a Content Security Policy that asks for a nonce, a script without the page's nonce does
+not run, and without the import map no module loads.
 """
 
 import json
@@ -12,18 +14,21 @@ import os
 import re
 import tempfile
 from pathlib import Path
-from unittest import mock
+from unittest import mock, skipUnless
 
-from django.test import SimpleTestCase
+from django.template import Context
+from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 
 import netbox_spatial_lens
 from netbox_spatial_lens.beta import BetaFeature
 from netbox_spatial_lens.templatetags.lens import _graph, lens_scripts
-from netbox_spatial_lens.tests.base import LensTestCase, lens_settings, make_floor, make_rack, place
+from netbox_spatial_lens.tests.base import SENDS_CSP, LensTestCase, lens_settings, make_floor, make_rack, place
 
 PACKAGE = Path(netbox_spatial_lens.__file__).parent
 SCRIPTS = PACKAGE / 'static' / 'netbox_spatial_lens'
+# NetBox's own scripts are `text/javascript`, so these are the plugin's only.
+SCRIPT_TAGS = r'<script type="(?:importmap|module)"[^>]*>|<link rel="modulepreload"[^>]*>'
 
 
 def module_graph() -> dict[str, list[str]]:
@@ -58,7 +63,7 @@ class ImportMapTest(LensTestCase):
 
     def import_map(self, url: str) -> dict[str, str]:
         html = self.client.get(url).content.decode()
-        match = re.search(r'<script type="importmap">(.*?)</script>', html, re.S)
+        match = re.search(r'<script type="importmap"[^>]*>(.*?)</script>', html, re.S)
         self.assertIsNotNone(match, f'{url} has no import map')
         return json.loads(match.group(1))['imports']
 
@@ -88,12 +93,39 @@ class ImportMapTest(LensTestCase):
                 html = self.client.get(url).content.decode()
                 head = html[: html.index('</head>')]
                 imports = self.import_map(url)
-                preloaded = re.findall(r'<link rel="modulepreload" href="([^"]+)">', head)
+                preloaded = re.findall(r'<link rel="modulepreload" href="([^"]+)"[^>]*>', head)
                 self.assertEqual(sorted(preloaded), sorted(imports[f'lens/{name}'] for name in reachable(entry)))
                 self.assertEqual(
-                    re.findall(r'<script type="module" src="([^"]+)"></script>', html), [imports[f'lens/{entry}']]
+                    re.findall(r'<script type="module" src="([^"]+)"[^>]*></script>', html), [imports[f'lens/{entry}']]
                 )
-                self.assertIn(f'<script type="module" src="{imports[f"lens/{entry}"]}">', head)
+                self.assertIn(f'<script type="module" src="{imports[f"lens/{entry}"]}"', head)
+
+    @skipUnless(SENDS_CSP, 'this NetBox sends no Content Security Policy')
+    def test_under_a_policy_with_a_nonce_every_script_of_the_page_carries_it(self):
+        from django.utils.csp import CSP
+
+        with override_settings(SECURE_CSP={'script-src': [CSP.SELF, CSP.NONCE]}):
+            for url in self.pages():
+                with self.subTest(url=url):
+                    response = self.client.get(url)
+                    nonce = re.search(r"'nonce-([^']+)'", response['Content-Security-Policy']).group(1)
+                    html = response.content.decode()
+                    tags = re.findall(SCRIPT_TAGS, html)
+                    self.assertEqual(len(tags), 2 + len(reachable(self.pages()[url])))
+                    for tag in tags:
+                        self.assertIn(f' nonce="{nonce}"', tag)
+
+
+class NonceTest(SimpleTestCase):
+    def test_every_script_carries_the_nonce_of_the_page(self):
+        html = lens_scripts(Context({'csp_nonce': 'n0nce'}), 'floor')
+        tags = re.findall(SCRIPT_TAGS, html)
+        self.assertEqual(len(tags), 2 + len(reachable('floor')))
+        for tag in tags:
+            self.assertIn(' nonce="n0nce"', tag)
+
+    def test_a_page_with_no_nonce_writes_none(self):
+        self.assertNotIn('nonce', lens_scripts(Context(), 'floor'))
 
 
 class ModuleGraphTest(SimpleTestCase):
@@ -111,12 +143,12 @@ class ModuleGraphTest(SimpleTestCase):
             graph = Path(folder) / 'modules.json'
             graph.write_text('{"floor": ["core", "removed"]}')
             with mock.patch('netbox_spatial_lens.templatetags.lens.MODULES', graph):
-                html = lens_scripts('floor')
+                html = lens_scripts(Context(), 'floor')
         self.assertEqual(re.findall(r'rel="modulepreload" href="[^"]*/(\w+)\.js', html), ['core'])
 
     def test_a_missing_graph_preloads_nothing_and_still_loads_the_entry(self):
         with tempfile.TemporaryDirectory() as folder:
             with mock.patch('netbox_spatial_lens.templatetags.lens.MODULES', Path(folder) / 'modules.json'):
-                html = lens_scripts('floor')
+                html = lens_scripts(Context(), 'floor')
         self.assertNotIn('modulepreload', html)
         self.assertRegex(html, r'<script type="module" src="[^"]*/floor\.js')

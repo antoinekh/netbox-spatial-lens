@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Security:** the plugin's scripts carry the page's nonce, so every page draws under a Content Security Policy set with NetBox 4.8's `SECURE_CSP`; `docs/configuration.md` gives a policy for the default settings.
 - **Site page:** with the new `floor_level_field` setting, which names a decimal custom field on Location, the floors are filed by building and storey, from the top storey down. ([#11](https://github.com/antoinekh/netbox-spatial-lens/pull/11) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Locations:** every location has a Spatial Lens tab with the floors in it and under it, and the floor, layout editor, rack and location pages name the locations on the way up. ([#11](https://github.com/antoinekh/netbox-spatial-lens/pull/11) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
 - **Site page:** the thumbnail of a floor with no racks shows its background layers. ([#11](https://github.com/antoinekh/netbox-spatial-lens/pull/11) by [@SRF-kaulpa](https://github.com/SRF-kaulpa))
