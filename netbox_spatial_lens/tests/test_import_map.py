@@ -18,8 +18,9 @@ from django.test import SimpleTestCase
 from django.urls import reverse
 
 import netbox_spatial_lens
+from netbox_spatial_lens.beta import BetaFeature
 from netbox_spatial_lens.templatetags.lens import _graph, lens_scripts
-from netbox_spatial_lens.tests.base import LensTestCase, make_floor, make_rack, place
+from netbox_spatial_lens.tests.base import LensTestCase, lens_settings, make_floor, make_rack, place
 
 PACKAGE = Path(netbox_spatial_lens.__file__).parent
 SCRIPTS = PACKAGE / 'static' / 'netbox_spatial_lens'
@@ -42,6 +43,7 @@ def reachable(entry: str) -> set[str]:
     return found
 
 
+@lens_settings(beta_features=[BetaFeature.IPAM_HEATMAP.value])
 class ImportMapTest(LensTestCase):
     def setUp(self):
         from utilities.testing import create_test_user

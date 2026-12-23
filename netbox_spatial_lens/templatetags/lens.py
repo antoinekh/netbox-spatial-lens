@@ -11,7 +11,7 @@ from django.contrib.staticfiles import finders
 from django.templatetags.static import static
 from netbox.plugins import get_plugin_config
 
-from netbox_spatial_lens import __version__, ip_space
+from netbox_spatial_lens import __version__, beta, ip_space
 
 register = template.Library()
 
@@ -63,6 +63,12 @@ def lens_palette() -> str:
 
     # The values are hex literals from a module in this package, never user input.
     return mark_safe(' '.join(css_variables()))
+
+
+@register.simple_tag
+def beta_badge() -> str:
+    """The badge of a feature in beta, the same on its page and beside its link in the menu."""
+    return beta.BADGE
 
 
 @register.filter

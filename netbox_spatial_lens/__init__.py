@@ -14,6 +14,9 @@ class SpatialLensConfig(PluginConfig):
     min_version = '4.7.0'
     max_version = '4.7.99'
     default_settings = {  # noqa: RUF012
+        # The features in beta to turn on, by name: 'ipam-heatmap', the IP space page. A feature
+        # that is not named has no menu item and its page answers 404.
+        'beta_features': [],
         # Footprint used when a rack declares no outer_width or outer_depth, in millimetres.
         # 600x1070 is a standard 19-inch cabinet. A rack drawn at this size is reported as
         # estimated rather than silently passed off as measured.
@@ -97,6 +100,9 @@ class SpatialLensConfig(PluginConfig):
         super().ready()
 
         from . import signals  # noqa: F401  (connects the receivers)
+        from .beta import warn_of_unknown_names
+
+        warn_of_unknown_names()
 
 
 config = SpatialLensConfig

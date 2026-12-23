@@ -10,6 +10,7 @@ from django.urls import reverse
 from ipam.models import RIR, VRF, Aggregate, IPAddress, IPRange, Prefix, Role
 from utilities.testing import create_test_user
 
+from netbox_spatial_lens.beta import BetaFeature
 from netbox_spatial_lens.ip_space import (
     GLOBAL,
     GLOBAL_TABLE,
@@ -24,6 +25,7 @@ from netbox_spatial_lens.ip_space import (
     shortest_side,
 )
 from netbox_spatial_lens.palette import categorical_colour
+from netbox_spatial_lens.tests.base import lens_settings
 
 
 class PlaceTest(SimpleTestCase):
@@ -82,6 +84,7 @@ class AddressCountTest(SimpleTestCase):
         self.assertEqual(address_count(2**76 + 2**60), '≈ 2⁷⁶')
 
 
+@lens_settings(beta_features=[BetaFeature.IPAM_HEATMAP.value])
 class SpaceTestCase(TestCase):
     """Two VRFs that use the same addresses, as two routing tables may, under one aggregate."""
 

@@ -7,7 +7,16 @@ import netaddr
 from django.urls import reverse
 from ipam.models import Prefix
 
-from netbox_spatial_lens.tests.base import BrowserTestCase, cable, make_device, make_floor, make_rack, place
+from netbox_spatial_lens.beta import BetaFeature
+from netbox_spatial_lens.tests.base import (
+    BrowserTestCase,
+    cable,
+    lens_settings,
+    make_device,
+    make_floor,
+    make_rack,
+    place,
+)
 
 IP_DRAWN = "document.querySelector('[data-chars]')?.style.getPropertyValue('--lens-ip-scale') > ''"
 DRAWN_3D = "document.querySelector('[data-lens-3d-controls]')?.hidden === false"
@@ -169,6 +178,7 @@ class FloorStateTest(BrowserTestCase):
         self.assertEqual(self.console_errors(page), [])
 
 
+@lens_settings(beta_features=[BetaFeature.IPAM_HEATMAP.value])
 class IpSpaceStateTest(BrowserTestCase):
     def setUp(self):
         super().setUp()

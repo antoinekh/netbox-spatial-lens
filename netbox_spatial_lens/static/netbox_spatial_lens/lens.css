@@ -1786,13 +1786,30 @@ a.lens-card__action:hover {
 }
 
 /* ==========================================================================
+ * A feature in beta
+ * ======================================================================= */
+
+.lens-beta {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding-block: .5rem;
+  margin-bottom: 1rem;
+}
+
+/* The height the banner takes from a drawing under it that is sized to the screen. */
+.lens-beta ~ * {
+  --lens-beta-height: 3.5rem;
+}
+
+/* ==========================================================================
  * IP space
  * ======================================================================= */
 
 /* As wide as lets the whole map stand on one screen under the toolbar and the figures. */
 .lens-ip-frame {
   position: relative;
-  width: min(100%, calc((100vh - 21rem) * var(--lens-ratio)));
+  width: min(100%, calc((100vh - 21rem - var(--lens-beta-height, 0rem)) * var(--lens-ratio)));
   min-width: min(100%, 24rem);
   margin: 0 auto;
 }

@@ -10,6 +10,7 @@
 {% endblock %}
 
 {% block content %}
+{% include 'netbox_spatial_lens/inc/beta_banner.html' with name='IP space' %}
 {% comment %}
 Every aggregate, then every top-level prefix outside all of them, each drawn in the VRF it opens on.
 {% endcomment %}

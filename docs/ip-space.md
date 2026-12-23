@@ -1,5 +1,7 @@
 # IP space
 
+> **Beta.** The page is off until you turn it on: add `'ipam-heatmap'` to [`beta_features`](configuration.md#features-in-beta) and restart NetBox. It may change, or go away, in a later release.
+
 The IP space is a heat map of your addresses: where the free blocks are, which prefixes are almost full, and how the space is shared out. Open it from **Spatial Lens → Addressing → IP space**.
 
 The page opens on every space as a card: each aggregate, then each top-level prefix that is in no aggregate, with its small map, the share allocated to prefixes and its largest free block. Click a card to open its map.

@@ -13,7 +13,7 @@ from circuits.models import Circuit, ProviderNetwork
 from dcim.models import Device, Location, Rack, Site
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Count, Prefetch, QuerySet
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.views import View
@@ -25,6 +25,7 @@ from utilities.views import ViewTab, register_model_view
 
 from netbox_spatial_lens import filtersets, forms, tables
 from netbox_spatial_lens.areas import build_areas, editor_config, placeable_locations
+from netbox_spatial_lens.beta import BetaFeature, is_enabled
 from netbox_spatial_lens.buildings import RoomCard, file_cards, location_levels
 from netbox_spatial_lens.cabling import kind_legend
 from netbox_spatial_lens.colouring import Level, registry
@@ -519,6 +520,11 @@ class IPSpaceView(generic.ObjectListView):
     queryset = Prefix.objects.all()
     template_name = 'netbox_spatial_lens/ip_space.html'
     overview_template_name = 'netbox_spatial_lens/ip_spaces.html'
+
+    def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
+        if not is_enabled(BetaFeature.IPAM_HEATMAP):
+            raise Http404
+        return super().dispatch(request, *args, **kwargs)
 
     def get(self, request: HttpRequest) -> HttpResponse:
         try:
