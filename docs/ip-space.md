@@ -42,6 +42,8 @@ The map narrows the way the other views do, without reloading the page:
 - **Role** and **Status** list what the map holds, with a count each, to tick.
 - **The find box** keeps the prefixes whose address or description holds what you type.
 
+A container, or a prefix that holds others, still opens on a click when it is left out, since what you look for can lie inside it.
+
 Escape clears all three. What you narrow to stays in the address, so a reload or a shared link keeps it. Another VRF keeps it too, and another **Colour by** keeps all but the picked bands, which belong to the old colouring.
 
 ![10.112.128.0/17 coloured by role, with Management ticked in the Role finder: the /28 management prefixes of the branch offices stand out in pink, and everything else turns grey](images/ip-space-role.png)

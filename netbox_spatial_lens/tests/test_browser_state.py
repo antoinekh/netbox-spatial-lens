@@ -191,7 +191,8 @@ class IpSpaceStateTest(BrowserTestCase):
 
     def searched_out(self, page) -> list[str]:
         return page.evaluate(
-            "[...document.querySelectorAll('.lens-ip-block--prefix.is-searched-out')].map((b) => b.dataset.name)"
+            "[...document.querySelectorAll('.lens-ip-block:not(.lens-ip-block--free).is-searched-out')]"
+            '.map((b) => b.dataset.name)'
         )
 
     def test_a_reload_keeps_the_find_box_and_escape_clears_it(self):
@@ -207,6 +208,32 @@ class IpSpaceStateTest(BrowserTestCase):
         page.keyboard.press('Escape')
         self.assertEqual(page.input_value('[data-lens-find]'), '')
         self.assertEqual(self.searched_out(page), [])
+
+    def click_the_match(self, page, inside: str):
+        """Narrow the map to the /24 at 10.0.2.0, click it, and give the address that opens."""
+        self.wait_for(page, IP_DRAWN)
+        page.fill('[data-lens-find]', '10.0.2.')
+        self.assertIn(inside, self.searched_out(page))
+        spot = page.evaluate(
+            """(() => {
+              const match = document.querySelector('.lens-ip-block[data-find^="10.0.2.0/24"] rect');
+              const box = match.getBoundingClientRect();
+              return [box.x + box.width / 2, box.y + box.height / 2];
+            })()"""
+        )
+        before = page.url
+        page.mouse.click(*spot)
+        page.wait_for_url(lambda url: url.split('#')[0] != before.split('#')[0], timeout=5000)
+        return page.url
+
+    def test_a_container_narrowed_out_still_leads_to_the_match_inside_it(self):
+        page = self.open(self.url.replace('/16', '/15'))
+        self.assertIn('root=10.0.0.0%2F16', self.click_the_match(page, '10.0.0.0/16'))
+
+    def test_a_prefix_narrowed_out_still_leads_to_the_match_inside_it(self):
+        Prefix.objects.filter(prefix='10.0.0.0/16').update(status='active')
+        page = self.open(self.url.replace('/16', '/15'))
+        self.assertIn('/ipam/prefixes/', self.click_the_match(page, '10.0.0.0/16'))
 
     def open_narrowed(self):
         """The map with a band picked, a role ticked and a term typed."""

@@ -320,6 +320,9 @@ class NestingTest(SpaceTestCase):
         blocks = {str(b.network): b for b in self.space('192.168.0.0/16', GLOBAL).blocks}
         self.assertFalse(blocks['192.168.0.0/22'].nested)
         self.assertTrue(blocks['192.168.2.0/24'].nested)
+        # The outer one stays a way in when a filter leaves it out; the inner one holds nothing.
+        self.assertTrue(blocks['192.168.0.0/22'].holds)
+        self.assertFalse(blocks['192.168.2.0/24'].holds)
         self.assertIsNone(blocks['192.168.2.0/24'].level)
 
 

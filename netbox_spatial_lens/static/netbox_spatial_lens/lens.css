@@ -1882,6 +1882,12 @@ a.lens-card__action:hover {
   cursor: pointer;
 }
 
+/* The way in to what it holds, so it answers the pointer even when a filter leaves it out: the
+   match can lie inside, and has no link of its own. */
+.lens-ip-block.is-top:is(.lens-ip-block--container, .is-holder) {
+  pointer-events: auto;
+}
+
 .lens-ip-block--free rect {
   fill: var(--lens-bg);
   stroke: var(--lens-border);

@@ -129,6 +129,8 @@ class Block:
     top: bool = False
     # Inside a prefix that holds addresses, so it is drawn as an outline over that prefix's gauge.
     nested: bool = False
+    # Holds other prefixes, so it still answers the pointer when a filter leaves it out: a match can lie inside.
+    holds: bool = False
     colour: str = ''
     status_colour: str = ''
     utilized: bool = False
@@ -647,7 +649,7 @@ def _add_link(add_url: str, cidr: netaddr.IPNetwork, vrf: VrfChoice) -> str:
     return f'{add_url}?prefix={cidr}' + (f'&vrf={vrf.key}' if vrf.key != GLOBAL else '')
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class Nesting:
     """How a prefix lies in the others on its map."""
 
@@ -655,6 +657,8 @@ class Nesting:
     depth: int = 0
     # Whether one of them holds addresses.
     under: bool = False
+    # Whether a prefix of the map lies in it.
+    holds: bool = False
 
 
 def _nesting(entries: list[Entry]) -> dict[int, Nesting]:
@@ -674,6 +678,7 @@ def _nesting(entries: list[Entry]) -> dict[int, Nesting]:
             holder, above = around[-1]
             # A prefix entered twice lies beside itself, not inside.
             deeper = holder.bounds != entry.bounds
+            above.holds |= deeper
             lies = Nesting(above.depth + deeper, above.under or holder.holds_addresses)
         found[entry.prefix.pk] = lies
         around.append((entry, lies))
@@ -740,6 +745,7 @@ def build_ip_space(
             depth=lies.depth,
             top=top,
             nested=lies.under,
+            holds=lies.holds,
             percent=percent,
             colour=NO_DATA if percent is None else utilisation_colour(percent),
             status_colour=status_colour,
