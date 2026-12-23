@@ -94,3 +94,5 @@ SECURE_CSP = {
 ```
 
 The hosts are those of `three_base`, `pdfjs_base`, `map_js`, `map_css`, `map_tile_url` and `map_glyphs`: change them with those settings. `style-src` needs `'unsafe-inline'` because the colours of a drawing are in style attributes, as they are on NetBox's own pages.
+
+An image on another host needs that host in `img-src`: a floor background linked by its external URL, or any uploaded background or device type image when NetBox keeps its media on another host. For a background, add the host to `connect-src` too, or the PNG export leaves it out.
