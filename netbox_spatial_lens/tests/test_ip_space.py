@@ -507,6 +507,17 @@ class KeptStateTest(SpaceTestCase):
             self.assertIn('data-lens-keep-state', link)
             self.assertNotIn('data-lens-drop-bands', link)
 
+    def test_the_way_in_and_the_way_back_keep_everything(self):
+        Prefix.objects.create(prefix='192.168.0.0/16', status='container')
+        Prefix.objects.create(prefix='192.168.16.0/20', status='container')
+        Prefix.objects.create(prefix='192.168.16.0/21', status='container')
+        html = self.page(root='192.168.16.0/20', vrf=GLOBAL).content.decode()
+        way_in = re.search(r'<a [^>]*aria-label="192.168.16.0/21[^>]*>', html).group()
+        levels = re.search(r'aria-label="Where in the IP space">(.*?)</nav>', html, re.S).group(1)
+        way_back = re.search(r'<a [^>]*root=192.168.0.0[^>]*>', levels).group()
+        for link in (way_in, way_back):
+            self.assertIn('data-lens-keep-state', link)
+            self.assertNotIn('data-lens-drop-bands', link)
 
 
 class Ipv6Test(SpaceTestCase):

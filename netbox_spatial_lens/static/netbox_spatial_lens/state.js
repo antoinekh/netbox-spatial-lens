@@ -52,7 +52,9 @@ export function startViewState() {
    * legend it recolours, whose picked bands are read off the old colouring and mean nothing in the
    * new one. The links are rewritten on every write, not on a click, because a middle click or
    * "Open link in new tab" follows the link without one. */
-  const links = /** @type {NodeListOf<HTMLAnchorElement>} */ (document.querySelectorAll('a[data-lens-keep-state]'));
+  const links = /** @type {NodeListOf<HTMLAnchorElement | SVGAElement>} */ (
+    document.querySelectorAll('a[data-lens-keep-state]')
+  );
 
   /** @param {string} dropBands */
   function keptWithout(dropBands) {
@@ -79,7 +81,9 @@ export function startViewState() {
         hash = keptWithout(dropBands);
         hashes.set(dropBands, hash);
       }
-      link.hash = hash;
+      // The attribute, since a link inside a drawing is an SVG one and has no `hash` to set.
+      const [address] = (link.getAttribute('href') || '').split('#');
+      link.setAttribute('href', hash ? `${address}#${hash}` : address);
     });
   }
 

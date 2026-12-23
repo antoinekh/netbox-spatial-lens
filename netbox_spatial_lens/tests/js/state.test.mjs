@@ -11,8 +11,21 @@ afterEach(() => {
   delete globalThis.document;
 });
 
+/* A link with only what an HTML and an SVG one share: `hash` is this test's own reading of its address. */
 function link(dropBands) {
-  return { dataset: dropBands ? { lensKeepState: '', lensDropBands: dropBands } : { lensKeepState: '' }, hash: '' };
+  return {
+    dataset: dropBands ? { lensKeepState: '', lensDropBands: dropBands } : { lensKeepState: '' },
+    href: '/floor/1/?colour=space',
+    getAttribute() {
+      return this.href;
+    },
+    setAttribute(_name, value) {
+      this.href = value;
+    },
+    get hash() {
+      return this.href.split('#')[1] ?? '';
+    },
+  };
 }
 
 /* A page at `hash` holding `links`, its view state started, and what it wrote to the address. */
@@ -57,7 +70,7 @@ test('a write reaches the links at once, so a new tab carries it', () => {
   page.state.set('mode', ['colour']);
   assert.equal(colouring.hash, 'mode=colour');
   page.state.set('mode', []);
-  assert.equal(colouring.hash, '');
+  assert.equal(colouring.href, '/floor/1/?colour=space');
 });
 
 test('a change reaches the address at once, so a reload right after it keeps it', () => {
@@ -87,7 +100,7 @@ test('a value set again unchanged writes nothing', () => {
   const colouring = link('devices');
   const page = open('', [colouring]);
   page.state.set('camera', ['front']);
-  colouring.hash = 'untouched';
+  colouring.href = '#untouched';
   page.state.set('camera', ['front']);
   mock.timers.tick(500);
   assert.equal(page.writes.length, 1);

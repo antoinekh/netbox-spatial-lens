@@ -1862,6 +1862,7 @@ a.lens-card__action:hover {
 .lens-ip-block.is-unfocused,
 .lens-ip-block.is-searched-out {
   --lens-tone: var(--lens-muted);
+  opacity: 1;
   pointer-events: none;
 }
 

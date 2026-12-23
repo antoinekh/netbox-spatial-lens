@@ -117,13 +117,16 @@ export function startIpSpace({ state }) {
     }
 
     find.addEventListener('input', () => setTerm(find.value));
-    document.addEventListener('keydown', function (event) {
-      if (event.key !== 'Escape' || !term) return;
-      find.value = '';
+    function clearTerm() {
+      if (find) find.value = '';
       setTerm('');
-    });
-    // A term carried in the link, from a reload or a shared link.
+    }
+    document.addEventListener('keydown', (event) => event.key === 'Escape' && clearTerm());
+    // A term carried in the link, from a reload, a shared link or the map around this one.
     find.value = state.get('find')[0] || '';
     setTerm(find.value);
+    // A search that found the container this map is of has done its work, and would grey out all it holds.
+    const found = blocks.some((block) => !block.classList.contains(SEARCHED_OUT));
+    if (!found && requiredData(frame, 'rootFind').includes(term)) clearTerm();
   }
 }

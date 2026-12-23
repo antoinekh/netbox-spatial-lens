@@ -42,7 +42,7 @@ The map narrows the way the other views do, without reloading the page:
 - **Role** and **Status** list what the map holds, with a count each, to tick.
 - **The find box** keeps the prefixes whose address or description holds what you type.
 
-A container, or a prefix that holds others, still opens on a click when it is left out, since what you look for can lie inside it.
+A container, or a prefix that holds others, still opens on a click when it is left out, since what you look for can lie inside it. The map of the container keeps what you narrowed to, and so does the way back up. A band or a tick the new map has none of is let go, and so is a search that found the container itself.
 
 Escape clears all three. What you narrow to stays in the address, so a reload or a shared link keeps it. Another VRF keeps it too, and another **Colour by** keeps all but the picked bands, which belong to the old colouring.
 

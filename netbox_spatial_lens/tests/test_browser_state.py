@@ -235,16 +235,62 @@ class IpSpaceStateTest(BrowserTestCase):
         page = self.open(self.url.replace('/16', '/15'))
         self.assertIn('/ipam/prefixes/', self.click_the_match(page, '10.0.0.0/16'))
 
-    def open_narrowed(self):
-        """The map with a band picked, a role ticked and a term typed."""
+    def test_the_way_into_a_container_and_back_keeps_what_the_map_is_narrowed_to(self):
+        Prefix.objects.create(prefix=netaddr.IPNetwork('10.0.0.0/15'), status='container')
+        page = self.open(self.url.replace('/16', '/15'))
+        self.wait_for(page, IP_DRAWN)
+        self.narrow(page)
+        self.click_the_match(page, '10.0.0.0/16')
+        self.wait_for(page, IP_DRAWN)
+        self.assertEqual(self.narrowing(page), [['under-50'], ['users'], '10.0.2.'])
+        page.click('.lens-levels a[data-lens-keep-state]')
+        page.wait_for_url('**root=10.0.0.0%2F15**')
+        self.wait_for(page, IP_DRAWN)
+        self.assertEqual(self.narrowing(page), [['under-50'], ['users'], '10.0.2.'])
+        self.assertEqual(self.console_errors(page), [])
+
+    def test_a_search_that_found_the_container_is_done_once_inside_it(self):
+        Prefix.objects.filter(prefix='10.0.0.0/16').update(description='Branches')
+        page = self.open(f'{self.url}#find=branches')
+        self.wait_for(page, IP_DRAWN)
+        self.assertEqual(page.input_value('[data-lens-find]'), '')
+        self.assertEqual(self.searched_out(page), [])
+        self.assertEqual(page.evaluate('location.hash'), '')
+
+    def test_a_search_that_finds_nothing_says_so(self):
+        page = self.open(f'{self.url}#find=nowhere')
+        self.wait_for(page, IP_DRAWN)
+        self.assertEqual(page.input_value('[data-lens-find]'), 'nowhere')
+        self.assertEqual(page.locator('.lens-find.is-empty').count(), 1)
+
+    def test_a_tick_for_a_role_the_map_has_none_of_leaves_the_address(self):
+        page = self.open(f'{self.url}#pick-iprole=printers')
+        self.wait_for(page, IP_DRAWN)
+        self.assertEqual(self.searched_out(page), [])
+        self.assertEqual(page.evaluate('location.hash'), '')
+
+    def test_a_band_and_a_tick_dim_a_block_alike(self):
         page = self.open(self.url)
         self.wait_for(page, IP_DRAWN)
+        page.click('[data-lens-filter="prefixes"] [data-lens-band="under-50"]')
+        opacity = page.evaluate(
+            "[...document.querySelectorAll('.lens-ip-block.is-filtered')].map((b) => getComputedStyle(b).opacity)"
+        )
+        self.assertEqual(set(opacity), {'1'})
+
+    def open_narrowed(self):
+        page = self.open(self.url)
+        self.wait_for(page, IP_DRAWN)
+        self.narrow(page)
+        return page
+
+    def narrow(self, page) -> None:
+        """Pick a band, tick a role and type a term."""
         page.click('[data-lens-filter="prefixes"] [data-lens-band="under-50"]')
         page.click('[data-lens-finder="iprole"] [data-lens-finder-toggle]')
         page.click('[data-lens-finder="iprole"] [data-lens-pick="users"]')
         page.fill('[data-lens-find]', '10.0.2.')
         self.assertEqual(self.narrowing(page), [['under-50'], ['users'], '10.0.2.'])
-        return page
 
     def narrowing(self, page) -> list:
         return page.evaluate(

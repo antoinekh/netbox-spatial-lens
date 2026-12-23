@@ -21,7 +21,7 @@ and an include costs more than the block itself.
         {% with level=b.level %}{% if level %}<rect class="lens-ip-level" {{ level.attributes }}/>{% endif %}{% endwith %}
       </g>
     {% else %}
-      {% if b.top and b.url %}<a href="{{ b.url }}" aria-label="{% if b.kind.value == 'free' %}Free {{ b.network }}{% else %}{{ b.network }}{% if b.percent is not None %}, {{ b.percent|floatformat:0 }}% used{% endif %}{% endif %}. {{ b.action }}">{% endif %}
+      {% if b.top and b.url %}<a href="{{ b.url }}"{% if b.kind.value == 'container' %} data-lens-keep-state{% endif %} aria-label="{% if b.kind.value == 'free' %}Free {{ b.network }}{% else %}{{ b.network }}{% if b.percent is not None %}, {{ b.percent|floatformat:0 }}% used{% endif %}{% endif %}. {{ b.action }}">{% endif %}
       <g class="lens-ip-block lens-ip-block--{{ b.kind.value }}{% if b.top %} is-top{% if b.holds %} is-holder{% endif %}{% endif %}{% if b.nested %} is-nested{% endif %}"
          {% if b.kind.value == 'free' %}data-lens-filterable="prefixes"{% else %}data-lens-filterable="prefixes iprole ipstatus" data-iprole="{{ b.role_key }}" data-ipstatus="{{ b.status_key }}"{% endif %}
          data-band="{{ b.band }}" data-find="{{ b.network }} {{ b.description|lower }}"

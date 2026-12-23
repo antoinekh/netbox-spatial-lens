@@ -230,10 +230,11 @@ export function setupFinders(state) {
       const group = finder.dataset.lensFinder;
       if (!group) return;
       const rows = new Set([...rowsOf(finder)].map((row) => row.dataset.lensPick));
-      const wanted = state.get(`pick-${group}`).filter((id) => rows.has(id));
+      const asked = state.get(`pick-${group}`);
       const chosen = picked.get(group);
-      if (!chosen || !wanted.length) return;
-      wanted.forEach((id) => chosen.add(id));
+      if (!chosen || !asked.length) return;
+      asked.filter((id) => rows.has(id)).forEach((id) => chosen.add(id));
+      // Even with no row left to tick, so the address stops asking for what this page does not offer.
       apply(group);
     });
   }
