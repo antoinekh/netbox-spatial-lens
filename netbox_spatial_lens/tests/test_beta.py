@@ -11,6 +11,8 @@ from netbox_spatial_lens.navigation import menu_groups
 from netbox_spatial_lens.tests.base import lens_settings
 
 HEATMAP = BetaFeature.IPAM_HEATMAP
+# The setting as an installed plugin has it, whatever the stack that runs the tests turns on.
+as_installed = lens_settings(beta_features=SpatialLensConfig.default_settings['beta_features'])
 
 
 def links() -> dict[str, str]:
@@ -18,6 +20,7 @@ def links() -> dict[str, str]:
     return {item.link: str(item.link_text) for _, items in menu_groups() for item in items}
 
 
+@as_installed
 class SettingTest(SimpleTestCase):
     def test_every_beta_feature_is_off_by_default(self):
         self.assertEqual(SpatialLensConfig.default_settings['beta_features'], [])
@@ -48,6 +51,7 @@ class SettingTest(SimpleTestCase):
             warn_of_unknown_names()
 
 
+@as_installed
 class MenuTest(SimpleTestCase):
     LINK = 'plugins:netbox_spatial_lens:ip_space'
 
@@ -64,6 +68,7 @@ class MenuTest(SimpleTestCase):
             self.assertIn('>Beta</span>', links()[self.LINK])
 
 
+@as_installed
 class PageTest(TestCase):
     def setUp(self):
         user = create_test_user()
