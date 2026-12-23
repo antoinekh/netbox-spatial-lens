@@ -347,6 +347,22 @@ class RoleColourTest(SpaceTestCase):
         finder = {row.key: row.colour for row in roles}
         self.assertEqual(legend[on_prefix.slug], finder[on_prefix.slug])
 
+    def test_a_role_named_like_a_free_block_or_a_container_keeps_a_row_of_its_own(self):
+        Prefix.objects.create(prefix='192.168.16.0/20', status='container')
+        for third, name in enumerate(('Free', 'Container', 'None'), 8):
+            role = Role.objects.create(name=name, slug=name.lower())
+            Prefix.objects.create(prefix=f'192.168.{third}.0/24', role=role)
+        space = build_ip_space(
+            netaddr.IPNetwork('192.168.0.0/16'), self.holdings('192.168.0.0/16'), GLOBAL_TABLE, colour_by=ColourBy.ROLE
+        )
+        bands = [entry.key for entry in space.legend]
+        self.assertEqual(len(bands), len(set(bands)), bands)
+        roles = {
+            row.label: (row.key, row.count) for group, _, rows in space.finders if group == 'iprole' for row in rows
+        }
+        self.assertEqual(roles['None'], ('none', 1))
+        self.assertIn('No role', roles)
+
 
 class LocaleTest(SpaceTestCase):
     def test_a_french_reader_gets_gauges_the_browser_can_read(self):
@@ -490,6 +506,7 @@ class KeptStateTest(SpaceTestCase):
         for link in vrfs:
             self.assertIn('data-lens-keep-state', link)
             self.assertNotIn('data-lens-drop-bands', link)
+
 
 
 class Ipv6Test(SpaceTestCase):

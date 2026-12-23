@@ -64,6 +64,10 @@ GLOBAL = 'global'
 CONTAINER = PrefixStatusChoices.STATUS_CONTAINER
 # The band of a prefix whose usage the reader may not have counted, as its key and its label.
 UNKNOWN = ('unknown', 'Usage unknown')
+# The keys that stand beside role slugs and status names in one legend; neither can hold a colon.
+FREE_BAND = 'lens:free'
+CONTAINER_BAND = 'lens:container'
+NO_ROLE_KEY = 'lens:no-role'
 
 
 class BlockKind(Enum):
@@ -750,7 +754,7 @@ def build_ip_space(
             colour=NO_DATA if percent is None else utilisation_colour(percent),
             status_colour=status_colour,
             utilized=prefix.mark_utilized,
-            role_key=prefix.role.slug if prefix.role else 'none',
+            role_key=prefix.role.slug if prefix.role else NO_ROLE_KEY,
             status_key=prefix.status,
             status=status,
             role=str(prefix.role or ''),
@@ -811,7 +815,7 @@ def _role_colours(blocks: list[Block]) -> dict[str, str]:
     """One colour per role on the map, for the legend and the Role finder alike."""
     colours = distinct_colours(b.role_key for b in blocks if b.kind is not BlockKind.FREE)
     # The grey of a rack with no role, so a prefix with none reads the same.
-    colours['none'] = NO_ROLE
+    colours[NO_ROLE_KEY] = NO_ROLE
     return colours
 
 
@@ -851,7 +855,7 @@ def recolour(
             key, _ = _name(block, colour_by)
             block = replace(block, colour=colours[key], band=key)
         else:
-            block = replace(block, band=block.kind.value)
+            block = replace(block, band=FREE_BAND if block.kind is BlockKind.FREE else CONTAINER_BAND)
         recoloured.append(block)
 
     counts = Counter(b.band for b in recoloured)
@@ -860,8 +864,8 @@ def recolour(
     legend = [LegendEntry(colours[key], label, counts[key], key) for key, label in rows]
     legend += [
         # The theme's own colours, which the map paints a free block and a container's shade with.
-        LegendEntry('var(--lens-bg)', 'Free', counts['free'], 'free'),
-        LegendEntry('var(--lens-subtle-bg-strong)', 'Container', counts['container'], 'container'),
+        LegendEntry('var(--lens-bg)', 'Free', counts[FREE_BAND], FREE_BAND),
+        LegendEntry('var(--lens-subtle-bg-strong)', 'Container', counts[CONTAINER_BAND], CONTAINER_BAND),
     ]
     return recoloured, legend
 
