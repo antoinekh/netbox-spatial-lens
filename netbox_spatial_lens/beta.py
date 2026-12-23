@@ -22,7 +22,9 @@ class BetaFeature(Enum):
 
 
 def _named() -> list[str]:
-    return list(get_plugin_config('netbox_spatial_lens', 'beta_features') or [])
+    named = get_plugin_config('netbox_spatial_lens', 'beta_features') or []
+    # One name written without its list would otherwise be read letter by letter.
+    return [named] if isinstance(named, str) else list(named)
 
 
 def is_enabled(feature: BetaFeature) -> bool:

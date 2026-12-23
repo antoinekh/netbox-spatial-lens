@@ -33,6 +33,14 @@ class SettingTest(SimpleTestCase):
         with lens_settings(beta_features=None):
             self.assertFalse(is_enabled(HEATMAP))
 
+    def test_a_name_written_without_its_list_is_on(self):
+        with (
+            lens_settings(beta_features='ipam-heatmap'),
+            self.assertNoLogs('netbox.plugins.netbox_spatial_lens.beta', 'WARNING'),
+        ):
+            warn_of_unknown_names()
+            self.assertTrue(is_enabled(HEATMAP))
+
     def test_an_unknown_name_is_logged_and_changes_nothing(self):
         with (
             lens_settings(beta_features=['ipam-heatmap', 'ipam-heatmpa']),
