@@ -4,7 +4,7 @@
 
 The IP space is a heat map of your addresses: where the free blocks are, which prefixes are almost full, and how the space is shared out. Open it from **Spatial Lens → Addressing → IP space**.
 
-The page opens on every space as a card: each aggregate, then each top-level prefix that is in no aggregate, with its small map, the share allocated to prefixes and its largest free block. Click a card to open its map.
+The page opens on every space as a card: each aggregate, then each prefix that is in no aggregate and in no other prefix, with its small map, the share allocated to prefixes and its largest free block. Click a card to open its map.
 
 ![The IP space overview: one card for each of 10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12 and 192.168.0.0/16, each naming the VRF it opens on, with the share allocated, the largest free block and a small map of the space](images/ip-space-overview.png)
 
@@ -18,7 +18,7 @@ The page opens on every space as a card: each aggregate, then each top-level pre
 - **A coloured block is a prefix**, filled from the bottom to how full it is. Under **Usage**, its colour is its usage band, so a nearly full prefix stands out in red. A prefix inside another prefix is drawn as an outline on top of it.
 - **A hover card** gives each block's facts and what a click does. A label is written on a block where it fits.
 
-Usage is counted as NetBox counts it: a container by the addresses its child prefixes in the same VRF cover, any other prefix by its IP addresses and the utilised IP ranges that lie wholly inside it, each address counted once, and a prefix marked utilised is full.
+Usage is counted as NetBox counts it: a container by the addresses its child prefixes in the same VRF cover, any other prefix by its IP addresses and the utilised IP ranges that lie wholly inside it, each address counted once, and a prefix marked utilised is full. A reader without permission to view IP addresses and IP ranges sees **Usage unknown** in grey instead of a figure, since a count of what they may see would read as an empty prefix.
 
 ## Getting around
 
@@ -40,9 +40,9 @@ The map narrows the way the other views do, without reloading the page:
 
 - **The legend** in the right column is a filter: click a band to keep only those prefixes, click it again to let go.
 - **Role** and **Status** list what the map holds, with a count each, to tick.
-- **The find box** keeps the prefixes whose address or description holds what you type. Escape clears it.
+- **The find box** keeps the prefixes whose address or description holds what you type.
 
-What you narrow to stays in the address, so a reload or a shared link keeps it.
+Escape clears all three. What you narrow to stays in the address, so a reload or a shared link keeps it. Another VRF keeps it too, and another **Colour by** keeps all but the picked bands, which belong to the old colouring.
 
 ![10.112.128.0/17 coloured by role, with Management ticked in the Role finder: the /28 management prefixes of the branch offices stand out in pink, and everything else turns grey](images/ip-space-role.png)
 

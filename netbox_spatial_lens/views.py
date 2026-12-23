@@ -40,10 +40,10 @@ from netbox_spatial_lens.ip_space import (
     SpaceCard,
     build_ip_space,
     choose_vrf,
+    path_to,
     read_holdings,
     read_vrf_choices,
     space_roots,
-    within,
 )
 from netbox_spatial_lens.layout import (
     build_layout,
@@ -532,16 +532,18 @@ class IPSpaceView(generic.ObjectListView):
         except ValueError:
             colour_by = ColourBy.USAGE
         prefixes = self.queryset
+        aggregates = Aggregate.objects.restrict(request.user, 'view')
+        # Both make a prefix's usage, so a reader who may not view one is shown no figure rather than a low one.
+        counted = request.user.has_perms(['ipam.view_ipaddress', 'ipam.view_iprange'])
         sources = {
             'prefixes': prefixes,
-            'addresses': IPAddress.objects.restrict(request.user, 'view'),
-            'ranges': IPRange.objects.restrict(request.user, 'view'),
+            'addresses': IPAddress.objects.restrict(request.user, 'view') if counted else None,
+            'ranges': IPRange.objects.restrict(request.user, 'view') if counted else None,
         }
-        roots = space_roots(Aggregate.objects.restrict(request.user, 'view'), prefixes)
         try:
             root = netaddr.IPNetwork(request.GET['root']).cidr
         except (KeyError, ValueError, netaddr.AddrFormatError):
-            return self.overview(request, roots, sources)
+            return self.overview(request, aggregates, sources)
 
         choices = read_vrf_choices(root, prefixes)
         vrf = choose_vrf(choices, request.GET.get('vrf'))
@@ -559,16 +561,7 @@ class IPSpaceView(generic.ObjectListView):
             zoom=lambda network: reverse('plugins:netbox_spatial_lens:ip_space') + link(root=str(network)),
             colour_by=colour_by,
         )
-        start = next((network for network in roots if within(root, network)), None)
-        trail = []
-        if start:
-            trail = [
-                (p.prefix, link(root=str(p.prefix)))
-                for p in prefixes.filter(prefix__net_contains_or_equals=str(root), vrf_id=vrf.vrf_id)
-                .only('prefix')
-                .order_by('_depth')
-                if within(p.prefix, start) and p.prefix != start
-            ]
+        start, *trail = path_to(root, vrf, aggregates, prefixes) or [None]
         return render(
             request,
             self.template_name,
@@ -576,7 +569,7 @@ class IPSpaceView(generic.ObjectListView):
                 'model': Prefix,
                 'start': start,
                 'start_link': link(root=str(start)) if start else '',
-                'trail': trail,
+                'trail': [(network, link(root=str(network))) for network in trail],
                 'space': space,
                 'vrf': vrf,
                 'vrf_options': [(choice, link(vrf=choice.key)) for choice in choices],
@@ -585,12 +578,11 @@ class IPSpaceView(generic.ObjectListView):
             },
         )
 
-    def overview(
-        self, request: HttpRequest, roots: list[netaddr.IPNetwork], sources: dict[str, QuerySet]
-    ) -> HttpResponse:
+    def overview(self, request: HttpRequest, aggregates: QuerySet, sources: dict[str, QuerySet | None]) -> HttpResponse:
         """Every space as a card with its map, read in the same few queries however many there are."""
         # The spaces hold every prefix between them, so the whole of IPAM is read without naming each space.
         holdings = read_holdings(None, **sources)
+        roots = space_roots(list(aggregates.order_by('prefix').values_list('prefix', flat=True)), holdings)
         cards = [
             SpaceCard(
                 build_ip_space(

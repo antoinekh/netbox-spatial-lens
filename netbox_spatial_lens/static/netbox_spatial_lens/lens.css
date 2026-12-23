@@ -1977,10 +1977,6 @@ a.lens-card__action:hover {
   font-size: .8125rem;
 }
 
-.lens-ip-row.is-current {
-  background: color-mix(in srgb, var(--lens-accent) 8%, transparent);
-}
-
 /* A bar filled to the percentage, at least a sliver so a nearly empty one still shows its band. */
 .lens-ip-row__gauge {
   height: .25rem;

@@ -5,7 +5,7 @@ reload, the way back, a new tab. Only a running script keeps it, so only a brows
 
 import netaddr
 from django.urls import reverse
-from ipam.models import Prefix
+from ipam.models import VRF, Prefix, Role
 
 from netbox_spatial_lens.beta import BetaFeature
 from netbox_spatial_lens.tests.base import (
@@ -183,8 +183,10 @@ class IpSpaceStateTest(BrowserTestCase):
     def setUp(self):
         super().setUp()
         Prefix.objects.create(prefix=netaddr.IPNetwork('10.0.0.0/16'), status='container')
+        role = Role.objects.create(name='Users', slug='users')
         for third in (1, 2):
-            Prefix.objects.create(prefix=netaddr.IPNetwork(f'10.0.{third}.0/24'))
+            Prefix.objects.create(prefix=netaddr.IPNetwork(f'10.0.{third}.0/24'), role=role)
+        Prefix.objects.create(prefix=netaddr.IPNetwork('10.0.2.0/24'), role=role, vrf=VRF.objects.create(name='Blue'))
         self.url = f'{reverse("plugins:netbox_spatial_lens:ip_space")}?root=10.0.0.0/16'
 
     def searched_out(self, page) -> list[str]:
@@ -205,3 +207,39 @@ class IpSpaceStateTest(BrowserTestCase):
         page.keyboard.press('Escape')
         self.assertEqual(page.input_value('[data-lens-find]'), '')
         self.assertEqual(self.searched_out(page), [])
+
+    def open_narrowed(self):
+        """The map with a band picked, a role ticked and a term typed."""
+        page = self.open(self.url)
+        self.wait_for(page, IP_DRAWN)
+        page.click('[data-lens-filter="prefixes"] [data-lens-band="under-50"]')
+        page.click('[data-lens-finder="iprole"] [data-lens-finder-toggle]')
+        page.click('[data-lens-finder="iprole"] [data-lens-pick="users"]')
+        page.fill('[data-lens-find]', '10.0.2.')
+        self.assertEqual(self.narrowing(page), [['under-50'], ['users'], '10.0.2.'])
+        return page
+
+    def narrowing(self, page) -> list:
+        return page.evaluate(
+            """[
+              [...document.querySelectorAll('[data-lens-band].is-picked')].map((b) => b.dataset.lensBand),
+              [...document.querySelectorAll('[data-lens-pick][aria-checked=true]')].map((r) => r.dataset.lensPick),
+              document.querySelector('[data-lens-find]').value,
+            ]"""
+        )
+
+    def test_another_colouring_keeps_the_find_box_and_the_ticks(self):
+        page = self.open_narrowed()
+        page.click('a[data-lens-keep-state][href*="colour=status"]')
+        page.wait_for_url('**colour=status**')
+        self.wait_for(page, IP_DRAWN)
+        self.assertEqual(self.narrowing(page), [[], ['users'], '10.0.2.'])
+        self.assertEqual(self.console_errors(page), [])
+
+    def test_another_vrf_keeps_everything(self):
+        page = self.open_narrowed()
+        page.click('.lens-toolbar .dropdown-toggle')
+        page.click('.lens-toolbar a.dropdown-item:not(.active)')
+        page.wait_for_url('**vrf=*')
+        self.wait_for(page, IP_DRAWN)
+        self.assertEqual(self.narrowing(page), [['under-50'], ['users'], '10.0.2.'])

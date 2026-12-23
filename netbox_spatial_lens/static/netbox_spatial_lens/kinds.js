@@ -8,6 +8,8 @@
  * and a 3D room makes from its scene, so a card is built from the same item in every drawing.
  */
 
+import { requiredData } from 'lens/core';
+
 /** @typedef {import('lens/cards').Card} Card */
 /** @typedef {[string, string]} Fact */
 
@@ -249,11 +251,11 @@ export const PREFIX = Object.freeze({
   selector: '[data-lens-kind="prefix"]',
   /** @type {(element: Element) => PrefixItem} */
   read: (element) => ({
-    name: element.dataset.name || '',
-    value: element.dataset.value || '',
-    colour: element.dataset.colour || '',
-    facts: readFacts(element.dataset.facts),
-    action: element.dataset.action || '',
+    name: requiredData(element, 'name'),
+    value: requiredData(element, 'value'),
+    colour: requiredData(element, 'colour'),
+    facts: readFacts(requiredData(element, 'facts')),
+    action: requiredData(element, 'action'),
   }),
   /** @type {(prefix: PrefixItem) => Card} */
   card: (prefix) => ({

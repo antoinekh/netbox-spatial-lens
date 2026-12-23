@@ -13,7 +13,7 @@ How the views behave alike, so a reader who learns one view can use the others. 
 | Clicks the selected object again | Nothing changes: a click asks for a target state, never a toggle. | World map, rack view |
 | Wants the page of a selected object | An "Open the …" link opens it: "Open the circuit" in the circuit's card, "Open the device" in the Port allocation header, "Open the reservation" in the reservation's card. A double click on a device opens it too. | World map, rack view |
 | Holds Ctrl or Cmd while clicking something that opens a page | The page opens in a new tab, as a link does. A click that selects still only selects. | Every view |
-| Clicks an empty spot, clicks outside the drawing, or presses Escape | The selection clears. Escape also clears the find box, which is the only thing it clears in the IP space, where nothing is selected. | World map, rack view, IP space |
+| Clicks an empty spot, clicks outside the drawing, or presses Escape | The selection clears. Escape also clears the find box, the picked bands and the ticked rows, which is all it does in the IP space, where nothing is selected. | World map, rack view, IP space |
 
 ## What a page keeps
 

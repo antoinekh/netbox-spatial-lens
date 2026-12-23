@@ -1,5 +1,6 @@
 """Where the IP space heat map puts a block: at its place in the space, at its size."""
 
+import re
 from itertools import pairwise
 
 import netaddr
@@ -16,16 +17,19 @@ from netbox_spatial_lens.ip_space import (
     GLOBAL_TABLE,
     SIDE,
     ColourBy,
+    Holdings,
     Rect,
+    Table,
     address_count,
     build_ip_space,
     choose_vrf,
     place,
     read_holdings,
     shortest_side,
+    space_roots,
 )
-from netbox_spatial_lens.palette import categorical_colour
-from netbox_spatial_lens.tests.base import lens_settings
+from netbox_spatial_lens.palette import NO_DATA, categorical_colour
+from netbox_spatial_lens.tests.base import grant, lens_settings
 
 
 class PlaceTest(SimpleTestCase):
@@ -186,6 +190,33 @@ class OverviewTest(SpaceTestCase):
             Aggregate.objects.create(prefix=f'10.{second}.0.0/16', rir=self.rir)
             Prefix.objects.create(prefix=f'10.{second}.0.0/24')
         self.assertEqual(count(), before)
+
+
+class SpaceRootsTest(SimpleTestCase):
+    """The spaces of the overview: each aggregate, then each prefix in no aggregate and in no other prefix."""
+
+    def roots(self, aggregates: tuple[str, ...], *tables: tuple[str, ...]) -> list[str]:
+        held = {}
+        for vrf_id, networks in enumerate(tables):
+            for network in map(netaddr.IPNetwork, networks):
+                held.setdefault((network.version, vrf_id or None), []).append(Prefix(prefix=network))
+        holdings = Holdings({key: Table.of(prefixes, [], []) for key, prefixes in held.items()}, {})
+        return [str(root) for root in space_roots([netaddr.IPNetwork(a) for a in aggregates], holdings)]
+
+    def test_the_aggregates_come_first_and_hold_their_prefixes(self):
+        self.assertEqual(
+            self.roots(('172.16.0.0/12', '192.168.0.0/16'), ('10.0.0.0/8', '172.16.0.0/12', '192.168.1.0/24')),
+            ['172.16.0.0/12', '192.168.0.0/16', '10.0.0.0/8'],
+        )
+
+    def test_a_prefix_in_another_vrf_is_no_space_of_its_own(self):
+        self.assertEqual(self.roots((), ('10.1.0.0/16', '10.2.0.0/16'), ('10.0.0.0/8', '10.1.0.0/16')), ['10.0.0.0/8'])
+
+    def test_a_prefix_around_an_aggregate_is_a_space_too(self):
+        self.assertEqual(self.roots(('10.0.0.0/8',), ('10.0.0.0/7', '11.1.0.0/16')), ['10.0.0.0/8', '10.0.0.0/7'])
+
+    def test_an_ipv4_space_does_not_hold_the_ipv6_prefix_of_the_same_numbers(self):
+        self.assertEqual(self.roots(('0.0.0.0/1',), ('::/120', '10.0.0.0/8')), ['0.0.0.0/1', '::/120'])
 
 
 class UsageTest(SpaceTestCase):
@@ -363,6 +394,99 @@ class DetailCostTest(SpaceTestCase):
             Prefix.objects.create(prefix=f'192.168.{n * 16 + 1}.0/24', vrf=self.shared)
             IPAddress.objects.create(address=f'192.168.{n * 16 + 1}.1/24', vrf=self.shared)
         self.assertEqual(count(), before)
+
+
+class ReaderTest(SpaceTestCase):
+    """What a reader who may view only some of IPAM gets."""
+
+    def setUp(self):
+        self.reader = create_test_user('reader')
+        self.client.force_login(self.reader)
+
+    def test_a_prefix_under_a_hidden_one_is_a_link_with_a_card(self):
+        grant(self.reader, 'ipam.aggregate')
+        grant(self.reader, 'ipam.prefix', constraints={'description': 'mine'})
+        Prefix.objects.create(prefix='192.168.32.0/20', status='container')
+        deep = Prefix.objects.create(prefix='192.168.33.0/24', description='mine')
+        shallow = Prefix.objects.create(prefix='192.168.64.0/24', description='mine')
+        response = self.page(root='192.168.0.0/16')
+        top = [str(b.network) for b in response.context['space'].blocks if b.top]
+        self.assertEqual(top, ['192.168.33.0/24', '192.168.64.0/24'])
+        for prefix in (deep, shallow):
+            self.assertContains(response, f'<a href="{prefix.get_absolute_url()}"')
+            self.assertContains(response, f'data-name="{prefix.prefix}"')
+
+    def test_a_container_under_a_hidden_prefix_holds_its_free_space(self):
+        grant(self.reader, 'ipam.prefix', constraints={'description': 'mine'})
+        Prefix.objects.create(prefix='192.168.32.0/20', status='container')
+        Prefix.objects.create(prefix='192.168.33.0/24', status='container', description='mine')
+        Prefix.objects.create(prefix='192.168.64.0/20', status='container', description='mine')
+        space = self.page(root='192.168.0.0/16').context['space']
+        top = [b.network for b in space.blocks + space.free if b.top]
+        self.assertIn(netaddr.IPNetwork('192.168.33.0/24'), top)
+        self.assertEqual(sum(network.size for network in top), 65_536)
+        self.assertEqual(netaddr.IPSet(top).size, 65_536)
+
+    def test_a_prefix_under_a_hidden_one_is_a_space_where_no_aggregate_holds_it(self):
+        grant(self.reader, 'ipam.prefix', constraints={'description': 'mine'})
+        Prefix.objects.create(prefix='192.168.32.0/20', status='container')
+        Prefix.objects.create(prefix='192.168.33.0/24', status='container', description='mine')
+        Prefix.objects.create(prefix='192.168.33.0/26', description='mine')
+        self.assertEqual([str(card.root) for card in self.page().context['cards']], ['192.168.33.0/24'])
+        inner = self.page(root='192.168.33.0/26')
+        self.assertEqual(str(inner.context['start']), '192.168.33.0/24')
+        self.assertEqual([str(network) for network, _ in inner.context['trail']], ['192.168.33.0/26'])
+
+    def test_usage_is_unknown_to_a_reader_who_may_not_view_what_makes_it(self):
+        for viewed in ((), ('ipam.ipaddress',), ('ipam.iprange',)):
+            with self.subTest(viewed=viewed):
+                reader = create_test_user(f'reader {viewed}')
+                for model in ('ipam.prefix', *viewed):
+                    grant(reader, model)
+                self.client.force_login(reader)
+                Prefix.objects.filter(prefix='192.168.8.0/29').delete()
+                Prefix.objects.create(prefix='192.168.8.0/29')
+                Prefix.objects.get_or_create(prefix='192.168.9.0/24', mark_utilized=True)
+                Prefix.objects.get_or_create(prefix='192.168.16.0/20', status='container')
+                response = self.page(root='192.168.0.0/16', vrf=GLOBAL)
+                space = response.context['space']
+                percents = {str(b.network): b.percent for b in space.blocks}
+                self.assertIsNone(percents['192.168.8.0/29'])
+                # Neither figure needs an address: one is entered on the prefix, the other counts prefixes.
+                self.assertEqual((percents['192.168.9.0/24'], percents['192.168.16.0/20']), (100, 0))
+                (unknown,) = [entry for entry in space.legend if entry.label == 'Usage unknown']
+                self.assertEqual((unknown.colour, unknown.count), (NO_DATA, 2))
+                self.assertEqual([str(b.network) for b in space.fullest], ['192.168.9.0/24'])
+                card = re.search(r'data-name="192.168.8.0/29"\s+data-value="([^"]*)"', response.content.decode())
+                self.assertEqual(card.group(1), '')
+                self.assertNotContains(response, ', % used')
+
+    def test_a_page_with_no_usage_says_which_permission_gives_it(self):
+        grant(self.reader, 'ipam.prefix')
+        response = self.page(root='192.168.0.0/16', vrf=GLOBAL)
+        self.assertContains(response, 'permission to view IP addresses and IP ranges')
+        self.assertNotContains(response, 'No prefix is 1% used.')
+        for model in ('ipam.ipaddress', 'ipam.iprange'):
+            grant(self.reader, model)
+        response = self.page(root='192.168.0.0/16', vrf=GLOBAL)
+        self.assertNotContains(response, 'Usage unknown')
+        self.assertContains(response, 'No prefix is 1% used.')
+
+
+class KeptStateTest(SpaceTestCase):
+    def test_a_colouring_drops_the_old_bands_and_a_vrf_keeps_everything(self):
+        html = self.page(root='192.168.0.0/16').content.decode()
+        colourings = re.search(r'aria-label="Colour the prefixes by">(.*?)</div>', html, re.S).group(1)
+        links = re.findall(r'<a [^>]*>', colourings)
+        self.assertEqual(len(links), len(ColourBy))
+        for link in links:
+            self.assertIn('data-lens-keep-state', link)
+            self.assertIn('data-lens-drop-bands="prefixes"', link)
+        vrfs = re.findall(r'<a class="dropdown-item[^>]*vrf=[^>]*>', html)
+        self.assertEqual(len(vrfs), 2)
+        for link in vrfs:
+            self.assertIn('data-lens-keep-state', link)
+            self.assertNotIn('data-lens-drop-bands', link)
 
 
 class Ipv6Test(SpaceTestCase):

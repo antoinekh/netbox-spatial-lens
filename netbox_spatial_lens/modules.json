@@ -44,7 +44,9 @@
     "core",
     "kinds"
   ],
-  "kinds": [],
+  "kinds": [
+    "core"
+  ],
   "layer_upload": [
     "pdf_layer"
   ],

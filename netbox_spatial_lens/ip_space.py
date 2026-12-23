@@ -25,7 +25,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from functools import reduce
 from ipaddress import ip_address
-from operator import or_
+from operator import itemgetter, or_
 
 import netaddr
 from django.contrib.humanize.templatetags.humanize import intcomma
@@ -62,6 +62,8 @@ SUPERSCRIPT = str.maketrans('0123456789', '⁰¹²³⁴⁵⁶⁷⁸⁹')
 # The key of the global table, which is no VRF, wherever a VRF is named by its id.
 GLOBAL = 'global'
 CONTAINER = PrefixStatusChoices.STATUS_CONTAINER
+# The band of a prefix whose usage the reader may not have counted, as its key and its label.
+UNKNOWN = ('unknown', 'Usage unknown')
 
 
 class BlockKind(Enum):
@@ -116,6 +118,7 @@ class Block:
     network: netaddr.IPNetwork
     rect: Rect
     depth: int = 0
+    # None for a free block, and for a prefix whose addresses the reader may not view.
     percent: float | None = None
     status: str = ''
     role: str = ''
@@ -212,6 +215,11 @@ class Entry:
     def holds_addresses(self) -> bool:
         return self.prefix.status != CONTAINER
 
+    @property
+    def counts_addresses(self) -> bool:
+        """Whether its usage comes from its IP addresses, rather than from its child prefixes or its mark."""
+        return self.holds_addresses and not self.prefix.mark_utilized
+
 
 @dataclass(frozen=True)
 class Table:
@@ -267,6 +275,8 @@ class Holdings:
     tables: dict[TableKey, Table]
     # The name of each VRF that holds a prefix, by its id.
     vrf_labels: dict[int, str]
+    # Whether the reader may view the addresses and ranges a usage is counted from.
+    counted: bool = True
 
     def table(self, version: int, vrf_id: int | None) -> Table:
         return self.tables.get((version, vrf_id), EMPTY_TABLE)
@@ -290,6 +300,8 @@ class IPSpaceMap:
     width: float
     height: float
     allocated: int
+    # Whether the reader may view the addresses and ranges a usage is counted from.
+    counted: bool = True
     vrf: VrfChoice = GLOBAL_TABLE
     description: str = ''
     blocks: list[Block] = field(default_factory=list)
@@ -465,35 +477,65 @@ def usage(entry: Entry, table: Table) -> float:
     return min(100.0, (in_ranges + hosts) * 100 / denominator)
 
 
-def within(network: netaddr.IPNetwork, root: netaddr.IPNetwork) -> bool:
-    """Whether `network` lies in `root`; netaddr refuses to compare an IPv4 network with an IPv6 one."""
-    return network.version == root.version and network in root
+def space_roots(aggregates: list[netaddr.IPNetwork], holdings: Holdings) -> list[netaddr.IPNetwork]:
+    """
+    Where a reader can start: every aggregate, then every prefix that lies in no aggregate and in
+    no other prefix, whatever its VRF. Worked out from the prefixes the reader may view, since
+    NetBox's stored depth also counts the parents they may not. Two networks nest or stay apart, so
+    one pass in address order finds them all.
+    """
+    # An aggregate comes before a prefix of the same bounds, and a larger network before one it holds.
+    networks = [(network.version, network.first, -network.last, 0, network) for network in aggregates]
+    networks += [
+        (version, entry.first, -entry.last, 1, entry.prefix.prefix)
+        for (version, _), table in holdings.tables.items()
+        for entry in table.entries
+    ]
+    networks.sort(key=itemgetter(0, 1, 2, 3))
+    tops = []
+    within_version, covered_to = 0, -1
+    for version, _, negative_last, is_prefix, network in networks:
+        if version == within_version and -negative_last <= covered_to:
+            continue
+        within_version, covered_to = version, -negative_last
+        if is_prefix:
+            tops.append(network)
+    return [*aggregates, *tops]
 
 
-def space_roots(aggregates: QuerySet, prefixes: QuerySet) -> list[netaddr.IPNetwork]:
-    """Where a reader can start: every aggregate, then every top-level prefix outside all of them."""
-    roots = [aggregate.prefix for aggregate in aggregates.order_by('prefix')]
-    covered = [*roots]
-    for prefix in prefixes.filter(_depth=0).order_by('prefix'):
-        # A top-level prefix in each of several VRFs is one space.
-        if not any(within(prefix.prefix, network) for network in covered):
-            roots.append(prefix.prefix)
-            covered.append(prefix.prefix)
-    return roots
+def path_to(
+    root: netaddr.IPNetwork, vrf: VrfChoice, aggregates: QuerySet, prefixes: QuerySet
+) -> list[netaddr.IPNetwork]:
+    """
+    The way down to `root`: the space it lies in, then each prefix of `vrf` around it, `root` itself
+    last where it is one. Empty when the reader may view nothing that holds it.
+    """
+    holding = {'prefix__net_contains_or_equals': str(root)}
+    spaces = aggregates.filter(**holding).order_by('prefix').values_list('prefix', flat=True)
+    held = list(prefixes.filter(**holding).order_by('prefix').values_list('prefix', 'vrf_id'))
+    around = [*spaces, *(network for network, _ in held)]
+    if not around:
+        return []
+    # The networks that hold one address nest, so in address order the widest comes first.
+    start = around[0]
+    inner = (network for network, vrf_id in held if vrf_id == vrf.vrf_id and network != start and network in start)
+    # A prefix entered twice is one step.
+    return [start, *dict.fromkeys(inner)]
 
 
 def read_holdings(
     roots: list[netaddr.IPNetwork] | None,
     *,
     prefixes: QuerySet,
-    addresses: QuerySet,
-    ranges: QuerySet,
+    addresses: QuerySet | None,
+    ranges: QuerySet | None,
     vrf: VrfChoice | None = None,
 ) -> Holdings:
     """
     Everything the maps of `roots` draw, in one query for each kind of object however many
     spaces there are: of every space when `roots` is None, and of the one routing table `vrf`
-    when it is named.
+    when it is named. `addresses` or `ranges` is None for a reader who may view none, whose
+    holdings then say they count no usage.
     """
     if roots == []:
         return Holdings({}, {})
@@ -527,27 +569,28 @@ def read_holdings(
 
     # A set, as NetBox counts an address entered twice once; PostgreSQL's DISTINCT is slower than Python's.
     hosts: dict[TableKey, set[int]] = defaultdict(set)
-    for text, vrf_id in (
-        addresses.filter(in_hosts, in_vrf)
-        .order_by()
-        .annotate(host_number=HostNumber('address'))
-        .values_list('host_number', 'vrf_id')
-    ):
-        if ':' in text:
-            hosts[(6, vrf_id)].add(int(ip_address(text)))
-        else:
-            hosts[(4, vrf_id)].add(int(text))
-
     held: dict[TableKey, list[tuple[int, int]]] = defaultdict(list)
-    for start, end, vrf_id in (
-        ranges.filter(in_ranges, in_vrf, mark_utilized=True)
-        .order_by()
-        .values_list('start_address', 'end_address', 'vrf_id')
-    ):
-        held[(start.version, vrf_id)].append((int(start.ip), int(end.ip)))
+    counted = addresses is not None and ranges is not None
+    if counted:
+        for text, vrf_id in (
+            addresses.filter(in_hosts, in_vrf)
+            .order_by()
+            .annotate(host_number=HostNumber('address'))
+            .values_list('host_number', 'vrf_id')
+        ):
+            if ':' in text:
+                hosts[(6, vrf_id)].add(int(ip_address(text)))
+            else:
+                hosts[(4, vrf_id)].add(int(text))
+        for start, end, vrf_id in (
+            ranges.filter(in_ranges, in_vrf, mark_utilized=True)
+            .order_by()
+            .values_list('start_address', 'end_address', 'vrf_id')
+        ):
+            held[(start.version, vrf_id)].append((int(start.ip), int(end.ip)))
 
     keys = found.keys() | hosts.keys() | held.keys()
-    return Holdings({key: Table.of(found[key], hosts[key], held[key]) for key in keys}, vrf_labels)
+    return Holdings({key: Table.of(found[key], hosts[key], held[key]) for key in keys}, vrf_labels, counted)
 
 
 # A prefix for the choice of a VRF: the VRF's id, the first and last address, and whether it holds addresses.
@@ -604,18 +647,37 @@ def _add_link(add_url: str, cidr: netaddr.IPNetwork, vrf: VrfChoice) -> str:
     return f'{add_url}?prefix={cidr}' + (f'&vrf={vrf.key}' if vrf.key != GLOBAL else '')
 
 
-def _under_a_prefix(entries: list[Entry]) -> set[int]:
-    """The prefixes, by pk, that lie inside a prefix that holds addresses; `entries` comes in address order."""
-    under: set[int] = set()
-    # The last address of each prefix around the current one, and whether it or one around it holds addresses.
-    around: list[tuple[int, bool]] = []
+@dataclass(frozen=True, slots=True)
+class Nesting:
+    """How a prefix lies in the others on its map."""
+
+    # How many prefixes of the map lie around it.
+    depth: int = 0
+    # Whether one of them holds addresses.
+    under: bool = False
+
+
+def _nesting(entries: list[Entry]) -> dict[int, Nesting]:
+    """
+    How each prefix lies in the others, by pk; `entries` comes in address order. Counted from the
+    prefixes on the map rather than read from NetBox's stored depth, which also counts the parents
+    the reader may not view.
+    """
+    found: dict[int, Nesting] = {}
+    # The prefixes around the current one, the closest last.
+    around: list[tuple[Entry, Nesting]] = []
     for entry in entries:
-        while around and around[-1][0] < entry.first:
+        while around and around[-1][0].last < entry.first:
             around.pop()
-        if around and around[-1][1]:
-            under.add(entry.prefix.pk)
-        around.append((entry.last, entry.prefix.pk in under or entry.holds_addresses))
-    return under
+        lies = Nesting()
+        if around:
+            holder, above = around[-1]
+            # A prefix entered twice lies beside itself, not inside.
+            deeper = holder.bounds != entry.bounds
+            lies = Nesting(above.depth + deeper, above.under or holder.holds_addresses)
+        found[entry.prefix.pk] = lies
+        around.append((entry, lies))
+    return found
 
 
 def free_space(
@@ -655,15 +717,16 @@ def build_ip_space(
     holder = next((e.prefix for e in found if e.bounds == whole), None)
     # A container at the root is the map's own frame; any other prefix there fills the map.
     inside = [e for e in found if e.bounds != whole or (e.prefix is holder and e.holds_addresses)]
-    percents = {e.prefix.pk: usage(e, table) for e in inside}
-    under = _under_a_prefix(inside)
-    top_depth = min((e.prefix._depth for e in inside), default=0)
+    percents = {e.prefix.pk: usage(e, table) if holdings.counted or not e.counts_addresses else None for e in inside}
+    nesting = _nesting(inside)
     # The few statuses on a map, each translated and coloured once rather than once per prefix.
     statuses: dict[str, tuple[str, str]] = {}
 
     def prefix_block(prefix: Prefix, listed: bool = False) -> Block:
         container = prefix.status == CONTAINER
-        top = prefix._depth == top_depth
+        lies = nesting[prefix.pk]
+        top = lies.depth == 0
+        percent = percents[prefix.pk]
         if prefix.status not in statuses:
             statuses[prefix.status] = (
                 prefix.get_status_display(),
@@ -674,11 +737,11 @@ def build_ip_space(
             kind=BlockKind.CONTAINER if container else BlockKind.PREFIX,
             network=prefix.prefix,
             rect=place(root, prefix.prefix),
-            depth=prefix._depth,
+            depth=lies.depth,
             top=top,
-            nested=prefix.pk in under,
-            percent=percents[prefix.pk],
-            colour=utilisation_colour(percents[prefix.pk]),
+            nested=lies.under,
+            percent=percent,
+            colour=NO_DATA if percent is None else utilisation_colour(percent),
             status_colour=status_colour,
             utilized=prefix.mark_utilized,
             role_key=prefix.role.slug if prefix.role else 'none',
@@ -691,7 +754,7 @@ def build_ip_space(
             url='' if not (top or listed) else zoom(prefix.prefix) if container else prefix.get_absolute_url(),
         )
 
-    top_containers = [e.bounds for e in inside if not e.holds_addresses and e.prefix._depth == top_depth]
+    top_containers = [e.bounds for e in inside if not e.holds_addresses and nesting[e.prefix.pk].depth == 0]
     top_starts = [first for first, _ in top_containers]
 
     def free_block(cidr: netaddr.IPNetwork) -> Block:
@@ -712,7 +775,7 @@ def build_ip_space(
     free = [free_block(cidr) for cidr in free_networks if shortest_side(root, cidr) >= smallest]
     fullest = heapq.nsmallest(
         LISTED,
-        (e for e in inside if e.holds_addresses and percents[e.prefix.pk] >= FULLEST_FROM),
+        (e for e in inside if e.holds_addresses and (percents[e.prefix.pk] or 0) >= FULLEST_FROM),
         key=lambda e: (-percents[e.prefix.pk], e.first, -e.last),
     )
 
@@ -723,6 +786,7 @@ def build_ip_space(
         width=SIDE * (1 + host_bits(root) % 2),
         height=SIDE,
         allocated=_span_size(allocated),
+        counted=holdings.counted,
         vrf=vrf,
         description=holder.description if holder else '',
         # By depth, and in address order within a depth since the blocks were made in address order.
@@ -753,6 +817,8 @@ def _name(block: Block, colour_by: ColourBy) -> tuple[str, str]:
         return block.role_key, block.role or 'No role'
     if colour_by is ColourBy.UTILIZED:
         return ('utilized', 'Marked utilized') if block.utilized else ('counted', 'Counted from its addresses')
+    if block.percent is None:
+        return UNKNOWN
     label = next(label for limit, _, label in UTILISATION if limit is None or block.percent < limit)
     return slugify(label), label
 
@@ -764,7 +830,7 @@ def recolour(
     prefixes = [b for b in blocks if b.kind is BlockKind.PREFIX]
     names = {_name(b, colour_by) for b in prefixes}
     if colour_by is ColourBy.USAGE:
-        colours = {slugify(label): colour for _, colour, label in UTILISATION}
+        colours = {slugify(label): colour for _, colour, label in UTILISATION} | {UNKNOWN[0]: NO_DATA}
         names |= {(slugify(label), label) for _, _, label in UTILISATION}
     elif colour_by is ColourBy.STATUS:
         colours = {b.status_key: b.status_colour for b in prefixes}
@@ -783,7 +849,7 @@ def recolour(
         recoloured.append(block)
 
     counts = Counter(b.band for b in recoloured)
-    order = [slugify(label) for _, _, label in UTILISATION] if colour_by is ColourBy.USAGE else None
+    order = [*(slugify(label) for _, _, label in UTILISATION), UNKNOWN[0]] if colour_by is ColourBy.USAGE else None
     rows = sorted(names, key=lambda n: order.index(n[0]) if order else n[1].lower())
     legend = [LegendEntry(colours[key], label, counts[key], key) for key, label in rows]
     legend += [

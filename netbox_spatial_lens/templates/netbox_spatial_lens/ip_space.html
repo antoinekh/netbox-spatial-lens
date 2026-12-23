@@ -44,7 +44,7 @@
               <ul class="dropdown-menu dropdown-menu-end">
                 {% for choice, url in vrf_options %}
                   <li>
-                    <a class="dropdown-item d-flex justify-content-between gap-3{% if choice.key == vrf.key %} active{% endif %}" href="{{ url }}"
+                    <a class="dropdown-item d-flex justify-content-between gap-3{% if choice.key == vrf.key %} active{% endif %}" href="{{ url }}" data-lens-keep-state
                        {% if choice.key == vrf.key %}aria-current="true"{% endif %}>
                       {{ choice.label }} <span class="text-muted">{{ choice.count }} prefix{{ choice.count|pluralize:"es" }}</span>
                     </a>
@@ -58,7 +58,7 @@
         <div class="lens-toolbar">
           <div class="btn-group btn-group-sm" role="group" aria-label="Colour the prefixes by">
             {% for option, url in colour_options %}
-              <a href="{{ url }}" class="btn btn-outline-primary{% if option == colour_by %} active{% endif %}"
+              <a href="{{ url }}" data-lens-keep-state data-lens-drop-bands="prefixes" class="btn btn-outline-primary{% if option == colour_by %} active{% endif %}"
                  {% if option == colour_by %}aria-current="true"{% endif %}>{{ option.label }}</a>
             {% endfor %}
           </div>
@@ -91,8 +91,8 @@
           <div class="lens-stat{% if space.fullest %} lens-stat--toned{% endif %}"
                {% if space.fullest %}style="--lens-stat-tone: {{ space.fullest.0.colour }};"{% endif %}>
             <span class="lens-stat__label">Fullest prefix</span>
-            <span class="lens-stat__value">{% if space.fullest %}{{ space.fullest.0.percent|floatformat:0 }}%{% else %}none{% endif %}</span>
-            <span class="lens-stat__detail">{% if space.fullest %}{{ space.fullest.0.network }}{% else %}no prefix is 1% used{% endif %}</span>
+            <span class="lens-stat__value">{% if space.fullest %}{{ space.fullest.0.percent|floatformat:0 }}%{% elif space.counted %}none{% else %}unknown{% endif %}</span>
+            <span class="lens-stat__detail">{% if space.fullest %}{{ space.fullest.0.network }}{% elif space.counted %}no prefix is 1% used{% else %}IP addresses not visible to you{% endif %}</span>
           </div>
         </div>
 
@@ -137,8 +137,11 @@
               <span class="text-end">{{ b.percent|floatformat:0 }}%</span>
             </li>
           {% empty %}
-            <li class="list-group-item text-muted">No prefix is 1% used.</li>
+            {% if space.counted %}<li class="list-group-item text-muted">No prefix is 1% used.</li>{% endif %}
           {% endfor %}
+          {% if not space.counted %}
+            <li class="list-group-item text-muted">The usage of a prefix is shown to a reader with permission to view IP addresses and IP ranges.</li>
+          {% endif %}
         </ul>
       </div>
   </div>

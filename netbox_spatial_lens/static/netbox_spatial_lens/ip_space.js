@@ -4,7 +4,7 @@
  * what it drew.
  */
 import { cardHtml } from 'lens/cards';
-import { requiredElement, requiredNumber } from 'lens/core';
+import { requiredData, requiredElement, requiredNumber } from 'lens/core';
 import { PREFIX } from 'lens/kinds';
 
 // The class on what the find box leaves out; this page is its only writer.
@@ -108,7 +108,7 @@ export function startIpSpace({ state }) {
       term = next;
       let shown = 0;
       for (const block of blocks) {
-        const out = Boolean(term) && !(block.dataset.find || '').includes(term);
+        const out = Boolean(term) && !requiredData(block, 'find').includes(term);
         block.classList.toggle(SEARCHED_OUT, out);
         if (!out) shown += 1;
       }
