@@ -9,7 +9,8 @@ import sys
 PLUGINS = ['netbox_spatial_lens']
 
 PLUGINS_CONFIG = {
-    'netbox_spatial_lens': {},
+    # The features in beta are on here, where they are worked on; an installed plugin has them off.
+    'netbox_spatial_lens': {'beta_features': ['ipam-heatmap']},
 }
 
 # The extending examples, off by default so the stack shows the plugin as installed: the

@@ -11,7 +11,7 @@ from django.contrib.staticfiles import finders
 from django.templatetags.static import static
 from netbox.plugins import get_plugin_config
 
-from netbox_spatial_lens import __version__
+from netbox_spatial_lens import __version__, beta, ip_space
 
 register = template.Library()
 
@@ -65,6 +65,12 @@ def lens_palette() -> str:
     return mark_safe(' '.join(css_variables()))
 
 
+@register.simple_tag
+def beta_badge() -> str:
+    """The badge of a feature in beta, the same on its page and beside its link in the menu."""
+    return beta.BADGE
+
+
 @register.filter
 def num(value, places: int = 1) -> str:
     """
@@ -72,6 +78,12 @@ def num(value, places: int = 1) -> str:
     reader's language. Django writes `12,5` for a French reader, which none of the three parse.
     """
     return f'{float(value):.{int(places)}f}'
+
+
+@register.filter
+def address_count(count: int) -> str:
+    """A number of addresses in digits, or as a power of two when it is too long to read."""
+    return ip_space.address_count(count)
 
 
 @register.filter

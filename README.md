@@ -104,7 +104,8 @@ For the development stack, the demo database, and the commands that populate it,
 |---|---|
 | [Compatibility](COMPATIBILITY.md) | Which NetBox versions each release supports |
 | [Buildings and storeys](docs/buildings.md) | A site of several buildings: floor levels, plans of plans, and the areas they colour |
-| [Configuration](docs/configuration.md) | Every setting, and a site with no internet access |
+| [IP space](docs/ip-space.md) | The address space as a heat map, a feature in beta |
+| [Configuration](docs/configuration.md) | Every setting, the features in beta, and a site with no internet access |
 | [Extending](docs/extending.md) | Colouring from another plugin, filtering by custom fields, and the floor layout API |
 | [Modules](docs/modules.md) | What each module and script holds |
 | [Permissions](docs/permissions.md) | What to grant, and what each page reads |

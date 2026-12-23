@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { cardHtml, cardLines } from '../../static/netbox_spatial_lens/cards.js';
-import { CABLE, CIRCUIT, itemsIn, kindOf, RACK } from '../../static/netbox_spatial_lens/kinds.js';
+import { CABLE, CIRCUIT, itemsIn, kindOf, PREFIX, RACK } from '../../static/netbox_spatial_lens/kinds.js';
 
 /** A stand-in element: its data attributes, its native title, and the link it sits in. */
 function element(dataset, { title = '', href = null } = {}) {
@@ -129,4 +129,32 @@ test('a card on a 3D stage is its title, then its reading, facts and notes as li
     lines: ['38%', 'Role: Core', 'Footprint estimated'],
     action: 'Click to look inside',
   });
+});
+
+const PREFIX_DATA = {
+  lensKind: 'prefix',
+  name: '10.0.0.0/24',
+  value: '38.0% used',
+  colour: '#123456',
+  facts: '[["Addresses","256"]]',
+  action: 'Click to open the prefix',
+};
+
+test('a prefix is read from its element, and a free block has no reading', () => {
+  assert.deepEqual(PREFIX.card(PREFIX.read(element(PREFIX_DATA))), {
+    title: '10.0.0.0/24',
+    reading: { value: '38.0% used', colour: '#123456' },
+    facts: [['Addresses', '256']],
+    action: 'Click to open the prefix',
+  });
+  const free = PREFIX.card(PREFIX.read(element({ ...PREFIX_DATA, value: '', colour: '', action: '' })));
+  assert.equal(free.reading, null);
+  assert.equal(free.action, null);
+});
+
+test('a prefix whose template left an attribute out names it', () => {
+  for (const name of ['name', 'value', 'colour', 'facts', 'action']) {
+    const { [name]: _, ...rest } = PREFIX_DATA;
+    assert.throws(() => PREFIX.read(element(rest)), new RegExp(`data-${name}`));
+  }
 });

@@ -29,6 +29,7 @@ None of these are the plugin's own objects, and every one of them is read throug
 | Page | Reads | Restricted on |
 |---|---|---|
 | World map | Sites, circuits, provider networks, floors, the rack and device counts of each site | `dcim.site`, `circuits.circuit`, `circuits.providernetwork`, `netbox_spatial_lens.floor`, `dcim.rack`, `dcim.device` |
+| IP space, where [`beta_features`](configuration.md#features-in-beta) turns it on | Aggregates, prefixes, and the IP addresses and IP ranges that make a prefix's usage, which reads **Usage unknown** without permission to view both; the page needs `ipam.view_prefix` | `ipam.aggregate`, `ipam.prefix`, `ipam.ipaddress`, `ipam.iprange` |
 | Site | Floors, rack placements, racks, the background layers, drawn only on a floor with no racks, the locations that name the buildings and storeys and give their levels, and the locations drawn on each plan | `netbox_spatial_lens.floor`, `dcim.rack`, `netbox_spatial_lens.floorlayer`, `dcim.location`, `netbox_spatial_lens.locationplacement` |
 | Location | The same, for the floors and racks in the location and the locations under it | `dcim.location`, `netbox_spatial_lens.floor`, `dcim.rack` |
 | Floor, in 3D and in 2D | Rack placements, racks, the device count on each rack, the background layers, the locations on the way up, and the locations drawn on the floor with the racks and floors under each | `netbox_spatial_lens.rackplacement`, `dcim.rack`, `dcim.device`, `netbox_spatial_lens.floorlayer`, `dcim.location`, `netbox_spatial_lens.locationplacement`, `netbox_spatial_lens.floor` |
@@ -45,6 +46,10 @@ So a user who may not see a rack does not see it on the floor plan, it is not co
 Where a drawing reaches past what the reader may see, it says so without naming it. A cable from a visible device to a hidden one is drawn, and its far end reads **Restricted**. A trace starts only from a port the reader may view, and answers "no such termination" for any other; along the path, every object the reader may not view is named **Restricted**. A cable leaving the room towards a circuit, rack or site the reader may not view is drawn and labelled "off the plan". A location placement refused because its location is at another site, or outside the floor's location, names neither location.
 
 ## What this does not do
+
+**It does not hide the names a visible object carries.** The card of a rack, a site, a circuit or a prefix gives the names of its role, tenant, location, VRF or scope even to a reader who may not view those objects, as NetBox's own lists and pages do.
+
+**It does not mark a hidden prefix on the IP space.** Its addresses read as free, as they do under Child Prefixes in NetBox, and a container counts only the child prefixes the reader may view. A permission on `ipam.ipaddress` or `ipam.iprange` that is constrained to some of them counts those alone.
 
 **It does not hide that something is there.** A rack you may not see is absent from the plan, so the room is drawn with a gap in it and the tally beside it counts what you can see. The plugin will not invent a placeholder for an object it may not name, and it will not pretend the room is smaller than it is.
 

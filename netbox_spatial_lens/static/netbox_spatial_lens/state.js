@@ -14,7 +14,8 @@
 /**
  * @typedef {object} ViewState
  * @property {(key: string) => string[]} get
- * @property {(key: string, values?: string[]) => void} set
+ * @property {(key: string, values?: string[], except?: Iterable<Element>) => void} set Keeps `values`; the
+ *   links in `except` do not carry them, until the next `except` given for `key`.
  */
 
 /** @returns {ViewState} */
@@ -52,19 +53,27 @@ export function startViewState() {
    * legend it recolours, whose picked bands are read off the old colouring and mean nothing in the
    * new one. The links are rewritten on every write, not on a click, because a middle click or
    * "Open link in new tab" follows the link without one. */
-  const links = /** @type {NodeListOf<HTMLAnchorElement>} */ (document.querySelectorAll('a[data-lens-keep-state]'));
+  const links = /** @type {NodeListOf<HTMLAnchorElement | SVGAElement>} */ (
+    document.querySelectorAll('a[data-lens-keep-state]')
+  );
 
-  /** @param {string} dropBands */
-  function keptWithout(dropBands) {
-    const dropped = new Set(
-      dropBands
-        .split(' ')
-        .filter(Boolean)
-        .map((group) => `band-${group}`)
-    );
+  // For a key, the links that leave it out.
+  /** @type {Map<string, Set<Element>>} */
+  const exceptions = new Map();
+
+  /** @param {HTMLAnchorElement | SVGAElement} link */
+  function droppedBy(link) {
+    const groups = (link.dataset.lensDropBands || '').split(' ').filter(Boolean);
+    const dropped = groups.map((group) => `band-${group}`);
+    exceptions.forEach((left, key) => left.has(link) && dropped.push(key));
+    return dropped;
+  }
+
+  /** @param {string[]} dropped */
+  function keptWithout(dropped) {
     const kept = new URLSearchParams();
     state.forEach(function (value, key) {
-      if (!dropped.has(key)) kept.append(key, value);
+      if (!dropped.includes(key)) kept.append(key, value);
     });
     return kept.toString();
   }
@@ -73,13 +82,16 @@ export function startViewState() {
     /** @type {Map<string, string>} */
     const hashes = new Map();
     links.forEach(function (link) {
-      const dropBands = link.dataset.lensDropBands || '';
-      let hash = hashes.get(dropBands);
+      const dropped = droppedBy(link);
+      const same = dropped.join(' ');
+      let hash = hashes.get(same);
       if (hash === undefined) {
-        hash = keptWithout(dropBands);
-        hashes.set(dropBands, hash);
+        hash = keptWithout(dropped);
+        hashes.set(same, hash);
       }
-      link.hash = hash;
+      // The attribute, since a link inside a drawing is an SVG one and has no `hash` to set.
+      const [address] = (link.getAttribute('href') || '').split('#');
+      link.setAttribute('href', hash ? `${address}#${hash}` : address);
     });
   }
 
@@ -89,11 +101,15 @@ export function startViewState() {
     get: function (key) {
       return state.getAll(key);
     },
-    set: function (key, values) {
+    set: function (key, values, except) {
       const next = (values || []).map(String);
       const now = state.getAll(key);
+      if (except) exceptions.set(key, new Set(except));
       // A camera gliding to a preset asks for the same value on every frame.
-      if (now.length === next.length && now.every((value, i) => value === next[i])) return;
+      if (now.length === next.length && now.every((value, i) => value === next[i])) {
+        if (except) carryState();
+        return;
+      }
       state.delete(key);
       next.forEach((value) => state.append(key, value));
       carryState();

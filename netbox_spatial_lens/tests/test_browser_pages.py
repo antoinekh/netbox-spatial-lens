@@ -5,13 +5,25 @@ A script that throws leaves a page that renders on the server and stays blank in
 which no other test can see.
 """
 
+import netaddr
 from django.conf import settings
 from django.test import override_settings
 from django.urls import reverse
+from ipam.models import Prefix
 
-from netbox_spatial_lens.tests.base import DEVICES_READY, BrowserTestCase, make_device, make_floor, make_rack, place
+from netbox_spatial_lens.beta import BetaFeature
+from netbox_spatial_lens.tests.base import (
+    DEVICES_READY,
+    BrowserTestCase,
+    lens_settings,
+    make_device,
+    make_floor,
+    make_rack,
+    place,
+)
 
 DRAWN_3D = "document.querySelector('[data-lens-3d-controls]')?.hidden === false"
+IP_DRAWN = "document.querySelector('[data-chars]')?.style.getPropertyValue('--lens-ip-scale') > ''"
 DRAWN_2D = 'document.querySelector(\'[data-lens-floor-panel="2d"]\')?.hidden === false'
 
 
@@ -41,6 +53,15 @@ class PagesDrawTest(BrowserTestCase):
             reverse('plugins:netbox_spatial_lens:world'),
             "document.querySelector('[data-lens-map-message]')?.hidden === true",
         )
+
+    @lens_settings(beta_features=[BetaFeature.IPAM_HEATMAP.value])
+    def test_the_ip_space_draws_an_ipv4_and_an_ipv6_space(self):
+        for root in ('10.0.0.0/16', '2001:db8::/48'):
+            network = netaddr.IPNetwork(root)
+            Prefix.objects.create(prefix=network, status='container')
+            Prefix.objects.create(prefix=next(network.subnet(network.prefixlen + 8)))
+            page = self.assert_draws(f'{reverse("plugins:netbox_spatial_lens:ip_space")}?root={root}', IP_DRAWN)
+            self.assertEqual(page.locator('.lens-ip-block--prefix.is-top').count(), 1, root)
 
     def test_the_floor_draws_in_3d(self):
         self.assert_draws(self.floor.get_absolute_url(), DRAWN_3D)

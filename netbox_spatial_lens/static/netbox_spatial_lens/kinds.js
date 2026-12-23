@@ -8,6 +8,8 @@
  * and a 3D room makes from its scene, so a card is built from the same item in every drawing.
  */
 
+import { requiredData } from 'lens/core';
+
 /** @typedef {import('lens/cards').Card} Card */
 /** @typedef {[string, string]} Fact */
 
@@ -230,6 +232,37 @@ export const CIRCUIT = Object.freeze({
     facts: link.facts,
     action: pinned ? 'Open the circuit' : 'Click to select',
     actionUrl: pinned ? link.url : null,
+  }),
+});
+
+/**
+ * A block of the IP space map: a prefix, or the free space between prefixes.
+ * @typedef {object} PrefixItem
+ * @property {string} name
+ * @property {string} value Its usage, or ''.
+ * @property {string} colour
+ * @property {Fact[]} facts
+ * @property {string} action What a click does, or ''.
+ */
+
+// Not a plan kind: the IP space map is its own page, so no plan finds a prefix among its racks.
+export const PREFIX = Object.freeze({
+  name: 'prefix',
+  selector: '[data-lens-kind="prefix"]',
+  /** @type {(element: Element) => PrefixItem} */
+  read: (element) => ({
+    name: requiredData(element, 'name'),
+    value: requiredData(element, 'value'),
+    colour: requiredData(element, 'colour'),
+    facts: readFacts(requiredData(element, 'facts')),
+    action: requiredData(element, 'action'),
+  }),
+  /** @type {(prefix: PrefixItem) => Card} */
+  card: (prefix) => ({
+    title: prefix.name,
+    reading: prefix.value ? { value: prefix.value, colour: prefix.colour } : null,
+    facts: prefix.facts,
+    action: prefix.action || null,
   }),
 });
 

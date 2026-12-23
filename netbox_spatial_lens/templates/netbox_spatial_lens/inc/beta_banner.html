@@ -1,0 +1,7 @@
+{% load lens %}
+{% comment %}
+Says that the page is a feature in beta. `name` is what the page calls the feature.
+{% endcomment %}
+<div class="alert alert-warning lens-beta" role="note">
+  {% beta_badge %} {{ name }} is in beta: it may change, or go away, in a later release.
+</div>

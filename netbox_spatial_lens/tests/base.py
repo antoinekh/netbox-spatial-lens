@@ -10,6 +10,7 @@ PDU exercises the elevation, the cabling and the power chain; anything larger on
 failure harder to read.
 """
 
+import copy
 import functools
 import io
 import json
@@ -40,7 +41,7 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.core.files.base import ContentFile
-from django.test import TestCase, tag
+from django.test import TestCase, override_settings, tag
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from utilities.testing import create_test_user
@@ -56,6 +57,7 @@ __all__ = (
     'cable',
     'extension',
     'grant',
+    'lens_settings',
     'make_device',
     'make_floor',
     'make_rack',
@@ -228,6 +230,15 @@ def power_feed(rack, name='feed', amperage=16, voltage=230, max_utilization=80):
         max_utilization=max_utilization,
         status='active',
     )
+
+
+def lens_settings(**values) -> override_settings:
+    """
+    The plugin's settings with `values` changed, as a decorator or a context.
+    """
+    config = copy.deepcopy(settings.PLUGINS_CONFIG)
+    config['netbox_spatial_lens'].update(values)
+    return override_settings(PLUGINS_CONFIG=config)
 
 
 def grant(user, model: str, actions=('view',), constraints=None) -> None:

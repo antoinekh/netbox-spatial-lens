@@ -3,11 +3,6 @@ What every colouring shares: readings, bands, legends, the registry, and the rul
 is never good news.
 """
 
-import copy
-
-from django.conf import settings
-from django.test import override_settings
-
 from netbox_spatial_lens.colouring import (
     COMPLETION,
     NO_DATA_COLOUR,
@@ -23,7 +18,7 @@ from netbox_spatial_lens.colouring import (
     Scale,
     registry,
 )
-from netbox_spatial_lens.tests.base import LensTestCase, extension, make_floor, make_rack
+from netbox_spatial_lens.tests.base import LensTestCase, extension, lens_settings, make_floor, make_rack
 
 LOGGER = 'netbox.plugins.netbox_spatial_lens.colouring'
 
@@ -191,30 +186,25 @@ class RegistryTest(LensTestCase):
         self.registry.builtin(colouring(name='two', bands=[Band('Black', '#000000')]))
         self.registry.builtin(colouring(name='map', level=Level.SITES))
 
-    def _settings(self, **values):
-        config = copy.deepcopy(settings.PLUGINS_CONFIG)
-        config['netbox_spatial_lens'].update(values)
-        return override_settings(PLUGINS_CONFIG=config)
-
     def names(self, level=Level.RACKS):
         return [c.name for c in self.registry.all(level)]
 
     def test_true_registers_every_builtin_of_the_level_in_order(self):
-        with self._settings(builtin_rack_colourings=True):
+        with lens_settings(builtin_rack_colourings=True):
             self.assertEqual(self.names(), ['one', 'two'])
             self.assertEqual(self.registry.get(Level.RACKS, 'two').bands[0].label, 'Black')
             self.assertEqual(self.names(Level.SITES), ['map'])
 
     def test_false_registers_none(self):
-        with self._settings(builtin_rack_colourings=False):
+        with lens_settings(builtin_rack_colourings=False):
             self.assertEqual(self.names(), [])
 
     def test_a_list_registers_the_named_ones_and_skips_an_unknown_name(self):
-        with self._settings(builtin_rack_colourings=['two', 'typo']), self.assertLogs(LOGGER, 'WARNING'):
+        with lens_settings(builtin_rack_colourings=['two', 'typo']), self.assertLogs(LOGGER, 'WARNING'):
             self.assertEqual(self.names(), ['two'])
 
     def test_a_later_registration_replaces_an_earlier_one(self):
-        with self._settings(builtin_rack_colourings=True), self.assertLogs(LOGGER, 'WARNING'):
+        with lens_settings(builtin_rack_colourings=True), self.assertLogs(LOGGER, 'WARNING'):
             replaced = self.registry.register(colouring(name='one'))
             self.assertIs(self.registry.get(Level.RACKS, 'one'), replaced)
             self.assertEqual(len(self.names()), 2)
@@ -224,22 +214,22 @@ class RegistryTest(LensTestCase):
         self.assertIsNone(self.registry.get(Level.RACKS, 'no-such-colouring'))
 
     def test_the_named_colouring_wins(self):
-        with self._settings(default_rack_colouring='one'):
+        with lens_settings(default_rack_colouring='one'):
             self.assertEqual(self.registry.resolve(Level.RACKS, 'two').name, 'two')
 
     def test_an_unknown_name_and_no_name_fall_back_to_the_default(self):
-        with self._settings(default_rack_colouring='two'):
+        with lens_settings(default_rack_colouring='two'):
             self.assertEqual(self.registry.resolve(Level.RACKS, 'no-such-thing').name, 'two')
             self.assertEqual(self.registry.resolve(Level.RACKS, None).name, 'two')
 
     def test_a_default_nothing_answers_to_falls_back_to_the_first_registered(self):
         # The case the map once missed: the default colouring switched off, or misspelt, while
         # others are still on offer.
-        with self._settings(default_rack_colouring='no-such-default'):
+        with lens_settings(default_rack_colouring='no-such-default'):
             self.assertEqual(self.registry.resolve(Level.RACKS, None).name, 'one')
 
     def test_nothing_registered_is_none(self):
-        with self._settings(builtin_rack_colourings=False):
+        with lens_settings(builtin_rack_colourings=False):
             self.assertIsNone(self.registry.resolve(Level.RACKS, 'one'))
 
 

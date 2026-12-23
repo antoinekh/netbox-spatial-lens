@@ -4,6 +4,7 @@ Every setting is optional. Set them under `PLUGINS_CONFIG['netbox_spatial_lens']
 
 | Setting | Default | What it does |
 |---|---|---|
+| `beta_features` | `[]` | The features in beta to turn on: a list from `'ipam-heatmap'`. See [Features in beta](#features-in-beta). |
 | `default_rack_width` | `600` | Width in millimetres used for a rack with no outer width recorded. Such a rack is marked as estimated. |
 | `default_rack_depth` | `1070` | Depth in millimetres used for a rack with no outer depth recorded. |
 | `grid_size` | `10` | Grid the layout editor snaps to, in centimetres. `0` turns snapping off. |
@@ -31,6 +32,24 @@ Every setting is optional. Set them under `PLUGINS_CONFIG['netbox_spatial_lens']
 A name in a URL that no colouring answers to falls back to the default, and then to the first colouring registered, so an old link still opens.
 
 To add a colouring of your own, or to filter by custom fields, see [Extending](extending.md).
+
+## Features in beta
+
+A feature in beta is off until `beta_features` names it: it has no menu item, and its page answers 404. Where it is on, its menu link wears a **Beta** badge and its pages open on a banner that says so. It may change, or go away, in a later release.
+
+| Name | Feature |
+|---|---|
+| `ipam-heatmap` | The [IP space](ip-space.md) page: the address space as a heat map |
+
+```python
+PLUGINS_CONFIG = {
+    'netbox_spatial_lens': {
+        'beta_features': ['ipam-heatmap'],
+    },
+}
+```
+
+Restart NetBox after a change, as for any setting: the menu is built when it starts. A name no feature answers to is logged as a warning and skipped, so a feature that leaves beta does not stop NetBox from starting.
 
 ## A site with no internet access
 

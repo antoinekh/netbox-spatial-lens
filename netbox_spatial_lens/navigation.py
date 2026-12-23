@@ -1,4 +1,7 @@
+from django.utils.html import format_html
 from netbox.plugins import PluginMenu, PluginMenuButton, PluginMenuItem
+
+from netbox_spatial_lens.beta import BADGE, BetaFeature, is_enabled
 
 floor_item = PluginMenuItem(
     link='plugins:netbox_spatial_lens:floor_list',
@@ -32,6 +35,13 @@ world_item = PluginMenuItem(
     permissions=['dcim.view_site'],
 )
 
+ip_space_item = PluginMenuItem(
+    link='plugins:netbox_spatial_lens:ip_space',
+    # NetBox writes the text in a flex row, which takes the space before the badge away.
+    link_text=format_html('IP space <span class="ms-2">{}</span>', BADGE),
+    permissions=['ipam.view_prefix'],
+)
+
 layer_item = PluginMenuItem(
     link='plugins:netbox_spatial_lens:floorlayer_list',
     link_text='Background layers',
@@ -46,11 +56,15 @@ layer_item = PluginMenuItem(
     ),
 )
 
-menu = PluginMenu(
-    label='Spatial Lens',
-    groups=(
+
+def menu_groups() -> tuple[tuple[str, tuple[PluginMenuItem, ...]], ...]:
+    """The groups of the menu, with a feature in beta only where the settings name it."""
+    addressing = (('Addressing', (ip_space_item,)),) if is_enabled(BetaFeature.IPAM_HEATMAP) else ()
+    return (
         ('Estate', (world_item,)),
+        *addressing,
         ('Floor plans', (floor_item, placement_item, location_placement_item, layer_item)),
-    ),
-    icon_class='mdi mdi-layers-search',
-)
+    )
+
+
+menu = PluginMenu(label='Spatial Lens', groups=menu_groups(), icon_class='mdi mdi-layers-search')
