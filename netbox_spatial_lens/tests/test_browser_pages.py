@@ -2,8 +2,13 @@
 Every page with a drawing, opened in Chromium: it draws, and the console stays free of errors.
 
 A script that throws leaves a page that renders on the server and stays blank in the browser,
-which no other test can see.
+which no other test can see. A script or a request that a Content Security Policy refuses fails
+the same way.
 """
+
+import re
+from pathlib import Path
+from unittest import skipUnless
 
 import netaddr
 from django.conf import settings
@@ -14,6 +19,7 @@ from ipam.models import Prefix
 from netbox_spatial_lens.beta import BetaFeature
 from netbox_spatial_lens.tests.base import (
     DEVICES_READY,
+    SENDS_CSP,
     BrowserTestCase,
     lens_settings,
     make_device,
@@ -25,11 +31,22 @@ from netbox_spatial_lens.tests.base import (
 DRAWN_3D = "document.querySelector('[data-lens-3d-controls]')?.hidden === false"
 IP_DRAWN = "document.querySelector('[data-chars]')?.style.getPropertyValue('--lens-ip-scale') > ''"
 DRAWN_2D = 'document.querySelector(\'[data-lens-floor-panel="2d"]\')?.hidden === false'
+CONFIGURATION = Path(__file__).resolve().parents[2] / 'docs' / 'configuration.md'
 
 
 def without_3d() -> dict:
     config = {**settings.PLUGINS_CONFIG['netbox_spatial_lens'], 'three_base': ''}
     return {**settings.PLUGINS_CONFIG, 'netbox_spatial_lens': config}
+
+
+def documented_policy() -> dict:
+    """The `SECURE_CSP` that docs/configuration.md gives for the default settings."""
+    for block in re.findall(r'```python\n(.*?)```', CONFIGURATION.read_text(), flags=re.S):
+        if 'SECURE_CSP = ' in block:
+            scope: dict = {}
+            exec(block, scope)
+            return scope['SECURE_CSP']
+    raise AssertionError(f'no SECURE_CSP example in {CONFIGURATION}')
 
 
 class PagesDrawTest(BrowserTestCase):
@@ -115,3 +132,19 @@ class PagesDrawTest(BrowserTestCase):
             page = self.open(reverse('dcim:rack_lens', args=[self.rack.pk]))
             self.wait_for(page, "document.querySelector('[data-lens-3d-message]')?.textContent.includes('three_base')")
             self.assertEqual(self.console_errors(page), [])
+
+
+@skipUnless(SENDS_CSP, 'this NetBox sends no Content Security Policy')
+@skipUnless(CONFIGURATION.exists(), 'docs/configuration.md is not shipped with the package')
+class PagesDrawUnderThePolicyTest(PagesDrawTest):
+    """Every page draws under the policy the configuration page gives."""
+
+    def setUp(self):
+        super().setUp()
+        policy = override_settings(SECURE_CSP=documented_policy())
+        policy.enable()
+        self.addCleanup(policy.disable)
+
+    # The devices view and the pages without 3D load nothing the other pages do not.
+    test_the_devices_view_draws_an_empty_rack_and_names_a_device_without_images = None
+    test_with_3d_turned_off_the_floor_opens_in_2d_and_the_rack_says_why = None

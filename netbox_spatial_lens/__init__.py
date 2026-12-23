@@ -1,6 +1,6 @@
 from netbox.plugins import PluginConfig
 
-__version__ = '0.8.0'
+__version__ = '0.9.0'
 
 
 class SpatialLensConfig(PluginConfig):
@@ -12,7 +12,7 @@ class SpatialLensConfig(PluginConfig):
     # The rack cooling fields this plugin colours by (cooling_capability, cooling_capacity)
     # arrived in NetBox 4.7, so there is no earlier release to support.
     min_version = '4.7.0'
-    max_version = '4.7.99'
+    max_version = '4.8.99'
     default_settings = {  # noqa: RUF012
         # The features in beta to turn on, by name: 'ipam-heatmap', the IP space page. A feature
         # that is not named has no menu item and its page answers 404.

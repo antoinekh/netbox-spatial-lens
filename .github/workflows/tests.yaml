@@ -1,7 +1,7 @@
 name: Tests
 
-# A change to the documentation alone runs no test, except in docs/extending.md, whose example a
-# test runs.
+# A change to the documentation alone runs no test, except in the two pages whose example a test
+# runs: docs/configuration.md and docs/extending.md.
 on:
   pull_request:
     paths: &code
@@ -10,6 +10,7 @@ on:
       - '!docs/images/**'
       - '!.greptile/**'
       - '!LICENSE'
+      - 'docs/configuration.md'
       - 'docs/extending.md'
   push:
     branches: [master]
@@ -38,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The plugin supports the NetBox 4.7 line only (COMPATIBILITY.md). netbox-branching is
+        # The plugin supports the NetBox 4.7 and 4.8 lines (COMPATIBILITY.md). netbox-branching is
         # optional, so one job adds it to run tests/test_branching.py; the others check the
         # plugin on a plain NetBox, the way most people install it.
         include:
@@ -59,9 +60,21 @@ jobs:
           - netbox: 'v4.7.7'
             python: '3.14'
             branching: false
-          # The browser tests (tagged `browser`) run once, in Chromium, apart from the suite.
+          # netbox-branching has no release for NetBox 4.8 yet, so its job stays on 4.7.
+          - netbox: 'v4.8.0-beta1'
+            python: '3.12'
+            branching: false
+          - netbox: 'v4.8.0-beta1'
+            python: '3.14'
+            branching: false
+          # The browser tests (tagged `browser`) run in Chromium, apart from the suite, on each
+          # NetBox line: 4.8 brings a new Tabler and the Content Security Policy.
           - netbox: 'v4.7.0'
             python: '3.12'
+            branching: false
+            browser: true
+          - netbox: 'v4.8.0-beta1'
+            python: '3.14'
             branching: false
             browser: true
 
