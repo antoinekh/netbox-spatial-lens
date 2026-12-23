@@ -1,7 +1,7 @@
 name: Tests
 
-# A change to the documentation alone runs no test, except in docs/extending.md, whose example a
-# test runs.
+# A change to the documentation alone runs no test, except in the two pages whose example a test
+# runs: docs/configuration.md and docs/extending.md.
 on:
   pull_request:
     paths: &code
@@ -10,6 +10,7 @@ on:
       - '!docs/images/**'
       - '!.greptile/**'
       - '!LICENSE'
+      - 'docs/configuration.md'
       - 'docs/extending.md'
   push:
     branches: [master]
