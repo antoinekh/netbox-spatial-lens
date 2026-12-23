@@ -269,6 +269,22 @@ class IpSpaceStateTest(BrowserTestCase):
         self.assertEqual(self.searched_out(page), [])
         self.assertEqual(page.evaluate('location.hash'), '')
 
+    def test_a_label_stays_in_its_block_before_its_font_is_in_the_cache(self):
+        for cidr in ('10.0.4.0/23', '10.0.8.0/22', '10.0.16.0/21', '10.0.32.0/20', '10.0.64.0/19', '10.0.128.0/18'):
+            Prefix.objects.create(prefix=netaddr.IPNetwork(cidr))
+        page = self.open(self.url)
+        for width in range(900, 1700, 100):
+            page.set_viewport_size({'width': width, 'height': 1100})
+            self.wait_for(page, f"{IP_DRAWN} && document.fonts.status === 'loaded'")
+            page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))')
+            spilling = page.evaluate(
+                """[...document.querySelectorAll('[data-chars]:not(.is-unlabelled)')].filter((block) => {
+                  const right = (part) => block.querySelector(part).getBoundingClientRect().right;
+                  return right('text') > right('rect');
+                }).map((block) => block.dataset.name)"""
+            )
+            self.assertEqual(spilling, [], f'at {width} px')
+
     def test_a_band_and_a_tick_dim_a_block_alike(self):
         page = self.open(self.url)
         self.wait_for(page, IP_DRAWN)

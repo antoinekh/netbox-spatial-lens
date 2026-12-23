@@ -70,16 +70,20 @@ export function startIpSpace({ state }) {
       chars: requiredNumber(/** @type {HTMLElement} */ (block), 'chars'),
     };
   });
-  // The labels are monospaced, so one measure gives the width of every character in screen pixels;
-  // it is taken before the first write, when it lays nothing out again.
+  // The labels are monospaced, so one measure gives the width of every character in screen pixels.
   let charWidth = 0;
+  function measure() {
+    const { block } = labelled[0];
+    // Shown and at the size it has unscaled, or the measure would be of nothing or of the last fit.
+    block.classList.remove(UNLABELLED);
+    block.style.removeProperty('--lens-ip-scale');
+    const sample = /** @type {SVGTextElement} */ (requiredElement(block, 'text'));
+    charWidth = sample.getComputedTextLength() / (sample.textContent || ' ').length;
+  }
   function fitLabels() {
     const width = map.getBoundingClientRect().width;
     if (!width || !labelled.length) return;
-    if (!charWidth) {
-      const sample = /** @type {SVGTextElement} */ (requiredElement(labelled[0].block, 'text'));
-      charWidth = sample.getComputedTextLength() / (sample.textContent || ' ').length;
-    }
+    if (!charWidth) measure();
     const scale = map.viewBox.baseVal.width / width;
     for (const { block, width: room, height, chars } of labelled) {
       block.style.setProperty('--lens-ip-scale', String(scale));
@@ -91,6 +95,12 @@ export function startIpSpace({ state }) {
   }
   fitLabels();
   new ResizeObserver(fitLabels).observe(map);
+  // On a first visit the labels' font is still loading, and the narrower one standing in for it would
+  // keep labels that spill out of their blocks.
+  document.fonts.ready.then(function () {
+    charWidth = 0;
+    fitLabels();
+  });
 
   // A prefix whose address or description does not hold what is typed recedes, as a rack does on the floor.
   const find = /** @type {HTMLInputElement | null} */ (document.querySelector('[data-lens-find]'));
