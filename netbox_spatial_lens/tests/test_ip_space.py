@@ -507,6 +507,12 @@ class KeptStateTest(SpaceTestCase):
             self.assertIn('data-lens-keep-state', link)
             self.assertNotIn('data-lens-drop-bands', link)
 
+    def test_an_empty_container_offers_the_filters_so_what_it_has_none_of_is_let_go(self):
+        Prefix.objects.create(prefix='192.168.16.0/20', status='container')
+        html = self.page(root='192.168.16.0/20', vrf=GLOBAL).content.decode()
+        self.assertEqual(re.findall(r'data-lens-finder="(\w+)"', html), ['iprole', 'ipstatus'])
+        self.assertNotIn('statuss', self.page(root='192.168.0.0/16').content.decode())
+
     def test_the_way_in_and_the_way_back_keep_everything(self):
         Prefix.objects.create(prefix='192.168.0.0/16', status='container')
         Prefix.objects.create(prefix='192.168.16.0/20', status='container')

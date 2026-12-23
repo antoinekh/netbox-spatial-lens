@@ -251,11 +251,37 @@ class IpSpaceStateTest(BrowserTestCase):
 
     def test_a_search_that_found_the_container_is_done_once_inside_it(self):
         Prefix.objects.filter(prefix='10.0.0.0/16').update(description='Branches')
-        page = self.open(f'{self.url}#find=branches')
+        # Typed there, then carried by the address of a page loaded again.
+        for hash_, typed in (('', 'branches'), ('#find=branches', '')):
+            page = self.open(self.url.replace('/16', '/15') + hash_)
+            self.wait_for(page, IP_DRAWN)
+            if typed:
+                page.fill('[data-lens-find]', typed)
+            page.click('.lens-ip-block--container rect', position={'x': 5, 'y': 5})
+            page.wait_for_url('**root=10.0.0.0%2F16**')
+            self.wait_for(page, IP_DRAWN)
+            self.assertEqual(page.input_value('[data-lens-find]'), '')
+            self.assertEqual(self.searched_out(page), [])
+
+    def test_a_reload_keeps_a_search_that_only_the_container_around_the_map_answers(self):
+        Prefix.objects.filter(prefix='10.0.0.0/16').update(description='Branches')
+        page = self.open(self.url)
         self.wait_for(page, IP_DRAWN)
-        self.assertEqual(page.input_value('[data-lens-find]'), '')
-        self.assertEqual(self.searched_out(page), [])
-        self.assertEqual(page.evaluate('location.hash'), '')
+        page.fill('[data-lens-find]', 'branches')
+        page.reload()
+        self.wait_for(page, IP_DRAWN)
+        self.assertEqual(page.input_value('[data-lens-find]'), 'branches')
+        self.assertEqual(self.searched_out(page), ['10.0.1.0/24', '10.0.2.0/24'])
+
+    def test_a_tick_carried_into_an_empty_container_does_not_come_back(self):
+        Prefix.objects.create(prefix=netaddr.IPNetwork('10.0.128.0/17'), status='container')
+        page = self.open(f'{self.url.replace("10.0.0.0/16", "10.0.128.0/17")}#pick-iprole=users&pick-ipstatus=active')
+        self.wait_for(page, "document.querySelector('.lens-levels a[data-lens-keep-state]') !== null")
+        page.keyboard.press('Escape')
+        page.click('.lens-levels a[data-lens-keep-state]')
+        page.wait_for_url('**root=10.0.0.0%2F16**')
+        self.wait_for(page, IP_DRAWN)
+        self.assertEqual(self.narrowing(page), [[], [], ''])
 
     def test_a_search_that_finds_nothing_says_so(self):
         page = self.open(f'{self.url}#find=nowhere')

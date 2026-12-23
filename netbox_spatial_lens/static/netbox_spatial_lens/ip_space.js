@@ -108,6 +108,12 @@ export function startIpSpace({ state }) {
     // The box, not the input inside it: the stylesheet draws the warning on the bordered label.
     const findBox = find.closest('.lens-find');
     const blocks = /** @type {HTMLElement[]} */ (Array.from(frame.querySelectorAll('[data-find]')));
+    // The link into each container, by its block.
+    /** @type {Map<Element, Element>} */
+    const waysIn = new Map();
+    frame.querySelectorAll('a[data-lens-keep-state]').forEach(function (link) {
+      waysIn.set(requiredElement(link, '[data-find]'), link);
+    });
     let term = '';
 
     // The only writer of the term, from the box, the link or Escape.
@@ -117,26 +123,29 @@ export function startIpSpace({ state }) {
       if (next === term) return;
       term = next;
       let shown = 0;
+      // A search that found a container has done its work, and would grey out all it holds.
+      /** @type {Element[]} */
+      const done = [];
       for (const block of blocks) {
         const out = Boolean(term) && !requiredData(block, 'find').includes(term);
         block.classList.toggle(SEARCHED_OUT, out);
-        if (!out) shown += 1;
+        if (out) continue;
+        shown += 1;
+        const wayIn = waysIn.get(block);
+        if (term && wayIn) done.push(wayIn);
       }
       if (findBox) findBox.classList.toggle('is-empty', Boolean(term) && shown === 0);
-      state.set('find', term ? [term] : []);
+      state.set('find', term ? [term] : [], done);
     }
 
     find.addEventListener('input', () => setTerm(find.value));
-    function clearTerm() {
-      if (find) find.value = '';
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || !term) return;
+      find.value = '';
       setTerm('');
-    }
-    document.addEventListener('keydown', (event) => event.key === 'Escape' && clearTerm());
+    });
     // A term carried in the link, from a reload, a shared link or the map around this one.
     find.value = state.get('find')[0] || '';
     setTerm(find.value);
-    // A search that found the container this map is of has done its work, and would grey out all it holds.
-    const found = blocks.some((block) => !block.classList.contains(SEARCHED_OUT));
-    if (!found && requiredData(frame, 'rootFind').includes(term)) clearTerm();
   }
 }

@@ -63,10 +63,9 @@
             {% endfor %}
           </div>
           <span class="lens-toolbar__spacer"></span>
+          {% comment %}Drawn with no row too, so a tick carried into an empty container is let go there.{% endcomment %}
           {% for group, label, rows in space.finders %}
-            {% if rows %}
-              {% include 'netbox_spatial_lens/inc/finder.html' with group=group key=group noun=label|lower label=label icon='filter-variant' rows=rows row_template='netbox_spatial_lens/inc/finder_field.html' %}
-            {% endif %}
+            {% include 'netbox_spatial_lens/inc/finder.html' with group=group key=group noun='value' label=label icon='filter-variant' rows=rows row_template='netbox_spatial_lens/inc/finder_field.html' %}
           {% endfor %}
           <label class="lens-find">
             <i class="mdi mdi-magnify" aria-hidden="true"></i>
@@ -96,7 +95,7 @@
           </div>
         </div>
 
-        <div class="lens-ip-frame" data-lens-ip data-root-find="{{ space.root }} {{ space.description|lower }}" style="--lens-ratio: {{ space.ratio|num:0 }};">
+        <div class="lens-ip-frame" data-lens-ip style="--lens-ratio: {{ space.ratio|num:0 }};">
           {% include 'netbox_spatial_lens/inc/ip_map.html' with space=space colour_by=colour_by %}
           <div class="lens-hover lens-card" data-lens-hover hidden aria-hidden="true"></div>
         </div>

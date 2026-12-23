@@ -106,3 +106,14 @@ test('a value set again unchanged writes nothing', () => {
   assert.equal(page.writes.length, 1);
   assert.equal(colouring.hash, 'untouched');
 });
+
+test('a link a value leaves out does not carry it, also when the page opens with that value', () => {
+  const found = link();
+  const other = link();
+  const page = open('#view=2d&find=branches', [found, other]);
+  page.state.set('find', ['branches'], [found]);
+  assert.equal(found.hash, 'view=2d');
+  assert.equal(other.hash, 'view=2d&find=branches');
+  page.state.set('find', ['10.0.'], []);
+  assert.equal(found.hash, 'view=2d&find=10.0.');
+});
